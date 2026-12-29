@@ -14,7 +14,8 @@ use std::collections::BTreeMap;
 use std::mem::size_of;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, sync_channel};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 const MB: f64 = 1048576.0;
 /// Entity types and players listed apart; the rest only count in the totals.
@@ -514,6 +515,7 @@ struct BigPage {
 
 /// The heaps as the report lists them: addresses in hex, so a memory map's regions and the
 /// report's pages can be lined up by eye and by script.
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 fn heaps() -> Heaps {
     let report = horizon_threads::heap_owner::report();
     Heaps {
@@ -549,6 +551,16 @@ fn heaps() -> Heaps {
                 block_kb: area.block_size / 1024,
             })
             .collect(),
+    }
+}
+
+// The browser build has no mimalloc heaps to walk.
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+fn heaps() -> Heaps {
+    Heaps {
+        threads: Vec::new(),
+        big: Vec::new(),
+        abandoned: Vec::new(),
     }
 }
 

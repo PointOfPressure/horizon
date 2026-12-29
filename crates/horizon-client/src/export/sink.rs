@@ -523,7 +523,7 @@ mod tests {
     use std::path::Path;
     use std::sync::mpsc::{RecvTimeoutError, channel};
     use std::thread;
-    use std::time::Instant;
+    use web_time::Instant;
 
     const SUPPORTS_FD: &str = "printf 'Input:\n  file\nOutput:\n  fd\n'";
 

@@ -7,7 +7,8 @@ use std::sync::{
     Arc,
     atomic::{AtomicUsize, Ordering},
 };
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 const NAME: &str =
     "game::payload_transport::tests::integrated_memory_delivers_registered_raw_payload_and_reply";

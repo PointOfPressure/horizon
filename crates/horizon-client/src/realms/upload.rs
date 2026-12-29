@@ -11,7 +11,8 @@ use std::fs::File;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
+use web_time::SystemTime;
 
 /// `RealmsUploadWorldPacker.SIZE_LIMIT`.
 pub const SIZE_LIMIT: u64 = 5 * 1024 * 1024 * 1024;
@@ -172,7 +173,7 @@ impl Drop for Archive {
 /// `RealmsUploadWorldPacker.pack`: the folder as a gzip'd tar, `world/` at its root.
 /// A world open in the game or undergoing conversion cannot be packed.
 pub fn pack_world(world: &Path, progress: &UploadProgress) -> Result<Archive, UploadError> {
-    if !world.is_dir() {
+    if !horizon_files::is_dir(&world) {
         return Err(UploadError::Failed(format!(
             "World folder {} does not exist",
             world.display()
@@ -237,7 +238,7 @@ fn add_tree(
         return Err(UploadError::Cancelled);
     }
     let metadata =
-        std::fs::symlink_metadata(path).map_err(|e| UploadError::Failed(e.to_string()))?;
+        horizon_files::symlink_metadata(path).map_err(|e| UploadError::Failed(e.to_string()))?;
     if metadata.file_type().is_symlink() {
         return Err(UploadError::Failed(format!(
             "Cannot upload to Realms: {} contains a symbolic link",
@@ -247,7 +248,7 @@ fn add_tree(
     let modified = metadata
         .modified()
         .ok()
-        .and_then(|t| t.duration_since(SystemTime::UNIX_EPOCH).ok())
+        .and_then(|t| t.duration_since(web_time::UNIX_EPOCH).ok())
         .map_or(0, |d| d.as_secs());
     let directory = metadata.is_dir();
     let size = if directory { 0 } else { metadata.len() };

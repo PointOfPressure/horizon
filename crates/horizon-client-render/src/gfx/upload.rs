@@ -12,7 +12,8 @@
 //! block sprites (#15608). Phones share that memory with the game.
 use std::num::NonZeroU64;
 use std::sync::{Mutex, mpsc};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 /// Large enough for a tick of animated sprites at 16x16 with every mip level.
 const CHUNK: u64 = 1 << 20;

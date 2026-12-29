@@ -2150,8 +2150,8 @@ impl Game<'_> {
                     self.handle_chat_message_error(&p.chat_type, signature.as_ref(), p.sender);
                     return Ok(());
                 }
-                let now = std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
+                let now = web_time::SystemTime::now()
+                    .duration_since(web_time::UNIX_EPOCH)
                     .map_or(0, |d| d.as_millis() as i64);
                 let incoming = secure_chat::Incoming {
                     sender: p.sender,

@@ -5,7 +5,7 @@
 use super::{Lists, SLOW_TICK_MS, ServerState, capture_log};
 use horizon_client::server::user_lists::NameAndId;
 use std::sync::{Arc, Mutex, mpsc};
-use std::time::Instant;
+use web_time::Instant;
 
 /// The loop's state around `lists`, as `run_dedicated_inner` builds it.
 fn state(lists: Arc<Mutex<Lists>>) -> ServerState {

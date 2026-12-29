@@ -40,8 +40,9 @@ use std::{
     cell::RefCell,
     path::{Path, PathBuf},
     sync::Arc,
-    time::{Duration, Instant},
+    time::Duration,
 };
+use web_time::Instant;
 use winit::{
     application::ApplicationHandler,
     dpi::{LogicalPosition, LogicalSize, PhysicalPosition, PhysicalSize},
@@ -381,6 +382,7 @@ impl<'a> Split<'a> {
                 self.host.settings.file.int("textureFiltering"),
                 self.host.settings.file.int("maxAnisotropyBit"),
             ),
+            false, // compat_mode: native build
         );
         let renderer = match built {
             Ok(r) => r,
@@ -468,6 +470,7 @@ impl<'a> Split<'a> {
                 self.host.settings.file.int("textureFiltering"),
                 self.host.settings.file.int("maxAnisotropyBit"),
             ),
+            false, // compat_mode: native build
         );
         let renderer = match built {
             Ok(r) => r,

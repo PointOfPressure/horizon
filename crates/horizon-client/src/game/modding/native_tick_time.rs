@@ -1,6 +1,6 @@
 //! The tick's spare time, as mods read it (`MinecraftServer.haveTime`).
 use super::Game;
-use std::time::Instant;
+use web_time::Instant;
 
 impl Game<'_> {
     /// `MinecraftServer.haveTime`: the current server tick has not reached the
@@ -21,7 +21,8 @@ mod tests {
         Hooks, HostSide, LevelTickPreEvent, ModEntry, ServerHost, ServerTickEvent, ServerTickPhase,
     };
     use std::sync::{Arc, Mutex};
-    use std::time::{Duration, Instant};
+    use std::time::Duration;
+    use web_time::Instant;
 
     #[test]
     #[ignore = "daily"]

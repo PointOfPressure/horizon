@@ -749,6 +749,8 @@ impl Game {
     fn note_input(&mut self, _: input_trace::InputOrigin, _: input_trace::TraceKind) {}
     // Handing input back from the controller does not change the turn either.
     fn pad_yield_input(&mut self, _: &ActiveEventLoop) {}
+    // No touch controls on a desktop window: the mouse owner decides the turn.
+    fn touch_on(&self) -> bool { false }
     // `game/pad/capture.rs`: the radial menu owns the pad while it is open.
     fn pad_radial_captures(&self) -> bool { self.pad.radial.is_open() }
     // The device-event scale: one without an X11 confined grab, which this stub has none of.

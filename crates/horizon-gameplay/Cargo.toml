@@ -7,6 +7,9 @@ rust-version.workspace = true
 description = "Vanilla's logical side: the gameplay the server jar holds, common code included"
 
 [dependencies]
+# Files and clocks: std natively, the browser's there.
+horizon-files = { path = "../horizon-files" }
+web-time = "1.1.0"
 horizon-assets = { path = "../horizon-assets" }
 horizon-client-core = { path = "../horizon-client-core" }
 horizon-client-lib = { path = "../horizon-client-lib", default-features = false }

@@ -65,6 +65,19 @@ fn public_ipv6(ip: IpAddr) -> bool {
 }
 
 /// Interface names of containers and VMs, whose addresses nobody else reaches.
+/// `if_addrs::Interface`'s shape in the browser build, which lists none.
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+#[allow(dead_code)]
+struct Interface {
+    name: String,
+    ip: IpAddr,
+}
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+impl Interface {
+    fn ip(&self) -> IpAddr {
+        self.ip
+    }
+}
 fn virtual_interface(name: &str) -> bool {
     [
         "docker", "br-", "veth", "virbr", "vboxnet", "vmnet", "lxc", "cni", "podman",
@@ -77,16 +90,18 @@ fn virtual_interface(name: &str) -> bool {
 /// LAN), shared IPv4 (Tailscale's 100.64/10, CGNAT), other IPv4, one global
 /// IPv6. No link-local or unique-local; loopback on request.
 pub fn interface_addresses(loopback: bool) -> Vec<IpAddr> {
-    select_interface_addresses(
-        if_addrs::get_if_addrs()
-            .unwrap_or_default()
-            .into_iter()
-            .map(|i| {
-                let ip = i.ip();
-                (i.name, ip)
-            }),
-        loopback,
-    )
+    // A browser cannot list the machine's interfaces: it offers none.
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+    let interfaces = if_addrs::get_if_addrs()
+        .unwrap_or_default()
+        .into_iter()
+        .map(|i| {
+            let ip = i.ip();
+            (i.name, ip)
+        });
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    let interfaces = Vec::<(String, IpAddr)>::new();
+    select_interface_addresses(interfaces, loopback)
 }
 
 fn select_interface_addresses<I: IntoIterator<Item = (String, IpAddr)>>(

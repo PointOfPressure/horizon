@@ -8,7 +8,8 @@ use horizon_client_render::{
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::fmt::Write as _;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 const HISTORY: usize = 160;
 const DIGITS: [&str; 10] = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"];

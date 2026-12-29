@@ -274,6 +274,7 @@ impl Game<'_> {
         // Player.tick's sleep counter (the darkening and the wake-up fade).
         self.sleep_timer =
             super::super::tick_sleep_timer(self.sleep_timer, self.sleeping.is_some());
+        let touch_keys = self.touch_move();
         if self.player.is_none() {
             return Ok(());
         }
@@ -303,7 +304,8 @@ impl Game<'_> {
             analog: None,
             stick: None,
         }
-        .with_stick(stick, stick_keys);
+        .with_stick(stick, stick_keys)
+        .with_keys_stick(touch_keys.filter(|_| playing));
         // On a server (not this game's own server thread), the stick moves as the keys it sets do
         // (`KeyboardInput.tick`: 8 directions, full speed). The server only hears those keys
         // (`ServerboundPlayerInputPacket`), and an anticheat that predicts from them pulls back

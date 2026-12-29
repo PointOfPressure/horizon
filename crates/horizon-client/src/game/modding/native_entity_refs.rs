@@ -1735,12 +1735,12 @@ pub(super) mod tests {
             let _ = stderr.read_to_end(&mut bytes);
             bytes
         });
-        let deadline = std::time::Instant::now() + FRESH_CASE_LIMIT;
+        let deadline = web_time::Instant::now() + FRESH_CASE_LIMIT;
         let status = loop {
             if let Some(status) = child.try_wait().unwrap() {
                 break status;
             }
-            if std::time::Instant::now() >= deadline {
+            if web_time::Instant::now() >= deadline {
                 let _ = child.kill();
                 let _ = child.wait();
                 panic!("{name}: {case}: the child did not finish within {FRESH_CASE_LIMIT:?}");
@@ -2001,7 +2001,7 @@ pub(super) mod tests {
             None,
             &root,
             &settings,
-            std::time::Instant::now(),
+            web_time::Instant::now(),
             false,
             role,
             &Progress::new(),
@@ -5409,7 +5409,8 @@ pub(super) mod tests {
         use super::super::{Audio, Game, Options, Progress, Settings, load_resources};
         use horizon_client::chunk::Chunk;
         use mod_api::{Authority, BlockShapeKind};
-        use std::{sync::Arc, time::Instant};
+        use std::{sync::Arc};
+        use web_time::Instant;
 
         let root = std::path::PathBuf::from(std::env::var_os("HORIZON_TEST_RESOURCES").unwrap());
         let settings = Settings::default();
@@ -5559,7 +5560,8 @@ pub(super) mod tests {
         use super::super::{Audio, Game, Options, Progress, Settings, load_resources};
         use horizon_client::{chunk::Chunk, items::ItemStack};
         use mod_api::{Authority, BlockUpdateFlags, HostTransaction};
-        use std::{sync::Arc, time::Instant};
+        use std::{sync::Arc};
+        use web_time::Instant;
 
         let root = std::path::PathBuf::from(std::env::var_os("HORIZON_TEST_RESOURCES").unwrap());
         let settings = Settings::default();

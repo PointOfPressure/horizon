@@ -38,7 +38,7 @@ impl Game<'_> {
             return;
         }
         let path = self.options.resources.join("entity-types.json");
-        let registry = std::fs::read(path)
+        let registry = horizon_files::read(path)
             .ok()
             .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok());
         let mut types = HashSet::new();

@@ -171,11 +171,11 @@ const ID_FILE: &str = "horizon_chunk_cache.id";
 /// new ones, which only costs its clients their cached chunks.
 fn identity(root: &Path) -> ([u8; 16], u64) {
     let path = root.join(ID_FILE);
-    let stored: Option<[u8; 24]> = std::fs::read(&path).ok().and_then(|b| b.try_into().ok());
+    let stored: Option<[u8; 24]> = horizon_files::read(&path).ok().and_then(|b| b.try_into().ok());
     let bytes = stored.unwrap_or_else(|| {
         let mut bytes = [0; 24];
         getrandom::fill(&mut bytes).expect("OS random generator");
-        if let Err(e) = std::fs::create_dir_all(root).and_then(|()| std::fs::write(&path, bytes)) {
+        if let Err(e) = horizon_files::create_dir_all(root).and_then(|()| horizon_files::write(&path, bytes)) {
             log::warn!("[chunk-cache] {}: {e}", path.display());
         }
         bytes
@@ -262,7 +262,7 @@ impl Server {
         if let Some(k) = self.known(level, chunk, around, key, |_| true) {
             return Some((k.hash, k.tags_at..body.len().checked_sub(k.after_tags)?));
         }
-        let started = std::time::Instant::now();
+        let started = web_time::Instant::now();
         let tags = chunk_ref::tags_range(body).ok()?;
         let mut hasher = Xxh3::with_seed(key);
         hasher.update(&body[..tags.start]);

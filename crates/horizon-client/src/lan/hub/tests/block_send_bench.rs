@@ -1,7 +1,7 @@
 use super::{add_broadcast_test_guest, hub_with_a_guest};
 use crate::lan::{Holding, Out, flush_all};
 use std::hint::black_box;
-use std::time::Instant;
+use web_time::Instant;
 
 #[test]
 #[ignore = "timing"]

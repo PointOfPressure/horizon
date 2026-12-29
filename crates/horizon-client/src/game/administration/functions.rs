@@ -976,9 +976,9 @@ impl Game<'_> {
         }
         let selection = self.selected_pack_config();
         let legacy = self.world_root.join(datapack::LEGACY_SELECTION_FILE);
-        if legacy.is_file() {
+        if horizon_files::is_file(&legacy) {
             let json = serde_json::json!({"enabled": selection.0, "disabled": selection.1});
-            let _ = std::fs::write(legacy, json.to_string());
+            let _ = horizon_files::write(legacy, json.to_string());
         }
         self.level.data_packs = Some(selection);
     }
@@ -1003,7 +1003,7 @@ impl Game<'_> {
     /// vanilla, which never reads it, could change the selection under it.
     pub(super) fn drop_legacy_pack_selection(&self) {
         if let Some(path) = self.legacy_pack_selection_to_drop() {
-            let _ = std::fs::remove_file(path);
+            let _ = horizon_files::remove_file(path);
         }
     }
     /// `/recipe`'s ids: the built-in recipes under the resources root, the
@@ -1912,7 +1912,7 @@ impl Game<'_> {
         }
         let datapacks = self.world_root.join("datapacks");
         let pack = datapacks.join(&id);
-        if pack.exists() {
+        if horizon_files::exists(&pack) {
             return Err(err("commands.datapack.create.already_exists", &[&id]));
         }
         // The data pack version (SharedConstants), written as a bare major
@@ -1925,11 +1925,11 @@ impl Game<'_> {
                 "max_format": pack_format,
             }
         });
-        let written = std::fs::create_dir_all(&datapacks)
-            .and_then(|()| std::fs::create_dir(&pack))
-            .and_then(|()| std::fs::create_dir(pack.join("data")))
+        let written = horizon_files::create_dir_all(&datapacks)
+            .and_then(|()| horizon_files::create_dir(&pack))
+            .and_then(|()| horizon_files::create_dir(pack.join("data")))
             .and_then(|()| {
-                std::fs::write(
+                horizon_files::write(
                     pack.join("pack.mcmeta"),
                     serde_json::to_string_pretty(&mcmeta).unwrap_or_default(),
                 )
@@ -3183,8 +3183,8 @@ mod tests {
         let root = std::env::temp_dir().join(format!(
             "template-pack-change-{}-{}",
             std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
+            web_time::SystemTime::now()
+                .duration_since(web_time::UNIX_EPOCH)
                 .unwrap()
                 .as_nanos()
         ));
@@ -3766,24 +3766,24 @@ mod tests {
     #[test]
     fn content_overlay_follows_enabled_order() {
         for order in [["file/a", "file/b"], ["file/b", "file/a"]] {
-            let dir = std::env::temp_dir().join(format!(
+            let dir = horizon_files::temp_dir().join(format!(
                 "horizon-overlay-{}-{}",
                 std::process::id(),
                 order[0].replace('/', "_")
             ));
-            let _ = std::fs::remove_dir_all(&dir);
+            let _ = horizon_files::remove_dir_all(&dir);
             for name in ["a", "b"] {
                 let pack = dir.join("datapacks").join(name);
-                std::fs::create_dir_all(pack.join("data/x/recipe")).unwrap();
-                std::fs::write(
+                horizon_files::create_dir_all(pack.join("data/x/recipe")).unwrap();
+                horizon_files::write(
                     pack.join("pack.mcmeta"),
                     r#"{"pack":{"description":"fixture"}}"#,
                 )
                 .unwrap();
-                std::fs::write(pack.join("data/x/recipe/r.json"), name).unwrap();
+                horizon_files::write(pack.join("data/x/recipe/r.json"), name).unwrap();
             }
             let json = serde_json::json!({"enabled": order, "disabled": []});
-            std::fs::write(dir.join("datapacks.json"), json.to_string()).unwrap();
+            horizon_files::write(dir.join("datapacks.json"), json.to_string()).unwrap();
             let stack = pack_stack(
                 &dir,
                 std::path::Path::new(""),
@@ -3800,7 +3800,7 @@ mod tests {
                 last.as_slice(),
                 order[1].trim_start_matches("file/").as_bytes()
             );
-            let _ = std::fs::remove_dir_all(&dir);
+            let _ = horizon_files::remove_dir_all(&dir);
         }
     }
 
@@ -3811,22 +3811,23 @@ mod tests {
     /// counts.
     #[test]
     fn contributed_files_join_the_load_below_the_worlds_packs() {
-        let dir = std::env::temp_dir().join(format!("horizon-contributed-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir =
+            horizon_files::temp_dir().join(format!("horizon-contributed-{}", std::process::id()));
+        let _ = horizon_files::remove_dir_all(&dir);
         let pack = dir.join("datapacks").join("pack");
-        std::fs::create_dir_all(pack.join("data/pkg/tags/item")).unwrap();
-        std::fs::write(
+        horizon_files::create_dir_all(pack.join("data/pkg/tags/item")).unwrap();
+        horizon_files::write(
             pack.join("pack.mcmeta"),
             r#"{"pack":{"description":"fixture"}}"#,
         )
         .unwrap();
-        std::fs::write(
+        horizon_files::write(
             pack.join("data/pkg/tags/item/both.json"),
             r#"{"replace": true, "values": ["pkg:from_pack"]}"#,
         )
         .unwrap();
         let settings = serde_json::json!({"enabled": ["file/pack"], "disabled": []});
-        std::fs::write(dir.join("datapacks.json"), settings.to_string()).unwrap();
+        horizon_files::write(dir.join("datapacks.json"), settings.to_string()).unwrap();
         let tag = |entry: &str| format!(r#"{{"values": ["{entry}"]}}"#).into_bytes();
         std::fs::create_dir_all(pack.join("data/pkg/recipe")).unwrap();
         std::fs::write(
@@ -3919,7 +3920,7 @@ mod tests {
         assert!(tags["pkg:good"].contains("pkg:good"));
         // With nothing contributed the overlay is the packs' own.
         assert_eq!(overlay_files(&stack, Vec::new()), content_overlay(&stack));
-        let _ = std::fs::remove_dir_all(&dir);
+        let _ = horizon_files::remove_dir_all(&dir);
     }
 }
 
@@ -4118,7 +4119,7 @@ mod required_tag_tests {
     #[test]
     #[ignore = "daily"]
     fn real_pack_required_tag_failures_execute_no_partial_functions() {
-        use std::time::{SystemTime, UNIX_EPOCH};
+        use web_time::{SystemTime, UNIX_EPOCH};
         let root = std::path::PathBuf::from(std::env::var_os("HORIZON_TEST_RESOURCES").unwrap());
         let mut resources = None;
         let mut game = crate::game::game_tests::tests::loaded_game(
@@ -4325,10 +4326,10 @@ mod required_tag_tests {
             let _ = std::fs::remove_dir_all(&dir);
             let pack = dir.join("datapacks/references");
             let folder = pack.join("data/h121/predicate");
-            std::fs::create_dir_all(&folder).unwrap();
-            std::fs::write(pack.join("pack.mcmeta"), r#"{"pack":{"description":"Predicate references","pack_format":121,"min_format":[121,0],"max_format":[121,0]}}"#).unwrap();
+            horizon_files::create_dir_all(&folder).unwrap();
+            horizon_files::write(pack.join("pack.mcmeta"), r#"{"pack":{"description":"Predicate references","pack_format":121,"min_format":[121,0],"max_format":[121,0]}}"#).unwrap();
             let write = |name: &str, value: serde_json::Value| {
-                std::fs::write(folder.join(format!("{name}.json")), value.to_string()).unwrap();
+                horizon_files::write(folder.join(format!("{name}.json")), value.to_string()).unwrap();
             };
             write(
                 "pig",

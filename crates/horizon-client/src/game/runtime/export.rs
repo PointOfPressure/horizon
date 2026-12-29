@@ -22,8 +22,8 @@ use std::{
     collections::HashSet,
     sync::{Arc, mpsc::sync_channel},
     thread::{self, JoinHandle},
-    time::{Duration, Instant},
-};
+    time::Duration};
+use web_time::Instant;
 
 const STALL: Duration = Duration::from_secs(30);
 const NS_PER_MS: u64 = 1_000_000;

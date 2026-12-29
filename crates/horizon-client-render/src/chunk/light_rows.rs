@@ -602,7 +602,8 @@ mod bench {
     #[test]
     #[ignore = "microbenchmark; run with --ignored --nocapture"]
     fn benchmark_rows_against_a_layer() {
-        use std::{hint::black_box, time::Instant};
+        use std::{hint::black_box};
+        use web_time::Instant;
         // Sky light over terrain of varying height: what a surface section holds.
         let light: [u8; 4096] = std::array::from_fn(|i| {
             let (x, y, z) = (i & 15, i >> 8, (i >> 4) & 15);

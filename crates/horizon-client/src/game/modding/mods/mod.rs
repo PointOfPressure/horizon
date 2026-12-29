@@ -29,6 +29,15 @@ fn read_contents(
     requests: &[(&Path, &horizon_mod_package::Manifest, Vec<String>)],
 ) -> Vec<Result<horizon_mod_package::Content, String>> {
     use std::sync::atomic::{AtomicUsize, Ordering};
+    // A page has no threads (`thread::scope`'s spawn panics there).
+    if cfg!(all(target_arch = "wasm32", target_os = "unknown")) {
+        return requests
+            .iter()
+            .map(|(path, manifest, declared)| {
+                horizon_mod_package::Content::read_declaring(path, manifest, declared)
+            })
+            .collect();
+    }
     let next = AtomicUsize::new(0);
     let threads = horizon_threads::worker_count().clamp(1, requests.len().max(1));
     let mut done: Vec<_> = std::thread::scope(|scope| {
@@ -114,7 +123,7 @@ pub(super) struct ModsState {
     pub(super) applied: Option<std::collections::BTreeSet<String>>,
     /// A live switch's resource reload is running: when it applied, the server
     /// reloads its data from the new root. Its start, for the log.
-    pub(super) live: Option<std::time::Instant>,
+    pub(super) live: Option<web_time::Instant>,
     /// The content mods installed, and those of them with only assets and
     /// data (`mod_content::live_switch`): they switch with a world open.
     pub(super) content_ids: std::collections::BTreeSet<String>,
@@ -133,6 +142,24 @@ pub(super) struct ModsState {
     pub(super) datapack_registries: Option<Arc<mod_api::DatapackRegistrySet>>,
     /// `Game::mod_data_root`, asked for once: a mod may read settings many times a frame.
     pub(super) data_root: std::sync::OnceLock<PathBuf>,
+}
+
+/// The code mods the player's list keeps off: those turned off, and in a launcher-managed list
+/// every installed one it did not turn on.
+pub(in crate::game) fn code_mods_off(
+    mods: &horizon_mod_package::mod_list::ModList,
+    native: &horizon_mod_package::runtime::Runtime,
+) -> std::collections::BTreeSet<String> {
+    let mut off = mods.effective_disabled(native);
+    if mods.managed {
+        off.extend(
+            mod_api::__private::installed_code_ids()
+                // The browser's plugin bridge (horizon-plugin-bridge) is no package in the list.
+                .filter(|id| *id != "web-plugins" && !mods.native_on(id))
+                .map(str::to_owned),
+        );
+    }
+    off
 }
 
 impl ModsState {
@@ -299,6 +326,10 @@ pub(super) fn install_registration_data(root: &Path) -> horizon_client::Result<(
         use std::os::windows::ffi::OsStrExt;
         mod_api::InstanceDirectory::Windows(directory.as_os_str().encode_wide().collect())
     };
+    // The page's virtual folder.
+    #[cfg(not(any(unix, windows)))]
+    let directory =
+        mod_api::InstanceDirectory::Unix(directory.to_string_lossy().into_owned().into_bytes());
     (horizon_engine_slots::platform()?.install_registration_data)(
         mod_api::__private::RegistrationData::new(
             builtin_registry_names(root)?,
@@ -831,7 +862,7 @@ pub(super) fn content_overlay(
     jar_store: &std::path::Path,
 ) -> horizon_client::Result<ContentOverlay> {
     use horizon_client::mod_content::{self, ContentMod};
-    let here = std::env::current_dir().unwrap_or_default();
+    let here = horizon_files::current_dir().unwrap_or_default();
     let original_base = root.to_owned();
 
     let requirements = jar_requirements_for(
@@ -1759,11 +1790,13 @@ type Verdict = Option<std::result::Result<(), &'static str>>;
 /// shortcut: a file edited inside an unpacked mod folder keeps the folder's time; `--dev-mod`
 /// folders are never remembered, a player's are replaced whole by the launcher.
 static VERDICTS: std::sync::Mutex<
-    std::collections::BTreeMap<(PathBuf, std::time::SystemTime), Verdict>,
+    std::collections::BTreeMap<(PathBuf, web_time::SystemTime), Verdict>,
 > = std::sync::Mutex::new(std::collections::BTreeMap::new());
 
-fn verdict_key(path: &std::path::Path) -> Option<(PathBuf, std::time::SystemTime)> {
-    let modified = std::fs::metadata(path).and_then(|m| m.modified()).ok()?;
+fn verdict_key(path: &std::path::Path) -> Option<(PathBuf, web_time::SystemTime)> {
+    let modified = horizon_files::metadata(path)
+        .and_then(|m| m.modified())
+        .ok()?;
     Some((path.to_owned(), modified))
 }
 
@@ -1828,7 +1861,7 @@ fn not_built(
     built: &[mod_api::__private::native::BuiltMod],
     rows: &[Installed],
 ) -> Vec<Installed> {
-    let mut paths: Vec<PathBuf> = std::fs::read_dir(dir)
+    let mut paths: Vec<PathBuf> = horizon_files::read_dir(dir)
         .map(|d| d.flatten().map(|e| e.path()).collect())
         .unwrap_or_default();
     paths.retain(|p| p.extension().is_some_and(|e| e == "hmod"));
@@ -2092,7 +2125,7 @@ impl Game<'_> {
             next
         );
         self.mods.applied = Some(next);
-        self.mods.live = Some(std::time::Instant::now());
+        self.mods.live = Some(web_time::Instant::now());
         self.reload_packs();
     }
     /// A live switch's resources applied: the server reloads its data packs
@@ -2115,7 +2148,7 @@ impl Game<'_> {
         let selected = self.mods.selected.clone();
         let refused = self.mods.refused.clone();
         let reload = move |g: &mut Game<'_>| {
-            let at = std::time::Instant::now();
+            let at = web_time::Instant::now();
             g.options.resources = root;
             g.mods.root_feature_flags = root_feature_flags;
             g.pack.data_source = data_source;
@@ -2148,7 +2181,7 @@ impl Game<'_> {
     }
     /// Apply the player's switches at the canonical native and wasm dispatch boundary.
     pub(super) fn sync_native_switches(&mut self) {
-        let disabled = self.settings.mods.effective_disabled(&self.mods.native);
+        let disabled = code_mods_off(&self.settings.mods, &self.mods.native);
         for owner in &disabled {
             self.dynamic_textures.release_owner(owner);
         }
@@ -2396,7 +2429,7 @@ mod tests {
         let switches_on_restart = Some(Err("horizon.mods.switch.worldgen"));
         assert_eq!(verdict(&ruby, &manifest, true), switches_on_restart);
         assert_eq!(verdict(&ruby, &manifest, false), Some(Ok(())));
-        let later = std::time::SystemTime::now() + std::time::Duration::from_secs(5);
+        let later = web_time::SystemTime::now() + std::time::Duration::from_secs(5);
         let mut folder = std::fs::OpenOptions::new();
         folder.read(true);
         // Windows opens a folder only with FILE_FLAG_BACKUP_SEMANTICS, and sets its time only

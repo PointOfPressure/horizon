@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
+use web_time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
@@ -21,6 +21,24 @@ pub use hardware::{Display, Gpu, Hardware};
 /// The process probes, from the platform (`horizon-system`).
 #[cfg(not(target_arch = "wasm32"))]
 pub use horizon_system::{cpu_seconds, load_average, rss_bytes};
+/// A page can't read the process or the machine: every probe answers "unknown".
+#[cfg(target_arch = "wasm32")]
+mod web_probes {
+    pub fn cpu_seconds(_pid: u32) -> Option<f64> {
+        None
+    }
+    pub fn load_average() -> Option<f64> {
+        None
+    }
+    pub fn rss_bytes(_pid: u32) -> Option<u64> {
+        None
+    }
+    pub fn power_source() -> Option<&'static str> {
+        None
+    }
+}
+#[cfg(target_arch = "wasm32")]
+pub use web_probes::{cpu_seconds, load_average, power_source, rss_bytes};
 
 pub const FORMAT: &str = "horizon-benchmark-report";
 pub const VERSION: u32 = 1;
@@ -258,7 +276,6 @@ pub struct Report {
 
 impl Report {
     /// An empty report for this machine, created now.
-    #[cfg(not(target_arch = "wasm32"))]
     pub fn new(kind: Kind, app: App) -> Report {
         Self::with_hardware(kind, app, Hardware::detect())
     }
@@ -328,7 +345,7 @@ impl Report {
 
     /// Writes `<dir>/<kind>-<created>-<scenario>.json` and returns its path.
     pub fn write_to(&self, dir: &Path) -> io::Result<PathBuf> {
-        std::fs::create_dir_all(dir)?;
+        horizon_files::create_dir_all(dir)?;
         let kind = match self.kind {
             Kind::Game => "game",
             Kind::Launcher => "launcher",
@@ -349,7 +366,7 @@ impl Report {
             })
             .collect();
         let path = dir.join(format!("{kind}-{stamp}-{scenario}.json"));
-        std::fs::write(&path, self.to_json() + "\n")?;
+        horizon_files::write(&path, self.to_json() + "\n")?;
         Ok(path)
     }
 }
@@ -496,7 +513,8 @@ mod tests {
     #[test]
     #[ignore = "daily"]
     fn writes_into_a_folder() {
-        let dir = std::env::temp_dir().join(format!("horizon-bench-test-{}", std::process::id()));
+        let dir =
+            horizon_files::temp_dir().join(format!("horizon-bench-test-{}", std::process::id()));
         let mut r = Report::new(Kind::Launcher, App::default());
         r.created = "2026-10-15T14:03:27Z".into();
         r.conditions.scenario = Some("cold start".into());
@@ -506,9 +524,9 @@ mod tests {
             "launcher-20261015140327-cold_start.json"
         );
         assert_eq!(
-            Report::parse(&std::fs::read_to_string(&path).unwrap()).unwrap(),
+            Report::parse(&horizon_files::read_to_string(&path).unwrap()).unwrap(),
             r
         );
-        std::fs::remove_dir_all(dir).unwrap();
+        horizon_files::remove_dir_all(dir).unwrap();
     }
 }

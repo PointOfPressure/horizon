@@ -1,9 +1,9 @@
 //! World-list operations. Metadata edits preserve every other NBT field;
 //! backups use vanilla's ZIP layout and never include the session lock.
+use horizon_files as fs;
 use crate::save::{SessionLock, read_current_level_dat, write_level_dat};
 use horizon_core::nbt::Tag;
 use std::{
-    fs,
     io::{self, Seek, Write},
     path::{Path, PathBuf},
     sync::Arc,
@@ -132,16 +132,33 @@ pub(super) fn reset_icon(saves: &Path, folder: &str) -> crate::Result<()> {
 /// `saves` is touched: symbolic links inside it are removed, never followed.
 pub fn delete(saves: &Path, folder: &str) -> crate::Result<()> {
     let world = world_path(saves, folder)?;
-    let lock = crate::save::SessionLock::acquire(&world)?;
+    // A page's files are its own, with no locks and no scanners to wait for:
+    // remove the whole world tree at once (horizon_files, so the removal
+    // reaches the browser's storage through the change hook).
+    #[cfg(target_arch = "wasm32")]
+    {
+        log::info!("Deleting level {folder}");
+        horizon_files::remove_dir_all(&world)?;
+        return Ok(());
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        delete_native(&world, folder)
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn delete_native(world: &Path, folder: &str) -> crate::Result<()> {
+    let lock = crate::save::SessionLock::acquire(world)?;
     let lock_path = world.join("session.lock");
     log::info!("Deleting level {folder}");
     for attempt in 1.. {
-        match remove_contents(&world, &lock_path) {
+        match remove_contents(world, &lock_path) {
             Ok(()) => break,
             Err(e) if attempt >= 5 => return Err(e.into()),
             Err(e) => {
                 log::warn!("Failed to delete {}: {e}", world.display());
-                std::thread::sleep(std::time::Duration::from_millis(500));
+                horizon_threads::sleep(std::time::Duration::from_millis(500));
             }
         }
     }
@@ -150,12 +167,13 @@ pub fn delete(saves: &Path, folder: &str) -> crate::Result<()> {
         Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e.into()),
         _ => {}
     }
-    fs::remove_dir(&world)?;
+    fs::remove_dir(world)?;
     Ok(())
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn remove_contents(world: &Path, lock: &Path) -> io::Result<()> {
-    for entry in fs::read_dir(world)? {
+    for entry in horizon_files::read_dir(world)? {
         let entry = entry?;
         let path = entry.path();
         if path == lock {
@@ -258,7 +276,7 @@ pub fn write_tree_skipping<W: Write + Seek>(
     prefix: &str,
     skip: &[&str],
 ) -> crate::Result<()> {
-    for entry in fs::read_dir(dir)? {
+    for entry in horizon_files::read_dir(dir)? {
         let entry = entry?;
         let path = entry.path();
         let kind = entry.file_type()?;
@@ -278,7 +296,7 @@ pub fn write_tree_skipping<W: Write + Seek>(
                 zip::write::SimpleFileOptions::default()
                     .compression_method(zip::CompressionMethod::Deflated),
             )?;
-            io::copy(&mut fs::File::open(path)?, zip)?;
+            io::copy(&mut horizon_files::File::open(path)?, zip)?;
         }
     }
     Ok(())

@@ -43,8 +43,8 @@ use std::{
         atomic::{AtomicBool, AtomicUsize, Ordering},
     },
     thread,
-    time::Instant,
 };
+use web_time::Instant;
 
 /// Tiles the server lets a player ask for at once, past the offer's rate (as
 /// a multiple of it, so a second's worth of the burst is four seconds'): the

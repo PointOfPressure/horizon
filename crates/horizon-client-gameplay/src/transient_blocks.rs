@@ -5,8 +5,8 @@
 use horizon_world::registry::BlockStateId;
 use std::{
     collections::{HashMap, VecDeque},
-    time::{Duration, Instant},
-};
+    time::Duration};
+use web_time::Instant;
 
 /// `TransientBlock.DEFAULT_TIME_TO_LIVE`, in seconds.
 const DEFAULT_TIME_TO_LIVE: f64 = 1.0;

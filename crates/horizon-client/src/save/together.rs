@@ -803,6 +803,10 @@ impl SaveDir {
         };
         let submitted = self.submit(write).is_ok();
         drop(turn);
+        // A page writes as it is asked (`save::writes`), and `recv_timeout`'s clock panics there.
+        if cfg!(all(target_arch = "wasm32", target_os = "unknown")) {
+            return submitted && done.try_recv().is_ok();
+        }
         submitted && done.recv_timeout(limit).is_ok()
     }
 }

@@ -8,7 +8,8 @@ use crate::{
     world::World,
 };
 use glam::DVec3;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 /// How long cave culling stays off before the waiting sections are all meshed: a camera
 /// that clips into a block for a moment must not mesh the whole view.

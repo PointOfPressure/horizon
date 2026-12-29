@@ -27,7 +27,8 @@ use crate::fast_hash::{FxHashMap, FxHashSet};
 use crate::world::DirtySections;
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, Weak};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 /// How long a column stays out of reach before it is packed: 10 seconds, so a player walking
 /// along the edge of the simulation distance does not have columns packed and unpacked over and

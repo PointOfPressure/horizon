@@ -2,7 +2,8 @@
 //! over 200 ticks and logged. Always on (a handful of `Instant`s a tick); the steps also carry spans of their
 //! own for `horizon-report`.
 use std::sync::Mutex;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 /// One worker's CPU clock. Measure phases on the executing thread so time
 /// waiting for a core or a lock is excluded. No allocation or lock per phase.

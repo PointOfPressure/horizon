@@ -16,7 +16,7 @@ pub const PRUNE_COMPLETE: &str = ".horizon-prune-complete";
 pub fn require_no_dimension_conversion(dimension: &Path) -> io::Result<()> {
     for journal in DIMENSION_CONVERT_JOURNALS {
         let path = dimension.join(journal);
-        match fs::symlink_metadata(&path) {
+        match horizon_files::symlink_metadata(&path) {
             Err(error) if error.kind() == io::ErrorKind::NotFound => (),
             Err(error) => return Err(error),
             Ok(_) => {
@@ -33,7 +33,7 @@ pub fn require_no_dimension_conversion(dimension: &Path) -> io::Result<()> {
 pub fn require_no_prune_transaction(dimension: &Path) -> io::Result<()> {
     for marker in [PRUNE_STAGING, PRUNE_COMPLETE] {
         let path = dimension.join(marker);
-        match fs::symlink_metadata(&path) {
+        match horizon_files::symlink_metadata(&path) {
             Err(error) if error.kind() == io::ErrorKind::NotFound => (),
             Err(error) => return Err(error),
             Ok(_) => {
@@ -48,7 +48,7 @@ pub fn require_no_prune_transaction(dimension: &Path) -> io::Result<()> {
 }
 
 pub fn is_native(world: &Path) -> bool {
-    !matches!(fs::symlink_metadata(world.join(NATIVE_LEVEL)), Err(error) if error.kind() == io::ErrorKind::NotFound)
+    !matches!(horizon_files::symlink_metadata(world.join(NATIVE_LEVEL)), Err(error) if error.kind() == io::ErrorKind::NotFound)
 }
 
 /// What an existing directory named `chunks.horizon` holds.
@@ -67,7 +67,7 @@ pub enum StoreDir {
 pub fn store_dir_kind(path: &Path) -> io::Result<StoreDir> {
     let mut empty = true;
     let mut has_subdir = false;
-    for entry in fs::read_dir(path)? {
+    for entry in horizon_files::read_dir(path)? {
         let entry = entry?;
         empty = false;
         let name = entry.file_name();
@@ -105,7 +105,7 @@ pub fn is_own_native_store(path: &Path, native_world: bool) -> io::Result<bool> 
         return Ok(false);
     }
     // A store marker proves there are records here, not that the whole tree can be deleted.
-    for entry in fs::read_dir(path)? {
+    for entry in horizon_files::read_dir(path)? {
         if !entry?.file_type()?.is_file() {
             return Ok(false);
         }
@@ -114,13 +114,13 @@ pub fn is_own_native_store(path: &Path, native_world: bool) -> io::Result<bool> 
 }
 
 pub fn has_conversion_journal(world: &Path) -> bool {
-    !matches!(fs::symlink_metadata(world.join(CONVERT_JOURNAL)), Err(error) if error.kind() == io::ErrorKind::NotFound)
+    !matches!(horizon_files::symlink_metadata(world.join(CONVERT_JOURNAL)), Err(error) if error.kind() == io::ErrorKind::NotFound)
 }
 
 /// Read the target format recorded in a world-level conversion journal, if present.
 pub fn conversion_journal_target(world: &Path) -> io::Result<Option<String>> {
     let path = world.join(CONVERT_JOURNAL);
-    match fs::symlink_metadata(&path) {
+    match horizon_files::symlink_metadata(&path) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(error) => return Err(error),
         Ok(metadata) if !metadata.is_file() => {
@@ -133,7 +133,7 @@ pub fn conversion_journal_target(world: &Path) -> io::Result<Option<String>> {
     }
     const MAX_JOURNAL_BYTES: u64 = 64;
     let mut contents = String::new();
-    fs::File::open(&path)?
+    horizon_files::File::open(&path)?
         .take(MAX_JOURNAL_BYTES + 1)
         .read_to_string(&mut contents)?;
     let target = contents.trim();

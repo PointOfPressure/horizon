@@ -13,7 +13,7 @@ use std::io::Read;
 use std::net::{SocketAddr, ToSocketAddrs};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, LazyLock, Mutex, RwLock};
-use std::time::Instant;
+use web_time::Instant;
 
 /// The admin's tables, set once by the dedicated server's start. Without them (a client, a singleplayer world)
 /// every table is empty and nothing is allowed.
@@ -416,6 +416,7 @@ fn resolve_by(
 
 /// The GET itself, to `addresses` only: any status is a response, a redirect is not followed, and the body is read
 /// only up to `max_body` bytes.
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 fn get(url: &str, addresses: Vec<SocketAddr>, max_body: u64, deadline: Instant) -> HttpOutcome {
     let left = deadline.saturating_duration_since(Instant::now());
     if left.is_zero() {
@@ -466,6 +467,12 @@ fn url_refusal(refusal: UrlRefusal) -> HttpRefusal {
 }
 
 /// A timeout anywhere in the error's chain is `Timeout`, anything else `Connection`.
+// A page has no HTTP client here: the request fails as with no network.
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+fn get(_url: &str, _addresses: Vec<SocketAddr>, _max_body: u64, _deadline: Instant) -> HttpOutcome {
+    HttpOutcome::Failed(HttpFailure::Connection)
+}
+
 fn failure(error: &(dyn std::error::Error + 'static)) -> HttpFailure {
     let mut next = Some(error);
     while let Some(error) = next {

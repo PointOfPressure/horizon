@@ -87,7 +87,7 @@ pub struct VanillaTerrain {
     /// When the last proto chunk was generated, in milliseconds since
     /// `created`: the ring search waits for a pause in generation.
     last_proto: std::sync::atomic::AtomicU64,
-    created: std::time::Instant,
+    created: web_time::Instant,
     /// A superflat generator (`FlatLevelSource`).
     flat: bool,
     /// A mod's chunk generator with vanilla stages: its terrain is no noise to draw far away.
@@ -522,7 +522,7 @@ impl VanillaTerrain {
             if unsupported.len() > NAMED {
                 log::warn!("Horizon:   and {} more", unsupported.len() - NAMED);
             }
-            if !dir.join("blocks/block-properties.nbt").exists() {
+            if !horizon_files::exists(dir.join("blocks/block-properties.nbt")) {
                 log::warn!(
                     "Horizon: the worldgen bundle lacks the block behavior exports (worldgen/blocks/*.nbt); \
                      prepare again (the launcher, or horizon-prepare --prepare) to add them"
@@ -572,7 +572,7 @@ impl VanillaTerrain {
             preset: preset.to_owned(),
             dimension: dimension.to_owned(),
             last_proto: std::sync::atomic::AtomicU64::new(0),
-            created: std::time::Instant::now(),
+            created: web_time::Instant::now(),
             flat,
             mod_terrain: false,
             alias: Default::default(),
@@ -941,7 +941,7 @@ impl VanillaTerrain {
     /// start nobody visited has no file for.
     pub fn set_reference_file(&self, path: std::path::PathBuf) {
         let mut referenced = self.referenced.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(list) = std::fs::read(&path)
+        if let Some(list) = horizon_files::read(&path)
             .ok()
             .and_then(|b| serde_json::from_slice::<Vec<(String, i32, i32)>>(&b).ok())
         {
@@ -976,15 +976,15 @@ impl VanillaTerrain {
         }
         list.sort();
         if let Some(dir) = path.parent() {
-            let _ = std::fs::create_dir_all(dir);
+            let _ = horizon_files::create_dir_all(dir);
         }
         // Written beside the file and renamed over it: a crash half way must
         // not leave truncated JSON, which loads as no references at all.
         let tmp = path.with_extension("json.tmp");
         let saved = serde_json::to_vec(&list)
             .map_err(std::io::Error::from)
-            .and_then(|b| std::fs::write(&tmp, b))
-            .and_then(|()| std::fs::rename(&tmp, path));
+            .and_then(|b| horizon_files::write(&tmp, b))
+            .and_then(|()| horizon_files::rename(&tmp, path));
         if let Err(e) = saved {
             log::warn!("Horizon: could not save {}: {e}", path.display());
         }
@@ -1035,13 +1035,18 @@ impl VanillaTerrain {
     pub fn search_rings_behind(self: &Arc<Self>) {
         const QUIET: u64 = 2_000;
         const LATEST: u64 = 60_000;
+        // A page has no thread to search on: a query does the search itself.
+        if cfg!(target_arch = "wasm32") {
+            return;
+        }
+        let terrain = Arc::downgrade(self);
         let world = Arc::downgrade(self);
         let spawned = horizon_guest_stack::builder()
             .name("Ring search".into())
             .spawn(move || {
                 horizon_threads::idle_current();
                 loop {
-                    std::thread::sleep(std::time::Duration::from_millis(500));
+                    horizon_threads::sleep(std::time::Duration::from_millis(500));
                     // The world closed: nothing to search for.
                     let Some(terrain) = world.upgrade() else {
                         return;
@@ -1163,7 +1168,7 @@ pub fn shared_data_with(
         return Ok(data.clone());
     }
     let _step = crate::spans::startup::step("worldgen.data");
-    let started = std::time::Instant::now();
+    let started = web_time::Instant::now();
     let modified = biome_modifiers_over_packs(dir, overrides);
     let data = GeneratorData::load_with(dir, registry, modified.as_ref().unwrap_or(overrides))?;
     log::info!("Horizon: worldgen data loaded in {:?}", started.elapsed());

@@ -348,6 +348,37 @@ impl Game<'_> {
         };
         eye_y <= f64::from(by) + height
     }
+    /// The biome at this client's camera (`minecraft:forest`), as the music
+    /// reads it; None on the title screen or before the player is in a
+    /// world. API 402.
+    pub(super) fn native_biome_here(&self) -> Option<String> {
+        if self.title.is_some() {
+            return None;
+        }
+        let eye = self.eye_position()?;
+        Some(self.biome_at(eye).to_owned())
+    }
+    /// The sound event of the music playing on this client
+    /// (`minecraft:music.overworld.forest`), None in a silence between
+    /// songs. API 402.
+    pub(super) fn native_music_playing(&self) -> Option<String> {
+        self.music.current(&self.audio.engine).map(str::to_owned)
+    }
+    /// Stop the music now (`MusicManager.stopPlaying`): the next song comes
+    /// after the usual delay. API 402.
+    pub(super) fn native_music_stop(&mut self) {
+        let situational = self.situational_music().0;
+        self.music
+            .stop_playing(situational.as_ref(), &mut self.audio);
+    }
+    /// Stop the music and play sound event `sound` (`mymod:music.spring`)
+    /// at once, in the music's slot; the situation's music comes after it
+    /// ends. An event with no tracks plays nothing. API 402.
+    pub(super) fn native_music_play(&mut self, sound: &str) {
+        self.native_music_stop();
+        let music = Music::new(sound, 0, 0, true);
+        self.music.start_playing(&music, &mut self.audio);
+    }
 }
 
 impl Game<'_> {

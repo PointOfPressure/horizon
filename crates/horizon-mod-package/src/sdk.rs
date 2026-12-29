@@ -351,7 +351,7 @@ impl Inputs {
                     .iter()
                     .map(|name| (name.clone(), checkout.join(name))),
             )
-            .filter(|(_, path)| !path.is_file())
+            .filter(|(_, path)| !horizon_files::is_file(&path))
             .map(|(name, _)| name)
             .collect();
         if missing.is_empty() {
@@ -555,7 +555,7 @@ impl Index {
     pub fn of_folder(folder: &Path, build: Build, rust: String) -> Result<Index, Refusal> {
         let io = |error: std::io::Error| Refusal::Io(format!("{}: {error}", folder.display()));
         let mut assets = BTreeMap::new();
-        for entry in std::fs::read_dir(folder).map_err(io)? {
+        for entry in horizon_files::read_dir(folder).map_err(io)? {
             let name = entry
                 .map_err(io)?
                 .file_name()
@@ -566,7 +566,7 @@ impl Index {
             }
             let (kind, codec, target, side) =
                 Asset::parts_of(&name).ok_or_else(|| Refusal::AssetName(name.clone()))?;
-            let mut file = std::fs::File::open(folder.join(&name)).map_err(io)?;
+            let mut file = horizon_files::File::open(folder.join(&name)).map_err(io)?;
             let mut hash = Sha256::new();
             let size = std::io::copy(&mut file, &mut hash).map_err(io)?;
             let asset = Asset {
@@ -583,7 +583,7 @@ impl Index {
         struct Document {
             hash: String,
         }
-        let surface = std::fs::read(folder.join("surface.json"))
+        let surface = horizon_files::read(folder.join("surface.json"))
             .map_err(|_| Refusal::Missing(vec!["surface.json".into()]))?;
         let Document { hash } = serde_json::from_slice(&surface)
             .map_err(|error| Refusal::Malformed(format!("surface.json: {error}")))?;
@@ -899,7 +899,7 @@ impl Index {
         }
         let io = |error: std::io::Error| Refusal::Io(format!("{}: {error}", folder.display()));
         let mut present = Vec::new();
-        for entry in std::fs::read_dir(folder).map_err(io)? {
+        for entry in horizon_files::read_dir(folder).map_err(io)? {
             let name = entry.map_err(io)?.file_name();
             let name = name.to_string_lossy().into_owned();
             if !BESIDE_ASSETS.contains(&name.as_str()) {
@@ -917,7 +917,7 @@ impl Index {
             return Err(Refusal::Missing(missing));
         }
         for name in self.assets.keys() {
-            let file = std::fs::File::open(folder.join(name)).map_err(io)?;
+            let file = horizon_files::File::open(folder.join(name)).map_err(io)?;
             self.verify(name, file)?;
         }
         Ok(())

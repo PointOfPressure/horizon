@@ -14,7 +14,9 @@
 //!   applies these before the first play packet; files without the entry fall back to vanilla's.
 
 use crate::file_id::{FileIdentity, reparse_point};
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 use cap_fs_ext::{FollowSymlinks, OpenOptionsFollowExt};
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 use cap_std::fs::{Dir, OpenOptions as CapOpenOptions};
 use horizon_protocol::buf::{Reader, write_varint};
 use mod_api::REPLAY_EDIT_MAX_BYTES;
@@ -23,9 +25,8 @@ use std::{
     fs::{self, File, OpenOptions},
     io::{self, BufReader, BufWriter, Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
-    sync::atomic::{AtomicBool, Ordering},
-    time::SystemTime,
-};
+    sync::atomic::{AtomicBool, Ordering}};
+use web_time::SystemTime;
 
 /// The most `metaData.json` may inflate to: real files are a few hundred bytes.
 const MAX_METADATA_BYTES: u64 = 1 << 20;
@@ -182,8 +183,8 @@ pub struct Marker {
 /// A file name beside `dest` that no other writer in this or another process
 /// picks: `<dest>.<pid>-<nanos>.<suffix>`.
 fn sibling(dest: &Path, suffix: &str) -> PathBuf {
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
+    let nanos = web_time::SystemTime::now()
+        .duration_since(web_time::UNIX_EPOCH)
         .map_or(0, |d| d.as_nanos());
     let mut name = dest.file_name().unwrap_or_default().to_os_string();
     name.push(format!(".{}-{nanos}.{suffix}", std::process::id()));
@@ -630,8 +631,8 @@ impl TemporaryStream {
     fn create() -> io::Result<Self> {
         let mut last_error = None;
         for attempt in 0..16 {
-            let nanos = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
+            let nanos = web_time::SystemTime::now()
+                .duration_since(web_time::UNIX_EPOCH)
                 .map_or(0, |duration| duration.as_nanos());
             let path = std::env::temp_dir().join(format!(
                 "horizon-mcpr-{}-{nanos}-{attempt}.tmcpr",
@@ -712,7 +713,7 @@ pub struct McprReader {
 struct ArchiveRevision {
     identity: FileIdentity,
     len: u64,
-    modified: SystemTime,
+    modified: std::time::SystemTime,
 }
 
 impl ArchiveRevision {
@@ -732,6 +733,7 @@ impl ArchiveRevision {
         )
     }
 
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
     fn check(self, parent: &Dir, name: &Path) -> io::Result<()> {
         if !parent.symlink_metadata(name)?.is_file() {
             return Err(Self::stale());
@@ -814,9 +816,23 @@ fn mod_data_entry(owner: &str) -> io::Result<String> {
     Ok(format!("horizon/mod-data/{owner}.bin"))
 }
 
+/// The browser has no `cap-std`: a replay's entries aren't rewritten there.
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+fn replace_entry(
+    _archive: &mut zip::ZipArchive<File>,
+    _revision: ArchiveRevision,
+    _path: &Path,
+    _name: &str,
+    _legacy: Option<&str>,
+    _contents: Option<&[u8]>,
+) -> io::Result<(zip::ZipArchive<File>, ArchiveRevision)> {
+    Err(io::ErrorKind::Unsupported.into())
+}
+
 /// Rewrite one entry (and remove its legacy alias, if any). Copy unrelated
 /// entries in compressed form: neither the packet stream nor unknown ZIP
 /// entries are inflated or recompressed. Playback keeps its own stream open.
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 fn replace_entry(
     archive: &mut zip::ZipArchive<File>,
     revision: ArchiveRevision,
@@ -1457,7 +1473,7 @@ fn recover_stream(
     let dest = free_name(dest);
     let part = sibling(&dest, "mcpr.part");
     let configuration = configuration_beside(stream);
-    let configuration = configuration.is_file().then_some(configuration.as_path());
+    let configuration = horizon_files::is_file(&configuration).then_some(configuration.as_path());
     if let Err(e) = package_stream(&metadata, stream, whole.bytes, &[], configuration, &part) {
         let _ = fs::remove_file(&part);
         return Err(e);
@@ -2065,8 +2081,8 @@ mod tests {
         );
 
         recover_crashed_recordings_in_background(scratch.0.clone());
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
-        while stream.exists() && std::time::Instant::now() < deadline {
+        let deadline = web_time::Instant::now() + std::time::Duration::from_secs(30);
+        while stream.exists() && web_time::Instant::now() < deadline {
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
         assert!(!stream.exists(), "the leftover was recovered");

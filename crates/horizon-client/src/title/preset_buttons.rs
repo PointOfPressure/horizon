@@ -65,8 +65,8 @@ impl Title {
                         200.0,
                         &lang::get_or("menu.online", "Minecraft Realms"),
                         // TitleScreen.createNormalMenuOptions: Realms is off when
-                        // multiplayer is.
-                        self.allows_multiplayer,
+                        // multiplayer is. A page has no HTTP client for it.
+                        self.allows_multiplayer && !cfg!(target_arch = "wasm32"),
                         8,
                     )
                     .identified("minecraft-realms")
@@ -115,11 +115,17 @@ impl Title {
                 .into_iter()
                 .enumerate()
                 {
+                    // The browser's Friends button joins a shared world.
+                    let label = if id == 5 && cfg!(target_arch = "wasm32") {
+                        "Join Shared World".to_owned()
+                    } else {
+                        lang::get_or(key, plain)
+                    };
                     let mut button = b(
                         cx - 34.0 + i as f32 * 24.0,
                         y + 72.0 + shift,
                         20.0,
-                        &lang::get_or(key, plain),
+                        &label,
                         id != 5 || crate::net::joins_friends(),
                         id,
                     )
@@ -276,7 +282,7 @@ impl Title {
                         top + 64.0,
                         200.0,
                         &lang::get_or("selectWorld.edit.resetIcon", "Reset Icon"),
-                        self.saves.join(&world.folder).join("icon.png").is_file(),
+                        horizon_files::is_file(self.saves.join(&world.folder).join("icon.png")),
                         30,
                     ),
                     b(

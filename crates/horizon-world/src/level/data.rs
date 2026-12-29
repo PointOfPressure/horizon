@@ -14,11 +14,12 @@ use crate::{
 pub(crate) use cache::keyed as keyed_snapshots;
 use horizon_core::fast_hash::FxHashMap;
 use horizon_core::geometry::{Aabb, Direction, ShapeOp, Vec3, VoxelShape};
+use horizon_files as fs;
 use horizon_core::interned_table::{Interned, InternedBuilder, InternedTable};
 use serde_json::Value;
 use std::{
     collections::{HashMap, HashSet},
-    fs, io,
+    io,
     path::{Path, PathBuf},
     sync::Arc,
 };
@@ -814,8 +815,45 @@ fn cached(
     Ok(behaviours)
 }
 
-fn load_uncached(registry: &BlockRegistry, root: &Path) -> io::Result<Behaviours> {
+/// The states the browser's client decoded at startup, when it installed them:
+/// the same tables the JSON path builds, without parsing the 53 MB
+/// `gameplay-facts.json` (2.9 s measured in the browser) a second time.
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+pub(super) fn load_reusing_client(
+    registry: &BlockRegistry,
+    root: &Path,
+) -> io::Result<Option<Behaviours>> {
+    let Some(states) = super::installed::get() else {
+        return Ok(None);
+    };
+    if states.len() != registry.len() {
+        log::warn!(
+            "Horizon: behaviours: {} gameplay states do not match {} block states; parsing gameplay-facts.json",
+            states.len(),
+            registry.len()
+        );
+        return Ok(None);
+    }
+    let started = web_time::Instant::now();
     let behaviour = crate::json_file::read(&root.join("block-behaviours.json"))?;
+    log::info!(
+        "Horizon: behaviours: reusing {} client gameplay states (block-behaviours.json read+parse {:.1} ms)",
+        states.len(),
+        started.elapsed().as_secs_f64() * 1000.0
+    );
+    cached(registry, root, || {
+        build_with_gameplay(registry, root, &behaviour, &states[..], None)
+    })
+    .map(Some)
+}
+
+fn load_uncached(registry: &BlockRegistry, root: &Path) -> io::Result<Behaviours> {
+    let started = web_time::Instant::now();
+    let behaviour = crate::json_file::read(&root.join("block-behaviours.json"))?;
+    log::info!(
+        "Horizon: behaviours: block-behaviours.json read+parse {:.1} ms",
+        started.elapsed().as_secs_f64() * 1000.0
+    );
     build_with_behaviour_json(registry, root, &behaviour)
 }
 
@@ -873,9 +911,18 @@ fn build_with_gameplay<G: GameplayStateSource>(
     gameplay_states: &[G],
     shared_shapes: Option<&CachedCollisionRegistry<'_>>,
 ) -> io::Result<Behaviours> {
+    let build_started = web_time::Instant::now();
     let mut table = StateTable::new(registry)?;
+    let table_done = build_started.elapsed();
     let props = Props::resolve(&mut table);
+    let props_done = build_started.elapsed();
     let named = Named::resolve(&table)?;
+    log::info!(
+        "Horizon: behaviours: StateTable::new {:.1} ms, Props::resolve {:.1} ms, Named::resolve {:.1} ms",
+        table_done.as_secs_f64() * 1000.0,
+        (props_done - table_done).as_secs_f64() * 1000.0,
+        build_started.elapsed().as_secs_f64() * 1000.0 - props_done.as_secs_f64() * 1000.0
+    );
     let blocks_json = behaviour["blocks"]
         .as_array()
         .ok_or_else(|| fail("missing behaviour blocks"))?;
@@ -1008,12 +1055,12 @@ fn build_with_gameplay<G: GameplayStateSource>(
     // tag empty instead of failing the load.
     let mut item_definitions = TagDefinitions::default();
     let item_dir = root.join("data/minecraft/tags/item");
-    if item_dir.is_dir() {
+    if horizon_files::is_dir(&item_dir) {
         let mut pending = vec![(item_dir.clone(), PathBuf::new())];
         while let Some((dir, relative)) = pending.pop() {
             for entry in fs::read_dir(&dir)? {
                 let path = entry?.path();
-                if path.is_dir() {
+                if horizon_files::is_dir(&path) {
                     let Some(file_name) = path.file_name() else {
                         continue;
                     };

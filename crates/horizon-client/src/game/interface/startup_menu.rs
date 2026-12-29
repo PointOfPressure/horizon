@@ -155,7 +155,9 @@ impl StartupMenu {
         self.root = root;
         if self.title.is_none() {
             let mut title = Title::new(
-                std::env::current_dir().unwrap_or_default().join("saves"),
+                horizon_files::current_dir()
+                    .unwrap_or_default()
+                    .join("saves"),
                 &self.root,
                 splashes,
             );
@@ -497,7 +499,7 @@ pub(super) fn spawn_loader(
     let settings = settings.clone();
     let vanilla_root = vanilla_root.to_path_buf();
     let mut mod_sources = options.mods.clone();
-    mod_sources.capture_code_switches(&settings.mods.effective_disabled(&mod_sources.native));
+    mod_sources.capture_code_switches(&mods::code_mods_off(&settings.mods, &mod_sources.native));
     let world = launch_world(options).map(std::borrow::Cow::into_owned);
     let progress = progress.clone();
     let handle = horizon_guest_stack::builder()
@@ -729,7 +731,7 @@ impl Loading {
                 }
                 Event::OpenPackFolder => {
                     let dir = packs::packs_dir();
-                    let _ = std::fs::create_dir_all(&dir);
+                    let _ = horizon_files::create_dir_all(&dir);
                     packs::open_folder(&dir);
                 }
                 Event::ImportPacks(paths) => {
@@ -762,12 +764,12 @@ impl Loading {
                     }
                 }
                 Event::OpenDataPackFolder(dir) => {
-                    let _ = std::fs::create_dir_all(&dir);
+                    let _ = horizon_files::create_dir_all(&dir);
                     packs::open_folder(&dir);
                 }
                 Event::OpenModFolder => {
                     let dir = Game::game_dir().join(horizon_client::mod_list::DIR);
-                    let _ = std::fs::create_dir_all(&dir);
+                    let _ = horizon_files::create_dir_all(&dir);
                     packs::open_folder(&dir);
                 }
                 Event::BrowseMods => {
@@ -818,7 +820,7 @@ impl Loading {
                 }
                 Event::OpenShaderPackFolder => {
                     let dir = Game::shader_packs_dir();
-                    let _ = std::fs::create_dir_all(&dir);
+                    let _ = horizon_files::create_dir_all(&dir);
                     packs::open_folder(&dir);
                 }
                 Event::Credits => {
@@ -2286,7 +2288,7 @@ mod tests {
 
     #[test]
     fn menu_is_usable_while_the_core_worker_is_blocked() {
-        let root = std::env::temp_dir().join("horizon-startup-menu-no-world-resources");
+        let root = horizon_files::temp_dir().join("horizon-startup-menu-no-world-resources");
         let (sender, receiver) = std::sync::mpsc::channel();
         let (release, wait) = std::sync::mpsc::channel();
         let (published, published_rx) = std::sync::mpsc::channel();

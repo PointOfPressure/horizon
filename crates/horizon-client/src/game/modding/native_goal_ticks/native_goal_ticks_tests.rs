@@ -972,7 +972,7 @@ fn the_player_the_tick_sees_resolves_by_its_captured_identity() {
 #[ignore = "cost probe"]
 fn mod_goal_tick_cost() {
     use horizon_client::mobs::goals::GoalSelector;
-    use std::time::Instant;
+    use web_time::Instant;
 
     fn spin(selector: &mut GoalSelector, m: &mut Mob, cx: &mut Cx, rounds: usize) -> f64 {
         // Warm up, then the best of three: a debug-build probe, but a stable one.

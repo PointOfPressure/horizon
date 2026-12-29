@@ -212,7 +212,7 @@ impl MobData {
     pub fn load(root: &ResourceRoot, facts: &BlockFacts) -> Self {
         let source = root.source();
         let root = root.prepared();
-        let parsed: Option<Value> = fs::read(root.join("mob-data.json"))
+        let parsed: Option<Value> = horizon_files::read(root.join("mob-data.json"))
             .ok()
             .and_then(|b| serde_json::from_slice(&b).ok());
         let mut data = match parsed {
@@ -246,7 +246,7 @@ impl MobData {
     }
     /// Only the keyframe animation definitions of `mob-data.json`.
     pub fn load_animations(root: &Path) -> HashMap<String, Animation> {
-        fs::read(root.join("mob-data.json"))
+        horizon_files::read(root.join("mob-data.json"))
             .ok()
             .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
             .map(|v| Self::from_json(&v).animations)

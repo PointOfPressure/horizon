@@ -79,11 +79,11 @@ impl Game<'_> {
         };
         if self.tick_script.running.is_none() {
             let go = path.with_extension("go");
-            if self.remote.is_none() || !go.exists() {
+            if self.remote.is_none() || !horizon_files::exists(&go) {
                 return;
             }
-            let _ = std::fs::remove_file(&go);
-            let Some(script) = std::fs::read_to_string(&path).ok().and_then(|t| parse(&t)) else {
+            let _ = horizon_files::remove_file(&go);
+            let Some(script) = horizon_files::read_to_string(&path).ok().and_then(|t| parse(&t)) else {
                 log::warn!("Horizon: tick script {} is not a scenario", path.display());
                 return;
             };
@@ -104,7 +104,7 @@ impl Game<'_> {
         }
         if let Some(name) = finished {
             self.tick_script.running = None;
-            let _ = std::fs::write(path.with_extension("done"), name);
+            let _ = horizon_files::write(path.with_extension("done"), name);
         }
     }
 }

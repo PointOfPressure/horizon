@@ -8,10 +8,8 @@
 
 use super::Game;
 use super::event_loop::EventLoopCtl;
-use std::{
-    cell::Cell,
-    time::{Duration, Instant},
-};
+use std::{cell::Cell, time::Duration};
+use web_time::Instant;
 use winit::event_loop::ControlFlow;
 
 /// Time between headless frames. The client ticks at 20 Hz whatever the frame rate (a frame
@@ -62,7 +60,7 @@ impl Game<'_> {
                 .next_step(started)
                 .checked_duration_since(Instant::now())
             {
-                std::thread::sleep(wait);
+                horizon_threads::sleep(wait);
             }
         }
         self.shut_down();

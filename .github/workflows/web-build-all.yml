@@ -1,0 +1,156 @@
+name: web build all
+# Builds the browser client two ways at once, as two jobs side by side:
+#   client  the game as it is: one HTML page with the code and no game files (web/build-single.py --no-assets), the
+#           page asks for the player's own .hwp once; nothing from Mojang is in it
+#   mods    the game with every horizon-mods-lib mod built in (web-mods-compile.yml), plus the exact .hnmod files, for
+#           the launcher's Import a build zip
+# A third job puts that modded game into the same page (web-client-modded.html, an asset of the client release).
+# Each publishes its own pre-release (the account's Actions artifact storage is full, releases are separate): the client
+# page, and the modded build with its exact .hnmod files. Run it by hand, or push to main, browser-port or a claude/ branch.
+on:
+  workflow_dispatch:
+    inputs:
+      exclude:
+        description: Mod folders to leave out of the modded build
+        required: false
+        default: chat-animation,tiers
+        type: string
+      mods_ref:
+        description: The horizon-mods-lib branch or tag to take the mods from (main once its pull request is merged)
+        required: false
+        default: claude/update-for-new-horizon
+        type: string
+  push:
+    branches: ['main', 'browser-port', 'claude/**']
+    paths:
+      - 'crates/**'
+      - 'web/**'
+      - 'Cargo.lock'
+      - '.github/workflows/web-build-all.yml'
+      - '.github/workflows/web-mods-compile.yml'
+      - 'tools/web_native_*.py'
+permissions:
+  contents: read
+concurrency:
+  group: web-build-all-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  WASM_BINDGEN: 0.2.130
+  # wasm-opt over the game code (web/build-single.py --wasm-opt), pinned by the archive's SHA-256.
+  BINARYEN: version_134.a
+  BINARYEN_SHA256: 1d36402f83ccef82f7d53ed5cc4a1f55b73b4e9e141e469397cdcdc33d46f6dd
+jobs:
+  client:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - name: Restore wasm-bindgen
+        id: tools
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/bin/wasm-bindgen
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: web-client-tools-${{ env.WASM_BINDGEN }}
+      - name: Install wasm-bindgen
+        run: command -v wasm-bindgen >/dev/null || cargo install --locked wasm-bindgen-cli --version "$WASM_BINDGEN"
+      - name: Keep wasm-bindgen
+        if: steps.tools.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.cargo/bin/wasm-bindgen
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: web-client-tools-${{ env.WASM_BINDGEN }}
+      - name: Install Binaryen
+        run: |
+          set -euo pipefail
+          name="binaryen-$BINARYEN-x86_64-linux.tar.gz"
+          curl -fsSLo "$RUNNER_TEMP/$name" "https://github.com/WebAssembly/binaryen/releases/download/$BINARYEN/$name"
+          echo "$BINARYEN_SHA256  $RUNNER_TEMP/$name" | sha256sum -c -
+          tar xzf "$RUNNER_TEMP/$name" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/binaryen-$BINARYEN/bin" >> "$GITHUB_PATH"
+      - name: Build the client (code only)
+        run: python3 web/build-single.py --no-data --wasm-opt --out dist/web-client.html
+      - name: Build the website (docs, legal pages and the mod list, in the launcher's look)
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet markdown
+          curl -fsSL https://raw.githubusercontent.com/pxdns/horizon-mods-lib/gh-pages/catalogue.json -o dist/catalogue.json || echo '{"mods": []}' > dist/catalogue.json
+          python3 tools/build_site.py --out dist/web-site.html --pages dist/site-pages --catalogue dist/catalogue.json
+      - name: Publish it as a release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="web-client-${GITHUB_SHA::8}"
+          ls -l dist/web-client.html
+          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --title "Web Horizon client (${GITHUB_SHA::8})" --latest \
+            --notes "The browser client from $GITHUB_SHA as one HTML page, code only: it asks for your own .hwp resource package once. The game with every mod built in is the web-native-* release from the same run."
+          gh release upload "$tag" dist/web-client.html dist/web-site.html dist/site-pages/site.json dist/site-pages/site.css --clobber
+  mods:
+    permissions:
+      contents: write
+    uses: ./.github/workflows/web-mods-compile.yml
+    # A reusable workflow gets no secrets unless they are passed: it needs MODS_PAGES_TOKEN to publish the catalogue.
+    secrets: inherit
+    with:
+      exclude: ${{ inputs.exclude || 'chat-animation,tiers' }}
+      mods_ref: ${{ inputs.mods_ref || 'claude/update-for-new-horizon' }}
+  # The same page with the game that has every mod compiled in (the build the mods job just made), so a player gets
+  # the mods from the page itself: nothing is fetched at Play. Waits for the mods job, so it takes about as long.
+  client-modded:
+    needs: [client, mods]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Take the game with the mods from the mods job's release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEY: ${{ needs.mods.outputs.key }}
+        run: |
+          set -euo pipefail
+          test -n "$KEY"
+          mkdir -p .local/modded
+          gh release download "web-native-$KEY" --pattern "web-native-$KEY.zip" --dir .local/modded
+          unzip -q ".local/modded/web-native-$KEY.zip" -d .local/modded/build
+          ls -l ".local/modded/build/$KEY/pkg"
+      - name: Build the page around it
+        env:
+          KEY: ${{ needs.mods.outputs.key }}
+        run: python3 web/build-single.py --no-data --game-dir ".local/modded/build/$KEY/pkg" --out dist/web-client-modded.html
+      - name: Add it to the client release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="web-client-${GITHUB_SHA::8}"
+          ls -l dist/web-client-modded.html
+          gh release upload "$tag" dist/web-client-modded.html --clobber
+  summary:
+    needs: [client, mods, client-modded]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "client: ${{ needs.client.result }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "mods:   ${{ needs.mods.result }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "modded: ${{ needs.client-modded.result }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "Releases: https://github.com/${{ github.repository }}/releases" >> "$GITHUB_STEP_SUMMARY"

@@ -464,6 +464,17 @@ impl Game<'_> {
         // This frame's draw has not answered yet; pacing falls back to asking (see
         // `frame_limit_answer`) only for a frame that never draws.
         self.framerate_limit_answer = None;
+        // The page's integrated server runs in its frames (`integrated::Inline`).
+        #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+        if let Some(server) = self
+            .integrated
+            .as_ref()
+            .or(self.integrated_starting.as_ref().map(|s| &s.handle))
+        {
+            let phase = web_time::Instant::now();
+            server.step();
+            self.phase("server_step", phase);
+        }
         self.apply_pending_mod_link();
         // A splitscreen player's game has nothing to save: P1's shuts the process down.
         let client_quit = self.client_quit.get();
@@ -744,7 +755,7 @@ impl ApplicationHandler for Game<'_> {
                 PhysicalKey::Code(code) => horizon_client::keybinds::key_name(code),
                 PhysicalKey::Unidentified(_) => None,
             };
-            #[cfg(not(target_os = "android"))]
+            #[cfg(not(any(target_os = "android", all(target_arch = "wasm32", target_os = "unknown"))))]
             let layout_key = {
                 use winit::platform::modifier_supplement::KeyEventExtModifierSupplement;
                 horizon_client::keybinds::layout_key_name(
@@ -752,7 +763,8 @@ impl ApplicationHandler for Game<'_> {
                     &event.key_without_modifiers(),
                 )
             };
-            #[cfg(target_os = "android")]
+            // A page reports no key without its modifiers.
+            #[cfg(any(target_os = "android", all(target_arch = "wasm32", target_os = "unknown")))]
             let layout_key =
                 horizon_client::keybinds::layout_key_name(event.physical_key, &event.logical_key);
             let raw_code = horizon_client::keybinds::raw_key_code(event.physical_key);
@@ -787,7 +799,11 @@ impl ApplicationHandler for Game<'_> {
         }
         // A composited view renders offscreen but its keyboard/mouse owner still
         // controls a visible native window. A headless offscreen run never does.
+        // With touch controls on, the view turns only from the overlay's look drags
+        // (`TouchCommand::Look`): the browser reports every finger's movement as
+        // pointer motion too, and the joystick's thumb must not turn the camera.
         if self.pending_save.is_none()
+            && !self.touch_on()
             && !self.loading_overlay_preview_active()
             && !self.scripted_run()
             && !self.unclaimed_window

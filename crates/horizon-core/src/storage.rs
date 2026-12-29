@@ -787,7 +787,7 @@ mod tests {
     #[ignore = "microbenchmark; run with --ignored --nocapture"]
     fn benchmark_unpack() {
         use std::hint::black_box;
-        use std::time::Instant;
+        use web_time::Instant;
 
         const ROUNDS: u32 = 31;
         const ITERS: usize = 2000;

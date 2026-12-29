@@ -201,12 +201,12 @@ pub trait LimiterClock {
 /// `LockSupport.parkNanos` and a CPU spin hint for `Thread.onSpinWait`.
 #[derive(Clone, Copy, Debug)]
 pub struct SystemClock {
-    origin: std::time::Instant,
+    origin: web_time::Instant,
 }
 impl Default for SystemClock {
     fn default() -> Self {
         Self {
-            origin: std::time::Instant::now(),
+            origin: web_time::Instant::now(),
         }
     }
 }
@@ -215,14 +215,20 @@ impl LimiterClock for SystemClock {
         i64::try_from(self.origin.elapsed().as_nanos()).unwrap_or(i64::MAX)
     }
     fn park(&mut self, nanos: i64) {
-        let end = self.nanos().saturating_add(nanos);
-        park_in_steps(
-            end,
-            || self.nanos(),
-            |step| {
-                horizon_threads::sleep_high_res(std::time::Duration::from_nanos(step as u64));
-            },
-        );
+        // A page cannot sleep: `requestAnimationFrame` paces its frames.
+        #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+        let _ = nanos;
+        #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+        {
+            let end = self.nanos().saturating_add(nanos);
+            park_in_steps(
+                end,
+                || self.nanos(),
+                |step| {
+                    horizon_threads::sleep_high_res(std::time::Duration::from_nanos(step as u64));
+                },
+            );
+        }
     }
     fn spin(&mut self) {
         std::hint::spin_loop();
@@ -260,6 +266,7 @@ impl LimiterClock for SleepingClock {
         self.0.park(nanos);
     }
     fn spin(&mut self) {
+        #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
         horizon_threads::sleep_high_res(std::time::Duration::from_micros(50));
     }
 }
@@ -375,6 +382,27 @@ impl FramerateLimiter {
     }
     pub fn last_frame_time(&self) -> i64 {
         self.last_frame_time
+    }
+    /// The limit for a host that cannot wait, as a web page: its display loop
+    /// (`requestAnimationFrame`) calls every refresh, and this says whether to draw on this
+    /// one. Same fixed grid as [`Self::limit_on_grid`]. A refresh up to a quarter period early
+    /// counts, so a cap at the refresh rate does not lose every other frame to jitter; a frame
+    /// more than a period late starts the grid again from now.
+    pub fn frame_due(&mut self, framerate_limit: i32, now: i64) -> bool {
+        if framerate_limit >= 260 {
+            return true;
+        }
+        let period = 1_000_000_000 / i64::from(framerate_limit.max(1));
+        let deadline = self.last_frame_time + period;
+        if now < deadline - period / 4 {
+            return false;
+        }
+        self.last_frame_time = if now - deadline > period {
+            now
+        } else {
+            deadline
+        };
+        true
     }
 }
 
@@ -1142,6 +1170,24 @@ mod tests {
         fn spin(&mut self) {
             self.now += 50_000 + self.lateness();
         }
+    }
+    #[test]
+    fn a_page_draws_the_capped_share_of_its_refreshes() {
+        // One second of jittered refreshes: how many of them a cap draws.
+        let drawn = |refresh: i64, cap: i32| {
+            let mut limiter = FramerateLimiter::new(0);
+            (1..=refresh)
+                .filter(|&i| {
+                    let jitter = if i % 2 == 0 { 700_000 } else { -700_000 };
+                    limiter.frame_due(cap, i * (1_000_000_000 / refresh) + jitter)
+                })
+                .count()
+        };
+        assert_eq!(drawn(60, 60), 60);
+        assert_eq!(drawn(60, 120), 60);
+        assert!((59..=61).contains(&drawn(144, 60)));
+        assert!((29..=31).contains(&drawn(60, 30)));
+        assert_eq!(drawn(144, 260), 144);
     }
     /// Frame periods of 144 FPS frames whose work takes `work(frame)` ns.
     fn grid_periods(late: i64, work: impl Fn(usize) -> i64) -> Vec<i64> {

@@ -3,6 +3,7 @@
 mod budget;
 mod clock;
 mod config;
+#[cfg_attr(all(target_arch = "wasm32", target_os = "unknown"), path = "dir_web.rs")]
 mod dir;
 mod process;
 mod sink;

@@ -1646,7 +1646,7 @@ mod tests {
         let mut samples = Vec::with_capacity(REPEATS);
         for _ in 0..REPEATS {
             let mut can_tick_calls = 0usize;
-            let start = std::time::Instant::now();
+            let start = web_time::Instant::now();
             for _ in 0..STEPS_PER_SAMPLE {
                 level
                     .tick(

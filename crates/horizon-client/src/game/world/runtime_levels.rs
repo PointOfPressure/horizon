@@ -427,8 +427,8 @@ fn portable_level_id(id: &str) -> bool {
 
 /// The entries of `folder`, or what to answer for it when it cannot be listed: a folder that is
 /// not there holds nothing, one that cannot be read may hold a level.
-fn listing(folder: &Path) -> Result<std::fs::ReadDir, bool> {
-    std::fs::read_dir(folder).map_err(|error| error.kind() != std::io::ErrorKind::NotFound)
+fn listing(folder: &Path) -> Result<horizon_files::ReadDir, bool> {
+    horizon_files::read_dir(folder).map_err(|error| error.kind() != std::io::ErrorKind::NotFound)
 }
 
 /// Whether `folder`, or a folder below it, has the shape of a level: it holds a folder named
@@ -525,7 +525,7 @@ pub(super) fn ensure_no_links(path: &Path, stop: &Path, include_path: bool) -> s
     for folder in path.ancestors().skip(usize::from(!include_path)) {
         // `stop` itself, `dimensions` or `data`, is looked at too: a link there leads out of the
         // world as well.
-        match std::fs::symlink_metadata(folder) {
+        match horizon_files::symlink_metadata(folder) {
             Ok(meta) if meta.file_type().is_symlink() => {
                 return Err(std::io::Error::other(format!(
                     "{} is a link",
@@ -565,9 +565,9 @@ pub(in crate::game) fn erase_level_files(
     if references {
         ensure_no_links(&file, &data, false)?;
     }
-    let folder_gone = ignore_missing(std::fs::remove_dir_all(&folder));
+    let folder_gone = ignore_missing(horizon_files::remove_dir_all(&folder));
     let file_gone = if references {
-        ignore_missing(std::fs::remove_file(&file))
+        ignore_missing(horizon_files::remove_file(&file))
     } else {
         Ok(())
     };
@@ -588,7 +588,7 @@ pub(super) fn ignore_missing(result: std::io::Result<()>) -> std::io::Result<()>
 /// Remove the folders above `path` that are empty, up to but not including `stop`.
 fn prune_empty_parents(path: &Path, stop: &Path) {
     for parent in path.ancestors().skip(1) {
-        if parent == stop || !parent.starts_with(stop) || std::fs::remove_dir(parent).is_err() {
+        if parent == stop || !parent.starts_with(stop) || horizon_files::remove_dir(parent).is_err() {
             break;
         }
     }
@@ -771,7 +771,7 @@ impl Game<'_> {
         sharing_references_file(id).iter().any(|other| {
             self.levels.runtime.knows(other)
                 || Dim::exists(other)
-                || !std::fs::symlink_metadata(horizon_client::save::dimension_dir(
+                || !horizon_files::symlink_metadata(horizon_client::save::dimension_dir(
                     &self.world_root,
                     other,
                 ))

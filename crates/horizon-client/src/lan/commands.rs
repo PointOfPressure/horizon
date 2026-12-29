@@ -152,7 +152,7 @@ impl CommandTree {
     /// commands.json next to registries.json (the data generator's reports).
     pub fn load(resources: &Path) -> Option<Self> {
         let dir = Builtin::find(resources)?.parent()?.to_path_buf();
-        let text = std::fs::read_to_string(dir.join("commands.json")).ok()?;
+        let text = horizon_files::read_to_string(dir.join("commands.json")).ok()?;
         Self::parse(text)
     }
 

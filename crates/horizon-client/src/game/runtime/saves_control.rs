@@ -4,7 +4,8 @@
 use super::Game;
 use horizon_client::{Result, title};
 use serde_json::{Value, json};
-use std::{path::PathBuf, sync::mpsc::Sender, time::UNIX_EPOCH};
+use std::{path::PathBuf, sync::mpsc::Sender};
+use web_time::UNIX_EPOCH;
 
 pub(super) const HELP: &[&str] = &[
     "worlds                         the saved worlds, newest first: folder, name, mode, last played, version",
@@ -15,7 +16,7 @@ pub(super) const HELP: &[&str] = &[
 ];
 
 fn saves() -> Result<PathBuf> {
-    Ok(std::env::current_dir()?.join("saves"))
+    Ok(horizon_files::current_dir()?.join("saves"))
 }
 
 impl Game<'_> {

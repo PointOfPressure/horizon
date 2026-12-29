@@ -12,8 +12,8 @@ use serde_json::json;
 use std::{
     path::PathBuf,
     sync::mpsc::{Receiver, Sender, TryRecvError},
-    time::{Duration, Instant},
-};
+    time::Duration};
+use web_time::Instant;
 
 /// The face size when none is asked for.
 const DEFAULT_SIZE: u32 = 1024;

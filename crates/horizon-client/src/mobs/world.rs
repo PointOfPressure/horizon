@@ -1335,8 +1335,8 @@ mod missing_data_report_tests {
             let root = std::env::temp_dir().join(format!(
                 "horizon-missing-mob-data-{}-{}",
                 std::process::id(),
-                std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
+                web_time::SystemTime::now()
+                    .duration_since(web_time::UNIX_EPOCH)
                     .unwrap()
                     .as_nanos()
             ));

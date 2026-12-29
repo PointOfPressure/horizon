@@ -366,7 +366,7 @@ mod tests {
         use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
         use std::net::TcpListener;
         use std::thread;
-        use std::time::Instant;
+        use web_time::Instant;
 
         const BODY: &str = "{}";
         const TIMEOUT: Duration = Duration::from_secs(5);

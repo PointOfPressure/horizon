@@ -534,12 +534,12 @@ pub struct Resolver {
     active: Arc<AtomicUsize>,
     /// New lookups left this minute; one comes back each second.
     lookups: u32,
-    last_lookup_refill: std::time::Instant,
-    last_sweep: std::time::Instant,
+    last_lookup_refill: web_time::Instant,
+    last_sweep: web_time::Instant,
     heads: HeadProfiles,
 }
 struct Entry {
-    touched: std::time::Instant,
+    touched: web_time::Instant,
     /// `None` while the fetch is in flight.
     resolved: Option<Option<ResolvedProfile>>,
 }
@@ -614,8 +614,8 @@ impl Resolver {
             send,
             active: Arc::new(AtomicUsize::new(0)),
             lookups: LOOKUPS_PER_MINUTE,
-            last_lookup_refill: std::time::Instant::now(),
-            last_sweep: std::time::Instant::now(),
+            last_lookup_refill: web_time::Instant::now(),
+            last_sweep: web_time::Instant::now(),
             heads: HeadProfiles::default(),
         }
     }
@@ -654,7 +654,7 @@ impl Resolver {
         if self.last_sweep.elapsed() < std::time::Duration::from_secs(30) {
             return;
         }
-        self.last_sweep = std::time::Instant::now();
+        self.last_sweep = web_time::Instant::now();
         self.entries
             .retain(|_, e| e.touched.elapsed() < PROFILE_TTL);
         while self.entries.len() > MAX_PROFILES
@@ -684,14 +684,14 @@ impl Resolver {
             self.entries.insert(
                 key,
                 Entry {
-                    touched: std::time::Instant::now(),
+                    touched: web_time::Instant::now(),
                     resolved: Some(resolved),
                 },
             );
         }
         self.sweep();
         if let Some(entry) = self.entries.get_mut(key) {
-            entry.touched = std::time::Instant::now();
+            entry.touched = web_time::Instant::now();
             return match &entry.resolved {
                 Some(resolved) => Resolve::Done(resolved.clone()),
                 None => Resolve::Pending,
@@ -713,16 +713,15 @@ impl Resolver {
         self.entries.insert(
             entry_key.clone(),
             Entry {
-                touched: std::time::Instant::now(),
+                touched: web_time::Instant::now(),
                 resolved: None,
             },
         );
         self.active.fetch_add(1, Ordering::Relaxed);
         let active = Arc::clone(&self.active);
         let (key, send) = (key.clone(), self.send.clone());
-        let spawned = std::thread::Builder::new()
-            .name("profile-fetch".into())
-            .spawn(move || {
+        let fetch = {
+            move || {
                 /// Releases the fetch slot when the thread ends, including on a panic.
                 struct Fetch(Arc<AtomicUsize>);
                 impl Drop for Fetch {
@@ -735,7 +734,18 @@ impl Resolver {
                     .ok()
                     .and_then(|doc| resolve_profile(&key, &doc));
                 let _ = send.send((key, resolved));
-            });
+            }
+        };
+        #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+        let spawned = std::thread::Builder::new()
+            .name("profile-fetch".into())
+            .spawn(fetch);
+        // A page has no threads: the fetch runs at once.
+        #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+        let spawned: std::io::Result<()> = {
+            horizon_threads::spawn_detached(fetch);
+            Ok(())
+        };
         if spawned.is_err() {
             // The OS refused a thread: release the slots and let a later call retry.
             self.active.fetch_sub(1, Ordering::Relaxed);
@@ -1190,7 +1200,7 @@ pub fn offline_cape() -> Option<&'static [u8]> {
     static CAPE: std::sync::OnceLock<Option<Vec<u8>>> = std::sync::OnceLock::new();
     CAPE.get_or_init(|| {
         let path = std::env::var_os("HORIZON_OFFLINE_CAPE").filter(|p| !p.is_empty())?;
-        let image = std::fs::read(&path)
+        let image = horizon_files::read(&path)
             .map_err(|e| e.to_string())
             .and_then(|bytes| decode_checked(&bytes, false))
             .and_then(|(w, h, rgba)| process_cape(w, h, &rgba).ok_or("not an image".into()));
@@ -1219,7 +1229,7 @@ pub fn offline_skin() -> Option<&'static (Vec<u8>, bool)> {
 /// Atlas location shared by the launcher's offline player and GUI previews.
 pub const OFFLINE_SKIN_LOCATION: &str = "horizon/offline_skin";
 fn read_offline_skin(path: &std::path::Path, model: &str) -> Result<(Vec<u8>, bool), String> {
-    let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
+    let bytes = horizon_files::read(path).map_err(|e| e.to_string())?;
     let (w, h, rgba) = decode_checked(&bytes, true)?;
     let skin = process_legacy_skin(w, h, &rgba).ok_or("not a 64x64 or 64x32 skin")?;
     Ok((skin, model == "slim"))
@@ -1234,6 +1244,45 @@ pub fn fetch_own_properties(id: u128) -> Vec<(String, String, Option<String>)> {
         .and_then(|doc| resolve_profile(&NameOrId::Id(id), &doc))
         .map(|p| p.properties)
         .unwrap_or_default()
+}
+
+/// The player's own skin where no server or account gives one: the browser
+/// build's profile (horizon-client's `profile.rs`). Native never sets it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum OwnSkin {
+    /// A texture of the atlas (one of the default skins).
+    Default(String),
+    /// 64×64 RGBA.
+    Custom(Vec<u8>),
+}
+
+/// [`OwnSkin`], its arms, the cape as [`process_cape`] lays it out, and a
+/// number that changes with each look (the pictures' atlas names).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OwnLook {
+    pub skin: OwnSkin,
+    pub slim: bool,
+    pub cape: Option<Vec<u8>>,
+    pub generation: u32,
+}
+
+static OWN_LOOK: std::sync::Mutex<Option<std::sync::Arc<OwnLook>>> = std::sync::Mutex::new(None);
+
+/// Sets the player's own look ([`own_look`]).
+pub fn set_own_look(skin: OwnSkin, slim: bool, cape: Option<Vec<u8>>) {
+    let mut own = OWN_LOOK.lock().unwrap_or_else(|e| e.into_inner());
+    let generation = own.as_ref().map_or(0, |l| l.generation + 1);
+    *own = Some(std::sync::Arc::new(OwnLook {
+        skin,
+        slim,
+        cape,
+        generation,
+    }));
+}
+
+/// The look [`set_own_look`] set, if any.
+pub fn own_look() -> Option<std::sync::Arc<OwnLook>> {
+    OWN_LOOK.lock().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
 /// Where a texture download stands.
@@ -1481,7 +1530,7 @@ pub struct Downloader {
     /// When each failed texture download was last tried, so it can be retried:
     /// a transient network error must not pin a player to the default skin for
     /// the rest of the session.
-    failed: std::collections::HashMap<(Kind, String), std::time::Instant>,
+    failed: std::collections::HashMap<(Kind, String), web_time::Instant>,
     /// How long a failed texture download waits before it is tried again.
     retry_after: std::time::Duration,
     /// The `states` keys, oldest first, so the oldest settled one can go ([`Bounds::states`]).
@@ -1674,7 +1723,7 @@ impl Downloader {
                     Download::Ready
                 }
                 None => {
-                    self.failed.insert(key.clone(), std::time::Instant::now());
+                    self.failed.insert(key.clone(), web_time::Instant::now());
                     Download::Failed
                 }
             };
@@ -1748,13 +1797,13 @@ impl Downloader {
                 Kind::Elytra => Some(rgba),
             }
         };
-        if let Some(image) = std::fs::read(&file).ok().and_then(|b| decode(&b)) {
+        if let Some(image) = horizon_files::read(&file).ok().and_then(|b| decode(&b)) {
             return Some(image);
         }
         let body = fetch(url)?;
         let image = decode(&body)?;
-        let _ = std::fs::create_dir_all(file.parent()?);
-        let _ = std::fs::write(&file, &body);
+        let _ = horizon_files::create_dir_all(file.parent()?);
+        let _ = horizon_files::write(&file, &body);
         Some(image)
     }
     /// Keeps a decoded skin for `again`, dropping the oldest past the bound.
@@ -1805,7 +1854,7 @@ impl Downloader {
                 .join(if digest.len() > 2 { &digest[..2] } else { "xx" })
                 .join(digest);
             let exact_skin = kind == Kind::Skin && !has_skin_processors();
-            let (w, h, rgba) = decode_checked(&std::fs::read(&file).ok()?, exact_skin).ok()?;
+            let (w, h, rgba) = decode_checked(&horizon_files::read(&file).ok()?, exact_skin).ok()?;
             process(w, h, &rgba)
         });
         let Some(image) = image else {
@@ -1924,6 +1973,7 @@ impl SkinSlots {
 
 /// A GET over HTTP or HTTPS (textures.minecraft.net serves both; vanilla
 /// uses https): the body of a 2xx answer, 16 MiB at most, after redirects.
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 fn http_get(url: &str) -> Option<Vec<u8>> {
     use std::io::Read;
     let response = ureq::AgentBuilder::new()
@@ -1940,6 +1990,12 @@ fn http_get(url: &str) -> Option<Vec<u8>> {
         .read_to_end(&mut body)
         .ok()?;
     Some(body)
+}
+
+/// Browser skin requests are wired through the bounded web HTTP adapter later.
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+fn http_get(_: &str) -> Option<Vec<u8>> {
+    None
 }
 
 /// SHA-1 (FIPS 180-4).
@@ -1996,7 +2052,7 @@ mod tests {
     fn the_lookup_budget_answers_pending_without_caching() {
         let mut resolver = super::Resolver::new();
         resolver.lookups = 0;
-        resolver.last_lookup_refill = std::time::Instant::now() + std::time::Duration::from_secs(1);
+        resolver.last_lookup_refill = web_time::Instant::now() + std::time::Duration::from_secs(1);
         let key = super::NameOrId::Id(7);
         assert!(matches!(resolver.state(&key), super::Resolve::Pending));
         assert!(!resolver.entries.contains_key(&key));
@@ -2006,12 +2062,12 @@ mod tests {
     fn new_lookups_are_paced_per_minute() {
         let mut resolver = super::Resolver::new();
         resolver.last_lookup_refill =
-            std::time::Instant::now() + std::time::Duration::from_secs(60);
+            web_time::Instant::now() + std::time::Duration::from_secs(60);
         for _ in 0..super::LOOKUPS_PER_MINUTE {
             assert!(resolver.take_lookup_budget());
         }
         assert!(!resolver.take_lookup_budget());
-        resolver.last_lookup_refill = std::time::Instant::now()
+        resolver.last_lookup_refill = web_time::Instant::now()
             .checked_sub(std::time::Duration::from_secs(2))
             .expect("the process has run for two seconds");
         assert!(resolver.take_lookup_budget());
@@ -2044,7 +2100,7 @@ mod tests {
             .active
             .store(super::MOD_FETCHES, std::sync::atomic::Ordering::Relaxed);
         resolver.lookups = 0;
-        resolver.last_lookup_refill = std::time::Instant::now() + std::time::Duration::from_secs(1);
+        resolver.last_lookup_refill = web_time::Instant::now() + std::time::Duration::from_secs(1);
         assert!(
             !resolver.may_start_fetch(true),
             "mods leave the last fetch slot to the game"
@@ -2185,23 +2241,24 @@ mod tests {
                 .unwrap();
             (out, rgba)
         };
-        let dir = std::env::temp_dir().join(format!("horizon-offline-skin-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir =
+            horizon_files::temp_dir().join(format!("horizon-offline-skin-{}", std::process::id()));
+        horizon_files::create_dir_all(&dir).unwrap();
         let file = dir.join("steve.png");
         for (h, model, slim) in [(64, "slim", true), (32, "classic", false), (64, "", false)] {
             let (bytes, rgba) = png(64, h);
-            std::fs::write(&file, bytes).unwrap();
+            horizon_files::write(&file, bytes).unwrap();
             let (skin, is_slim) = super::read_offline_skin(&file, model).unwrap();
             assert_eq!(skin, super::process_legacy_skin(64, h, &rgba).unwrap());
             assert_eq!(skin.len(), 64 * 64 * 4);
             assert_eq!(is_slim, slim);
         }
-        std::fs::write(&file, png(32, 32).0).unwrap();
+        horizon_files::write(&file, png(32, 32).0).unwrap();
         assert!(super::read_offline_skin(&file, "slim").is_err());
-        std::fs::write(&file, b"not a png").unwrap();
+        horizon_files::write(&file, b"not a png").unwrap();
         assert!(super::read_offline_skin(&file, "slim").is_err());
         assert!(super::read_offline_skin(&dir.join("missing.png"), "").is_err());
-        let _ = std::fs::remove_dir_all(&dir);
+        let _ = horizon_files::remove_dir_all(&dir);
     }
 
     #[test]
@@ -2305,7 +2362,8 @@ mod tests {
         }
         use super::{Signature, location_of, skin_location, texture_uris, unpack, unpack_known};
         use base64::Engine;
-        use std::{hint::black_box, time::Instant};
+        use std::{hint::black_box};
+        use web_time::Instant;
 
         const RUNS: usize = 21;
         const CALLS: usize = 256;
@@ -2559,7 +2617,8 @@ mod tests {
     /// in turn. Those drawn keep their slots; the rest wait.
     #[test]
     fn skins_drawn_last_frame_keep_their_slots() {
-        let mut d = super::Downloader::new(std::env::temp_dir().join("horizon-test-skin-slots"));
+        let mut d =
+            super::Downloader::new(horizon_files::temp_dir().join("horizon-test-skin-slots"));
         let skins: Vec<String> = (0..6).map(|i| format!("skins/{i}")).collect();
         for (i, s) in skins.iter().enumerate() {
             d.remember(s.clone(), vec![i as u8]);
@@ -2613,7 +2672,7 @@ mod tests {
     /// A skin evicted from the atlas re-uploads (`again`), once per ask.
     #[test]
     fn evicted_skins_upload_again() {
-        let mut d = super::Downloader::new(std::env::temp_dir().join("horizon-test-skins"));
+        let mut d = super::Downloader::new(horizon_files::temp_dir().join("horizon-test-skins"));
         d.remember("skins/abc".into(), vec![1, 2, 3]);
         assert!(d.again("skins/abc"));
         assert!(!d.again("skins/missing"));
@@ -2872,7 +2931,7 @@ mod tests {
         resolver.entries.insert(
             super::NameOrId::Id(uuid),
             super::Entry {
-                touched: std::time::Instant::now(),
+                touched: web_time::Instant::now(),
                 resolved: None,
             },
         );
@@ -2885,7 +2944,7 @@ mod tests {
         resolver.entries.insert(
             super::NameOrId::Id(uuid),
             super::Entry {
-                touched: std::time::Instant::now(),
+                touched: web_time::Instant::now(),
                 resolved: Some(Some(super::ResolvedProfile {
                     id: uuid,
                     name: "Tester".into(),
@@ -2926,7 +2985,7 @@ mod tests {
         // Exhaust the minute's mod budget; the refill timestamp is pushed out
         // so no slot is earned back during the call.
         resolver.lookups = 0;
-        resolver.last_lookup_refill = std::time::Instant::now() + std::time::Duration::from_secs(1);
+        resolver.last_lookup_refill = web_time::Instant::now() + std::time::Duration::from_secs(1);
         let mut downloads =
             super::Downloader::new(std::env::temp_dir().join("horizon-test-face-skin-paced"));
 
@@ -3209,8 +3268,8 @@ mod tests {
         let cache = std::env::temp_dir().join(format!(
             "horizon-resource-skin-{}-{}",
             std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
+            web_time::SystemTime::now()
+                .duration_since(web_time::UNIX_EPOCH)
                 .unwrap()
                 .as_nanos()
         ));
@@ -3256,13 +3315,13 @@ mod tests {
             )
         };
         assert_eq!(load(Some(&body)), Some(vec![7, 8, 9, 255]));
-        assert_eq!(std::fs::read(&file).unwrap(), body);
+        assert_eq!(horizon_files::read(&file).unwrap(), body);
         // From then on the cache answers; no fetch is needed.
         assert_eq!(load(None), Some(vec![7, 8, 9, 255]));
         // A broken file is fetched again and replaced, not kept.
         std::fs::write(&file, b"<html>not a png</html>").unwrap();
         assert_eq!(load(Some(&body)), Some(vec![7, 8, 9, 255]));
-        assert_eq!(std::fs::read(&file).unwrap(), body);
+        assert_eq!(horizon_files::read(&file).unwrap(), body);
         // A body that does not decode is not cached at all.
         std::fs::remove_dir_all(&root).unwrap();
         assert_eq!(load(Some(b"<html>not a png</html>")), None);
@@ -3275,10 +3334,10 @@ mod tests {
         url: &str,
         want: super::Download,
     ) -> super::Download {
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        let deadline = web_time::Instant::now() + std::time::Duration::from_secs(10);
         loop {
             let state = d.state(kind, url);
-            if state == want || std::time::Instant::now() > deadline {
+            if state == want || web_time::Instant::now() > deadline {
                 return state;
             }
             std::thread::sleep(std::time::Duration::from_millis(5));
@@ -3366,10 +3425,10 @@ mod download_bound_tests {
 
     /// Asks again until the texture's download has settled.
     fn wait(d: &mut Downloader, url: &str) -> Download {
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        let deadline = web_time::Instant::now() + std::time::Duration::from_secs(10);
         loop {
             let state = d.state(Kind::Skin, url);
-            if state != Download::Pending || std::time::Instant::now() > deadline {
+            if state != Download::Pending || web_time::Instant::now() > deadline {
                 return state;
             }
             std::thread::sleep(std::time::Duration::from_millis(2));
@@ -3426,7 +3485,7 @@ mod download_bound_tests {
         };
         let mut d = downloader("threads", bounds, gated_failure);
         let urls: Vec<String> = (0..60).map(url).collect();
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        let deadline = web_time::Instant::now() + std::time::Duration::from_secs(20);
         // Asked all at once: four started, and the others were not even recorded.
         let states: Vec<Download> = urls.iter().map(|u| d.state(Kind::Skin, u)).collect();
         assert!(states.iter().all(|s| *s == Download::Pending));
@@ -3436,7 +3495,7 @@ mod download_bound_tests {
         THREADS.permit(1);
         while d.in_flight == 4 {
             assert!(
-                std::time::Instant::now() < deadline,
+                web_time::Instant::now() < deadline,
                 "the permitted fetch never ended"
             );
             d.state(Kind::Skin, &urls[0]);
@@ -3457,7 +3516,7 @@ mod download_bound_tests {
                 break;
             }
             assert!(
-                std::time::Instant::now() < deadline,
+                web_time::Instant::now() < deadline,
                 "{} still pending",
                 states.iter().filter(|s| **s == Download::Pending).count()
             );

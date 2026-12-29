@@ -421,7 +421,7 @@ pub fn build_with_conditions(
         // entries are dropped instead, so the rest of the tag holds.
         let mut known = Known::new(base, &plan, &tags)?;
         // The mods' own biomes join the bundle below, so their tags may name them.
-        if base.join(BIOMES).exists() {
+        if horizon_files::exists(&base.join(BIOMES)) {
             let ids = worldgen.get(BIOMES).into_iter().flatten();
             known.biomes.extend(ids.map(|(id, _)| id.clone()));
         }
@@ -433,7 +433,7 @@ pub fn build_with_conditions(
     }
     let mut bundles: Vec<(&str, J)> = Vec::new();
     for name in TAG_BUNDLES {
-        if base.join(name).exists() {
+        if horizon_files::exists(&base.join(name)) {
             let mut doc = read_json(&base.join(name))?;
             // The shared `c:` tags, below the mods' layers: `Known` keeps the entries naming them.
             // Optional entries, as the item tags' defaults are.
@@ -503,7 +503,7 @@ pub fn build_with_conditions(
         })
         .collect();
     let mut biome_tag_doc = None;
-    if !biome_tags.is_empty() && base.join(BIOME_TAGS).exists() {
+    if !biome_tags.is_empty() && horizon_files::exists(base.join(BIOME_TAGS)) {
         let mut doc = read_json(&base.join(BIOME_TAGS))?;
         for (id, merge) in biome_tags {
             let text = match doc.get(&id) {
@@ -527,7 +527,7 @@ pub fn build_with_conditions(
     // file order.
     let (mut placed_doc, mut biome_doc) = (None, None);
     for (bundle, entries) in &worldgen {
-        if !base.join(bundle).exists() {
+        if !horizon_files::exists(base.join(bundle)) {
             continue;
         }
         let mut doc = read_json(&base.join(bundle))?;
@@ -548,7 +548,7 @@ pub fn build_with_conditions(
             biome_doc = Some(doc);
         }
     }
-    if !modifiers.is_empty() || (!mods.is_empty() && base.join(BIOMES).exists()) {
+    if !modifiers.is_empty() || (!mods.is_empty() && horizon_files::exists(base.join(BIOMES))) {
         place_in_biomes(
             base,
             &overlay,
@@ -738,8 +738,8 @@ pub fn resource_root_with_conditions(
         if conditions.has_registered() {
             // Handlers can read config that has no persistent fingerprint. Give each
             // build a fresh root, leaving every previously usable root untouched.
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)?
+            web_time::SystemTime::now()
+                .duration_since(web_time::UNIX_EPOCH)?
                 .as_nanos()
                 .hash(&mut hash);
         }

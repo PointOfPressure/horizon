@@ -9,7 +9,8 @@ use horizon_world::registry::{BlockRegistry, BlockStateId};
 use mod_api::{ChunkRef, LevelRef, SavedChunkState, SectionData};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock, mpsc};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 /// Reads that wait for their mod at once.
 const MAX_READS: usize = 256;

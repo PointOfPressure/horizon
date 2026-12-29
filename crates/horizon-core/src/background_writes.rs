@@ -4,8 +4,8 @@
 
 use std::{
     sync::{Condvar, Mutex},
-    time::{Duration, Instant},
-};
+    time::Duration};
+use web_time::Instant;
 
 static PENDING: (Mutex<usize>, Condvar) = (Mutex::new(0), Condvar::new());
 

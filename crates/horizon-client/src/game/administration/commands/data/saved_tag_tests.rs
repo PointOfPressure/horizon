@@ -14,7 +14,7 @@ pub(super) fn with_command_game(name: &str, test: impl FnOnce(&mut Game<'_>)) {
         None,
         &root,
         &settings,
-        std::time::Instant::now(),
+        web_time::Instant::now(),
         false,
         crate::game::execution_role::ExecutionRole::IntegratedServer,
         &Progress::new(),
@@ -39,8 +39,8 @@ pub(super) fn with_command_game(name: &str, test: impl FnOnce(&mut Game<'_>)) {
     let scratch = std::env::temp_dir().join(format!(
         "horizon-saved-{name}-{}-{}",
         std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
+        web_time::SystemTime::now()
+            .duration_since(web_time::UNIX_EPOCH)
             .unwrap()
             .as_nanos()
     ));

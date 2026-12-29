@@ -256,7 +256,7 @@ mod tests {
             None,
             &root,
             &settings,
-            std::time::Instant::now(),
+            web_time::Instant::now(),
             false,
             crate::game::execution_role::ExecutionRole::IntegratedServer,
             &Progress::new(),
@@ -281,8 +281,8 @@ mod tests {
         let scratch = std::env::temp_dir().join(format!(
             "horizon-building-turn-{}-{}",
             std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
+            web_time::SystemTime::now()
+                .duration_since(web_time::UNIX_EPOCH)
                 .unwrap()
                 .as_nanos()
         ));

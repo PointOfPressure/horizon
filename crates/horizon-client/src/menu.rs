@@ -3856,7 +3856,7 @@ pub(crate) mod tests {
         let root = std::env::temp_dir().join(format!("horizon-menu-fuel-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(root.join("data/minecraft/recipe")).unwrap();
-        std::fs::write(
+        horizon_files::write(
             root.join("items.json"),
             r#"{"minecraft:coal": {"minecraft:cooking_fuel": {"burn_time": 1600, "speed_multiplier": 1.0}}, "minecraft:stone": {}}"#,
         )
@@ -3900,7 +3900,7 @@ pub(crate) mod tests {
 
         assert!(menu.may_place(&env, 1, &ItemStack::new("minecraft:coal", 1)));
         assert!(!menu.may_place(&env, 1, &ItemStack::new("minecraft:stone", 1)));
-        std::fs::remove_dir_all(root).unwrap();
+        horizon_files::remove_dir_all(root).unwrap();
     }
 
     /// MerchantResultSlot's removal tally and quick-craft check reset before onTake.

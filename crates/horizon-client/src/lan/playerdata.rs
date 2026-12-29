@@ -24,7 +24,7 @@ use {
 /// as its constructor does with `mkdirs`.
 pub fn directory(world: &Path) -> PathBuf {
     let dir = directory_path(world);
-    if let Err(e) = std::fs::create_dir_all(&dir) {
+    if let Err(e) = horizon_files::create_dir_all(&dir) {
         log::warn!("Horizon: {} is not created: {e}", dir.display());
     }
     dir
@@ -55,7 +55,7 @@ pub fn ints_uuid(ints: [i32; 4]) -> u128 {
 
 /// Whether a saved file exists for this player.
 pub fn exists(world: &Path, uuid: u128) -> bool {
-    path(world, uuid).is_file()
+    horizon_files::is_file(path(world, uuid))
 }
 
 /// The key `ServerPlayer.addAdditionalSaveData` stores the `WardenSpawnTracker` under.
@@ -239,7 +239,7 @@ pub fn try_migrate_owner(
     // be newer than both. If the times are unknown, prefer the offline owner.
     let source = match (old_data, new_data) {
         (Some((old, old_path)), Some((new, new_path))) => {
-            let modified = |path: &Path| std::fs::metadata(path).and_then(|m| m.modified()).ok();
+            let modified = |path: &Path| horizon_files::metadata(path).and_then(|m| m.modified()).ok();
             match (modified(&old_path), modified(&new_path)) {
                 (Some(a), Some(b)) if b > a => Some(new),
                 _ => Some(old),
@@ -271,8 +271,8 @@ pub fn try_migrate_owner(
         // The same data is under the account's name now. The offline files are kept
         // beside it as `.dat_offline` / `.dat_old_offline` rather than deleted, so a
         // migration that went wrong never costs the player their inventory.
-        let _ = std::fs::rename(&old_file, old_file.with_extension("dat_offline"));
-        let _ = std::fs::rename(&old_old, old_file.with_extension("dat_old_offline"));
+        let _ = horizon_files::rename(&old_file, old_file.with_extension("dat_offline"));
+        let _ = horizon_files::rename(&old_old, old_file.with_extension("dat_old_offline"));
     }
     level.player_uuid = Some(new_ints);
     // `saveDataTag`: `singleplayer_uuid` is the profile the world's player file is named

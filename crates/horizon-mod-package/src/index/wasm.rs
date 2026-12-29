@@ -123,8 +123,8 @@ pub(super) fn inspect(package: &Package, path: &Path) -> Result<Option<Wasm>, St
     }
     let bytes = package.wasm(path)?;
     let imports = manifest::inspect_wasm_imports(&bytes).map_err(|e| e.to_string())?;
-    let uses_bytes = if path.is_dir() {
-        match std::fs::File::open(path.join(mod_surface::uses::USES_FILE)) {
+    let uses_bytes = if horizon_files::is_dir(&path) {
+        match horizon_files::File::open(path.join(mod_surface::uses::USES_FILE)) {
             Ok(file) => {
                 let mut buf = Vec::new();
                 file.take(manifest::MAX_USES + 1)
@@ -138,7 +138,7 @@ pub(super) fn inspect(package: &Package, path: &Path) -> Result<Option<Wasm>, St
     } else {
         Package::entry(path, mod_surface::uses::USES_FILE, manifest::MAX_USES)?
     };
-    let uses = uses_bytes.and_then(|bytes| mod_surface::uses::UsesTable::read(&bytes).ok());
+    let uses = uses_bytes.and_then(|bytes: Vec<u8>| mod_surface::uses::UsesTable::read(&bytes).ok());
     let calls = uses.as_ref().map(|uses| uses.calls());
     let sdk = uses
         .map(|table| table.made_for)

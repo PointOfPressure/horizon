@@ -2,7 +2,8 @@
 //! See docs/performance/tracker-send.md. Normal tests and `--ignored` alone do not measure.
 
 use super::*;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 #[cfg(feature = "tracker-send-bench")]
 #[global_allocator]

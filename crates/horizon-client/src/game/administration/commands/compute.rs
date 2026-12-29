@@ -571,7 +571,8 @@ mod tests {
         use crate::game::*;
         use horizon_assets::resource_source::{ResourceRoot, ResourceSource};
         use serde_json::json;
-        use std::{path::PathBuf, sync::Arc, time::Instant};
+        use std::{path::PathBuf, sync::Arc};
+        use web_time::Instant;
 
         let root = PathBuf::from(
             std::env::var_os("HORIZON_TEST_RESOURCES")

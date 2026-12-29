@@ -693,7 +693,7 @@ fn timing_container_moves_beside_saved_data() {
                 let entity = container_holder(game, keys);
                 let level = entity.level(game).unwrap();
                 let items = level.capability(game, &ITEMS, [1, 64, 1], None).unwrap();
-                let start = std::time::Instant::now();
+                let start = web_time::Instant::now();
                 commit(game, |host, _| {
                     for _ in 0..500 {
                         host.transaction(|host, tx| {
@@ -1072,12 +1072,12 @@ fn timing_storage_against_items_across_barrel_cells() {
                 }
                 moved
             };
-            let (mut ticks, start) = (0, std::time::Instant::now());
+            let (mut ticks, start) = (0, web_time::Instant::now());
             while run_items(game) > 0 && ticks < 2000 {
                 ticks += 1;
             }
             let busy = (ticks, start.elapsed());
-            let start = std::time::Instant::now();
+            let start = web_time::Instant::now();
             for _ in 0..200 {
                 run_items(game);
             }
@@ -1133,12 +1133,12 @@ fn timing_storage_against_items_across_barrel_cells() {
                 }
                 moved
             };
-            let (mut ticks, start) = (0, std::time::Instant::now());
+            let (mut ticks, start) = (0, web_time::Instant::now());
             while run_storage(game) > 0 && ticks < 2000 {
                 ticks += 1;
             }
             let busy = (ticks, start.elapsed());
-            let start = std::time::Instant::now();
+            let start = web_time::Instant::now();
             for _ in 0..200 {
                 run_storage(game);
             }

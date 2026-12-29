@@ -1,5 +1,5 @@
 use super::LanHost;
-use std::time::Instant;
+use web_time::Instant;
 
 pub(super) use horizon_gameplay::lan::event_timings::*;
 

@@ -9,12 +9,18 @@ pub mod allocator_stats;
 #[cfg(target_os = "windows")]
 pub mod boot_paint;
 pub mod callgrind;
+/// The browser build's stand-in for mimalloc: the system allocator under its name.
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+mod mimalloc_shim {
+    pub use std::alloc::System as MiMalloc;
+}
 #[cfg(target_os = "macos")]
 pub mod file_acl;
 #[cfg(windows)]
 pub mod file_publish;
 pub mod heap_census;
 /// Which heap, that is which thread, holds the memory: measuring only (#19332).
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 pub mod heap_owner;
 #[cfg(target_os = "linux")]
 pub mod heap_sample;
@@ -37,6 +43,9 @@ pub mod system_menu;
 pub mod test_game_dir;
 pub mod unwind;
 pub mod work;
+
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+use mimalloc_shim as mimalloc;
 
 use std::sync::{
     OnceLock,
@@ -92,6 +101,10 @@ fn parse_far_thread_cap(value: Option<String>) -> Option<usize> {
 /// thread's own mask is narrower than the process's (the server thread's is that core alone,
 /// the threads moved off it have the rest): then the whole set the reservation was taken from.
 pub fn available_parallelism() -> std::io::Result<std::num::NonZeroUsize> {
+    // The page's one thread: code that splits work over this many does it in place.
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    return Ok(std::num::NonZeroUsize::MIN);
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
     server_core::whole_set().map_or_else(std::thread::available_parallelism, Ok)
 }
 
@@ -368,10 +381,8 @@ pub fn chunk_decoder_current() -> bool {
 /// `CLOCK_THREAD_CPUTIME_ID` themselves.
 #[cfg(all(windows, target_arch = "x86_64"))]
 pub fn thread_cpu() -> Option<std::time::Duration> {
-    use std::{
-        sync::OnceLock,
-        time::{Duration, Instant},
-    };
+    use std::{sync::OnceLock, time::Duration};
+    use web_time::Instant;
     use windows_sys::Win32::System::{
         Threading::GetCurrentThread, WindowsProgramming::QueryThreadCycleTime,
     };
@@ -846,9 +857,11 @@ pub fn heap_tag(name: &'static str) -> Option<heap_census::Tag> {
 
 /// `mi_option_purge_delay` in mimalloc.h (index 15 in v2 and v3); the bindings
 /// don't name it.
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 const PURGE_DELAY: libmimalloc_sys::mi_option_t = 15;
 /// `mi_option_page_commit_on_demand` in mimalloc.h (index 40 in v3): commit a page's memory as its
 /// blocks are touched instead of all of it when the page is made.
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 const PAGE_COMMIT_ON_DEMAND: libmimalloc_sys::mi_option_t = 40;
 /// `mi_option_allow_thp` in mimalloc.h (index 43 in v3); unnamed in the bindings too.
 #[cfg(target_os = "linux")]
@@ -874,6 +887,7 @@ const ALLOW_THP: libmimalloc_sys::mi_option_t = 43;
 /// 64 KiB mimalloc page in it is used: in a world at render distance 12 the
 /// game held 200 MiB more that way, at the same load time and frame rate.
 pub fn configure_allocator() {
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
     // SAFETY: sets integer options, which mimalloc reads at each purge and each new page.
     unsafe {
         libmimalloc_sys::mi_option_set(PURGE_DELAY, 0);
@@ -891,6 +905,13 @@ pub fn configure_allocator() {
 
 /// The bytes the allocator has committed now and at its peak (mimalloc's
 /// process info), for `horizon-ctl memory`.
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+pub fn allocator_commit() -> (usize, usize) {
+    (0, 0)
+}
+/// The bytes the allocator has committed now and at its peak (mimalloc's
+/// process info), for `horizon-ctl memory`.
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 pub fn allocator_commit() -> (usize, usize) {
     let mut info = [0usize; 8];
     let [
@@ -1146,6 +1167,7 @@ pub fn release_free_memory() {
         .unwrap_or_else(|e| e.into_inner())
         .push(std::thread::current().name().unwrap_or_default().to_owned());
     // SAFETY: frees only pages no allocation uses (this thread's heap, shared arenas).
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
     unsafe {
         libmimalloc_sys::mi_collect(true);
     }
@@ -1276,6 +1298,94 @@ pub fn keep_stdio_from_children() {
     }
 }
 
+/// Run `job` off the calling thread and forget it. A browser page has no
+/// threads: there the job runs at once, on the caller's.
+pub fn spawn_detached(job: impl FnOnce() + Send + 'static) {
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+    {
+        std::thread::spawn(job);
+    }
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    job();
+}
+
+/// `std::thread::sleep` natively. The browser cannot block its one thread
+/// (std's sleep panics there): the wait is skipped, and the loop around it
+/// goes on as a busy poll that the page's frames pace.
+pub fn sleep(duration: std::time::Duration) {
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+    std::thread::sleep(duration);
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    let _ = duration;
+}
+
+/// A thread's handle: natively a real thread's, in the browser (which has no
+/// threads on its plain build) the finished job's result, as the job ran
+/// to the end when it was spawned.
+pub struct JoinHandle<T>(Inner<T>);
+
+enum Inner<T> {
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+    Thread(std::thread::JoinHandle<T>),
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    Done(T),
+}
+
+/// A real thread built elsewhere (a guest-stack builder), held as the same type.
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+impl<T> From<std::thread::JoinHandle<T>> for JoinHandle<T> {
+    fn from(handle: std::thread::JoinHandle<T>) -> Self {
+        Self(Inner::Thread(handle))
+    }
+}
+
+impl<T> JoinHandle<T> {
+    /// Whether the job has finished.
+    pub fn is_finished(&self) -> bool {
+        match &self.0 {
+            #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+            Inner::Thread(handle) => handle.is_finished(),
+            #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+            Inner::Done(_) => true,
+        }
+    }
+
+    /// The job's result; `Err` when it panicked (natively).
+    pub fn join(self) -> std::thread::Result<T> {
+        match self.0 {
+            #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+            Inner::Thread(handle) => handle.join(),
+            #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+            Inner::Done(value) => Ok(value),
+        }
+    }
+}
+
+/// A named thread running `job`; in the browser, `job` runs now, on the
+/// caller's thread, and the handle holds what it returned.
+pub fn spawn_named<T: Send + 'static>(
+    name: &str,
+    job: impl FnOnce() -> T + Send + 'static,
+) -> std::io::Result<JoinHandle<T>> {
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+    {
+        std::thread::Builder::new()
+            .name(name.to_owned())
+            .spawn(job)
+            .map(|handle| JoinHandle(Inner::Thread(handle)))
+    }
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    {
+        let _ = name;
+        Ok(JoinHandle(Inner::Done(job())))
+    }
+}
+
+/// [`spawn_named`] for a thread with no name.
+pub fn spawn<T: Send + 'static>(job: impl FnOnce() -> T + Send + 'static) -> JoinHandle<T> {
+    spawn_named("", job).expect("a thread could not be spawned")
+}
+
 #[cfg(test)]
 mod tests;
 
@@ -1311,7 +1421,7 @@ mod low_end_platform_tests {
     #[test]
     fn sleep_high_res_zero_and_short_complete() {
         super::sleep_high_res(std::time::Duration::ZERO);
-        let start = std::time::Instant::now();
+        let start = web_time::Instant::now();
         super::sleep_high_res(std::time::Duration::from_millis(2));
         // Should not stall for 15.6 ms+ on modern Windows, and must always return cleanly.
         assert!(start.elapsed() < std::time::Duration::from_secs(1));

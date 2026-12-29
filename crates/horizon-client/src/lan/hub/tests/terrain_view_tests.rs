@@ -10,8 +10,8 @@ use horizon_world::registry::BlockStateId;
 use mod_api::{BlockState, BlockStateRecord, TerrainBand, TerrainPattern, TerrainView};
 use std::{
     sync::mpsc::Receiver,
-    time::{Duration, Instant},
-};
+    time::Duration};
+use web_time::Instant;
 
 const DIM: &str = "minecraft:overworld";
 const CHEST: [i32; 3] = [15, 64, 1];

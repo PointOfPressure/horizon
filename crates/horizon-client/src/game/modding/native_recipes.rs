@@ -1365,7 +1365,7 @@ mod tests {
                     height,
                     slots: grid,
                 };
-                let start = std::time::Instant::now();
+                let start = web_time::Instant::now();
                 for _ in 0..CALLS {
                     let _ = std::hint::black_box(level.recipe_for(game, &kind, &input));
                 }

@@ -21,13 +21,31 @@ use horizon_world::worldgen::decoration_order::DecorationOrder;
 use smallvec::SmallVec;
 use std::{
     collections::{BinaryHeap, HashSet, VecDeque},
-    sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, RwLock, TryLockError},
-    time::Instant,
-};
+    sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, RwLock, TryLockError}};
+use web_time::Instant;
 
 /// How long a worker waits with nothing to do before it gives back its
 /// generator's scratch buffers ([`ChunkGenerator::idle`]).
 pub const IDLE_RELEASE: std::time::Duration = std::time::Duration::from_secs(5);
+#[cfg(target_arch = "wasm32")]
+static WEB_JOB_FRAME: horizon_threads::jobs::InlineFrame =
+    horizon_threads::jobs::InlineFrame::new();
+
+/// The time the current frame of a browser page lends the job pool, between all
+/// its streaming updates (the server's and the window's), in milliseconds.
+#[cfg(target_arch = "wasm32")]
+static WEB_JOB_ALLOWANCE_MS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(8);
+
+/// The browser page starts a frame: its streaming updates may run jobs again.
+/// In play they keep most of the frame free to draw; behind a menu or a
+/// loading screen they take what they can.
+#[cfg(target_arch = "wasm32")]
+pub fn begin_web_frame(playing: bool) {
+    let ms = if playing { 8 } else { 40 };
+    WEB_JOB_ALLOWANCE_MS.store(ms, std::sync::atomic::Ordering::Relaxed);
+    WEB_JOB_FRAME.begin();
+}
+
 /// How long a save's wait for the workers blocks before it looks again for a
 /// crash stop (`Streaming::prepare_save`, `Drop`).
 const CRASH_POLL: std::time::Duration = std::time::Duration::from_millis(50);
@@ -1355,7 +1373,7 @@ pub struct Streaming {
     /// When the last update scheduled jobs: the next one keeps as many
     /// update periods' worth in flight as passed since (`in_flight_scale`).
     /// `None` before the first update and while paused.
-    scheduled_at: Option<std::time::Instant>,
+    scheduled_at: Option<web_time::Instant>,
     order: u64,
     /// Ticks since the columns and protos that fell out of range were swept.
     scan_age: u8,
@@ -1415,7 +1433,7 @@ pub struct Streaming {
     /// the player comes closer, and the area they were set aside for.
     waiting: FxHashMap<(i32, i32), SectionMask>,
     /// Start of the current wave of newly visible distant columns, while any remain dirty.
-    edge_since: Option<std::time::Instant>,
+    edge_since: Option<web_time::Instant>,
     waiting_area: ((i32, i32), i32, usize),
     /// Proto chunks decoration wrote to since they were generated or saved.
     written: FxHashSet<(i32, i32)>,
@@ -1975,6 +1993,18 @@ impl<G: ChunkGenerator> Source for Jobs<G> {
             };
             (kind, cpu)
         });
+        // Wall time of this job. `spans::thread_cpu` is 0 in a browser page (there is
+        // no thread CPU clock), so on wasm this is the only measure of how long one
+        // indivisible job held the frame — what `run_inline`'s budget cannot cap.
+        let wall_started = web_time::Instant::now();
+        let job_name = match &job.job {
+            Job::Generate(..) => "generate",
+            Job::Decorate(..) => "decorate",
+            Job::Finish(..) => "finish",
+            Job::Light(..) => "light",
+            Job::Mesh(..) => "mesh",
+            _ => "other",
+        };
         let _tag = horizon_threads::heap_tag(match &job.job {
             Job::Generate(..) => "stream.generate",
             Job::Decorate(..) => "stream.decorate",
@@ -2003,6 +2033,10 @@ impl<G: ChunkGenerator> Source for Jobs<G> {
                 )
             },
         );
+        let wall_ms = wall_started.elapsed().as_secs_f64() * 1000.0;
+        if wall_ms >= 20.0 {
+            log::info!("Horizon: a stream {job_name} job took {wall_ms:.1} ms");
+        }
         if let Some((kind, started)) = started {
             // A generation job that found the column saved loaded it.
             let kind = if kind == 1 && matches!(done, Some(Done::Generated(..))) {
@@ -3317,6 +3351,18 @@ impl Streaming {
             self.set_alias(world.chunks.alias().clone());
         }
         let mut hz_laps = crate::spans::laps();
+        #[cfg(target_arch = "wasm32")]
+        if !self.paused {
+            // The browser page has no worker threads, so the frame lends the job pool
+            // its own time here. The allowance is checked between jobs: a long one (a
+            // chunk's generation, 50 ms and more) is the frame's only one, while short
+            // ones (a section's mesh, a column's light) fill it. One job a call meshed
+            // about one section a frame, and the view took minutes to appear.
+            // wasm-only; native builds have real workers and never run inline.
+            let ms = WEB_JOB_ALLOWANCE_MS.load(std::sync::atomic::Ordering::Relaxed);
+            horizon_threads::jobs::pool()
+                .run_inline_in_frame(&WEB_JOB_FRAME, std::time::Duration::from_millis(ms.into()));
+        }
         world.mesh_reads_two_above = self
             .shared
             .context
@@ -3733,7 +3779,7 @@ impl Streaming {
         // updates come once a period or faster. A tick over 50 ms leaves
         // `pump_chunks` no slack, so the next update is a whole tick away:
         // as many periods' worth keep the workers busy until then (#11755).
-        let now = std::time::Instant::now();
+        let now = web_time::Instant::now();
         let gap = self
             .scheduled_at
             .map(|at| now.saturating_duration_since(at));
@@ -4388,7 +4434,7 @@ impl Streaming {
     /// the IOWorker too), and those out in jobs are saved later, as they
     /// unload or at the next save.
     pub fn save(&mut self, world: &mut World, wait: bool) {
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+        let deadline = web_time::Instant::now() + std::time::Duration::from_secs(30);
         loop {
             match self.prepare_save(world, wait, deadline) {
                 SaveStep::Full(chunk) => self.save_finished(chunk),
@@ -4470,7 +4516,7 @@ impl Streaming {
         &mut self,
         world: &mut World,
         wait: bool,
-        deadline: std::time::Instant,
+        deadline: web_time::Instant,
     ) -> SaveStep {
         if !wait {
             let written = take_free(&mut self.written, &self.protos);
@@ -4482,7 +4528,7 @@ impl Streaming {
             if self.crash_stopping() {
                 break;
             }
-            let now = std::time::Instant::now();
+            let now = web_time::Instant::now();
             if now >= deadline {
                 log::warn!("Horizon: chunk generation did not finish before saving");
                 break;
@@ -4536,17 +4582,21 @@ impl Streaming {
     pub fn prepare_poll_save(
         &mut self,
         world: &mut World,
-        deadline: std::time::Instant,
+        deadline: web_time::Instant,
     ) -> SaveStep {
-        self.prepare_poll_save_with_clock(world, deadline, std::time::Instant::now)
+        self.prepare_poll_save_with_clock(world, deadline, web_time::Instant::now)
     }
 
     fn prepare_poll_save_with_clock(
         &mut self,
         world: &mut World,
-        deadline: std::time::Instant,
-        mut now: impl FnMut() -> std::time::Instant,
+        deadline: web_time::Instant,
+        mut now: impl FnMut() -> web_time::Instant,
     ) -> SaveStep {
+        // See the note in the streaming pump: keep the single-threaded browser's inline
+        // job loan small so it does not eat the frame. wasm-only; native has workers.
+        #[cfg(target_arch = "wasm32")]
+        horizon_threads::jobs::pool().run_inline(std::time::Duration::from_millis(3));
         while now() < deadline {
             let Some(done) = (self.deferred_for_save()).or_else(|| self.shared.done.try_recv())
             else {
@@ -5139,6 +5189,18 @@ impl Streaming {
         if !self.deferred.is_empty() {
             return;
         }
+        // The browser has no worker threads, so nothing is in flight to wait
+        // for; `recv_timeout`'s clock panics there. The inline pool ran the
+        // jobs before this, so `try_recv` has their results.
+        #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+        {
+            let _ = timeout;
+            while let Some(done) = self.shared.done.try_recv() {
+                self.deferred.push(done);
+            }
+            return;
+        }
+        #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
         if let Some(done) = self.shared.done.recv_timeout(timeout) {
             self.deferred.push(done);
         }
@@ -5164,7 +5226,7 @@ const VIEW_WAIT: std::time::Duration = std::time::Duration::from_secs(30);
 #[derive(Default)]
 pub struct ViewArrival {
     view: ((i32, i32), i32),
-    since: Option<std::time::Instant>,
+    since: Option<web_time::Instant>,
     arrived: bool,
 }
 impl ViewArrival {
@@ -5175,7 +5237,7 @@ impl ViewArrival {
     pub fn arriving(
         &mut self,
         view: ((i32, i32), i32),
-        now: std::time::Instant,
+        now: web_time::Instant,
         has: impl Fn((i32, i32)) -> bool,
     ) -> bool {
         if self.since.is_none() || view != self.view {
@@ -5211,7 +5273,7 @@ impl ViewArrival {
     }
     /// Whether the view `arriving` was last given changed less than `VIEW_WAIT`
     /// ago: until then sections meshed are its terrain coming in, later an edit's.
-    pub fn recent(&self, now: std::time::Instant) -> bool {
+    pub fn recent(&self, now: web_time::Instant) -> bool {
         self.since
             .is_some_and(|since| now.saturating_duration_since(since) < VIEW_WAIT)
     }
@@ -5722,9 +5784,9 @@ impl Drop for Streaming {
     fn drop(&mut self) {
         self.abort_generation();
         // Saves in flight hold proto chunks nothing else would save.
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+        let deadline = web_time::Instant::now() + std::time::Duration::from_secs(30);
         while self.saving > 0 && !self.crash_stopping() {
-            let now = std::time::Instant::now();
+            let now = web_time::Instant::now();
             if now >= deadline {
                 break;
             }
@@ -6672,7 +6734,7 @@ mod tests {
         streaming.finishing.extend([(102, 0), (104, 0)]);
         streaming.shared.done.send(late(102));
         streaming.shared.done.send(late(104));
-        let before = std::time::Instant::now();
+        let before = web_time::Instant::now();
         let poll_deadline = before + std::time::Duration::from_millis(2);
         let SaveStep::Full(chunk) =
             streaming.prepare_poll_save_with_clock(&mut world, poll_deadline, || before)
@@ -6695,7 +6757,7 @@ mod tests {
         streaming.save_finished(chunk);
         streaming.finishing.insert((103, 0));
         streaming.shared.done.send(late(103));
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(1);
+        let deadline = web_time::Instant::now() + std::time::Duration::from_secs(1);
         let SaveStep::Full(chunk) = streaming.prepare_save(&mut world, true, deadline) else {
             panic!("blocking yield")
         };
@@ -6781,8 +6843,8 @@ mod tests {
             })
         })));
         let mut world = World::new(BlockStateId(0), 0);
-        let end = std::time::Instant::now() + std::time::Duration::from_secs(2);
-        while std::time::Instant::now() < end {
+        let end = web_time::Instant::now() + std::time::Duration::from_secs(2);
+        while web_time::Instant::now() < end {
             let _ = streaming.update(&mut world);
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
@@ -6829,8 +6891,8 @@ mod tests {
                 })));
             }
             let mut world = World::new(BlockStateId(0), 0);
-            let end = std::time::Instant::now() + std::time::Duration::from_secs(3);
-            while std::time::Instant::now() < end {
+            let end = web_time::Instant::now() + std::time::Duration::from_secs(3);
+            while web_time::Instant::now() < end {
                 let _ = streaming.update(&mut world);
                 std::thread::sleep(std::time::Duration::from_millis(5));
             }
@@ -7700,7 +7762,7 @@ mod tests {
         ));
         mailbox.take_into(&mut finished);
         assert!(finished.is_empty());
-        let waiting = std::time::Instant::now();
+        let waiting = web_time::Instant::now();
         assert!(
             mailbox
                 .recv_timeout(std::time::Duration::from_millis(10))
@@ -8679,7 +8741,7 @@ mod tests {
     /// `VIEW_WAIT` at most, and one of no radius not at all.
     #[test]
     fn a_view_has_arrived_once_its_outermost_columns_are_in() {
-        let start = std::time::Instant::now();
+        let start = web_time::Instant::now();
         let center = (3, -4);
         for r in 0..=16 {
             let view: FxHashSet<(i32, i32)> = (-r - 1..=r + 1)
@@ -9119,7 +9181,8 @@ mod tests {
     #[test]
     fn a_failed_load_is_told_from_one_still_in_flight() {
         use horizon_world::registry::BlockStateId;
-        use std::time::{Duration, Instant};
+        use std::time::Duration;
+        use web_time::Instant;
 
         struct FailsAt(Option<(i32, i32)>);
         impl ChunkGenerator for FailsAt {
@@ -9275,7 +9338,8 @@ mod tests {
     #[test]
     #[ignore = "reproducible actual generation scheduler benchmark; run with --ignored --nocapture"]
     fn generation_scan_benchmark() {
-        use std::{hint::black_box, time::Instant};
+        use std::hint::black_box;
+        use web_time::Instant;
         let mut f = GenerationFixture::new(32, true);
         f.fill_steady();
         let mut gate = GenerationScan::default();
@@ -9963,7 +10027,7 @@ mod cover_tests {
                 .collect();
             let rounds = 100;
             let time = |r: &Ranges| {
-                let t = std::time::Instant::now();
+                let t = web_time::Instant::now();
                 let mut n = 0usize;
                 for _ in 0..rounds {
                     for &(x, z) in &columns {
@@ -9975,7 +10039,7 @@ mod cover_tests {
                 std::hint::black_box(n);
                 t.elapsed().as_secs_f64() * 1e3 / f64::from(rounds)
             };
-            let t = std::time::Instant::now();
+            let t = web_time::Instant::now();
             for _ in 0..rounds {
                 std::hint::black_box(ExtraCover::new(std::hint::black_box(&extra)));
             }
@@ -10068,7 +10132,8 @@ mod reload_tests {
     fn disabled_radius_streams_only_ticket_areas_without_origin_work() {
         use horizon_world::registry::BlockStateId;
         use std::sync::atomic::{AtomicUsize, Ordering};
-        use std::time::{Duration, Instant};
+        use std::time::Duration;
+        use web_time::Instant;
 
         struct PortalLevel {
             portals: Vec<(i32, i32)>,
@@ -10252,9 +10317,9 @@ mod reload_tests {
             }
         }
         fn wait_while(gate: &std::sync::atomic::AtomicBool) {
-            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+            let deadline = web_time::Instant::now() + std::time::Duration::from_secs(20);
             while gate.load(std::sync::atomic::Ordering::SeqCst)
-                && std::time::Instant::now() < deadline
+                && web_time::Instant::now() < deadline
             {
                 std::thread::sleep(std::time::Duration::from_millis(1));
             }
@@ -10406,7 +10471,8 @@ mod reload_tests {
         then: Tenure,
     ) -> u32 {
         use horizon_world::registry::BlockStateId;
-        use std::time::{Duration, Instant};
+        use std::time::Duration;
+        use web_time::Instant;
         let level = Arc::new(SharedLevel::new(saved, hold, closed));
         let mut streaming = streamer_of(&level);
         let mut world = World::new(BlockStateId(0), 0);
@@ -10470,7 +10536,8 @@ mod reload_tests {
     fn a_chunk_generated_across_a_hand_over_is_checked_off_the_tick_and_not_generated_again() {
         use horizon_world::registry::BlockStateId;
         use std::sync::atomic::Ordering;
-        use std::time::{Duration, Instant};
+        use std::time::Duration;
+        use web_time::Instant;
         let held = |since| Some(Tenure { since, open: true });
         for (name, saved, reads) in [("nobody saved it", None, 1), ("somebody did", Some(42), 2)] {
             let level = Arc::new(SharedLevel::new(None, held(2), false));
@@ -10525,7 +10592,8 @@ mod reload_tests {
         use horizon_world::registry::BlockStateId;
         use std::sync::atomic::{AtomicBool, Ordering};
         use std::sync::{Condvar, Mutex};
-        use std::time::{Duration, Instant};
+        use std::time::Duration;
+        use web_time::Instant;
 
         struct GatedLoad {
             entered: Arc<(Mutex<bool>, Condvar)>,
@@ -10731,7 +10799,8 @@ mod reload_tests {
         use horizon_world::registry::BlockStateId;
         use std::sync::atomic::{AtomicBool, Ordering};
         use std::sync::{Condvar, Mutex};
-        use std::time::{Duration, Instant};
+        use std::time::Duration;
+        use web_time::Instant;
 
         struct GatedProto {
             entered: Arc<(Mutex<bool>, Condvar)>,
@@ -10981,9 +11050,9 @@ mod reload_tests {
         let regions: Vec<_> = (0..8).map(|_| level.fork()).collect();
         for mut streaming in regions {
             let mut world = World::new(BlockStateId(0), 0);
-            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+            let deadline = web_time::Instant::now() + std::time::Duration::from_secs(30);
             while !world.chunks.contains_key(&(3, 3)) || !world.chunks.contains_key(&(-3, -3)) {
-                assert!(std::time::Instant::now() < deadline, "columns not loaded");
+                assert!(web_time::Instant::now() < deadline, "columns not loaded");
                 let _ = streaming.update(&mut world);
                 std::thread::sleep(std::time::Duration::from_millis(1));
             }

@@ -5,7 +5,7 @@
 //!
 //! The engine routes the lines when it loads and saves the player's settings, never per frame.
 //! With no store registered it reads and writes nothing more than before.
-use std::fs;
+use horizon_files as fs;
 use std::path::Path;
 
 use crate::TooLate;

@@ -240,7 +240,7 @@ impl Game<'_> {
         {
             return None;
         }
-        let home = std::env::current_dir().ok()?;
+        let home = horizon_files::current_dir().ok()?;
         use horizon_client::server_terrain as terrain;
         let address = &remote.session.address;
         let root = home.join("server-terrain");
@@ -718,7 +718,7 @@ impl Game<'_> {
             let streaming = &self.streaming;
             remote
                 .viewed
-                .mesh_frame(|| streaming.viewed_mesh_source(), std::time::Instant::now());
+                .mesh_frame(|| streaming.viewed_mesh_source(), web_time::Instant::now());
         }
     }
     /// Save before the streamer retires any state. Only accepted writes
@@ -1232,7 +1232,8 @@ pub(in crate::game) fn view_center(own: (i32, i32), cache: (i32, i32)) -> (i32, 
 #[cfg(test)]
 mod release_settled_tests {
     use super::{record_release_unload, release_drops_starts, release_settled};
-    use std::time::{Duration, Instant};
+    use std::time::Duration;
+    use web_time::Instant;
 
     /// A render distance shrink is released only after its unloads: a smaller view already
     /// resident, with nothing unloaded yet, is not settled; an unload arms it, and the release

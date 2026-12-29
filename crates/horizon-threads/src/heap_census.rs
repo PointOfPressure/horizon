@@ -10,6 +10,8 @@
 //! Each block costs a header of 16 bytes (its alignment when larger) and an
 //! atomic add: heaptrack's interpreter needed more than 7 GB for the game
 //! (18 GB with line tables), this needs nothing beside it.
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+use crate::mimalloc_shim as mimalloc;
 use std::{
     alloc::{GlobalAlloc, Layout},
     cell::Cell,

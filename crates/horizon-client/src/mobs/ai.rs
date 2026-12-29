@@ -5244,7 +5244,7 @@ mod frog_tests {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../.local/horizon-client")
             .join(horizon_core::VANILLA_VERSION);
-        if !root.join("entity-types.json").exists() {
+        if !horizon_files::exists(root.join("entity-types.json")) {
             return;
         }
         let data = MobTypes::load(&root).unwrap();
@@ -5278,7 +5278,7 @@ mod poison_effect_tests {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../.local/horizon-client")
             .join(horizon_core::VANILLA_VERSION);
-        if !root.join("entity-types.json").exists() {
+        if !horizon_files::exists(root.join("entity-types.json")) {
             return;
         }
         let data = MobTypes::load(&root).unwrap();
@@ -5414,7 +5414,7 @@ mod poison_effect_tests {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../.local/horizon-client")
             .join(horizon_core::VANILLA_VERSION);
-        if !root.join("entity-types.json").exists() {
+        if !horizon_files::exists(root.join("entity-types.json")) {
             return;
         }
         let data = MobTypes::load(&root).unwrap();
@@ -5590,7 +5590,7 @@ mod poison_effect_tests {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../.local/horizon-client")
             .join(horizon_core::VANILLA_VERSION);
-        if !root.join("entity-types.json").exists() {
+        if !horizon_files::exists(root.join("entity-types.json")) {
             return;
         }
         let data = MobTypes::load(&root).unwrap();
@@ -5648,7 +5648,7 @@ mod poison_effect_tests {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../.local/horizon-client")
             .join(horizon_core::VANILLA_VERSION);
-        if !root.join("entity-types.json").exists() {
+        if !horizon_files::exists(root.join("entity-types.json")) {
             return;
         }
         let data = MobTypes::load(&root).unwrap();
@@ -5680,7 +5680,7 @@ mod poison_effect_tests {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../.local/horizon-client")
             .join(horizon_core::VANILLA_VERSION);
-        if !root.join("entity-types.json").exists() {
+        if !horizon_files::exists(root.join("entity-types.json")) {
             return;
         }
         let data = MobTypes::load(&root).unwrap();
@@ -5725,7 +5725,7 @@ mod poison_effect_tests {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../.local/horizon-client")
             .join(horizon_core::VANILLA_VERSION);
-        if !root.join("entity-types.json").exists() {
+        if !horizon_files::exists(root.join("entity-types.json")) {
             return;
         }
         let data = MobTypes::load(&root).unwrap();
@@ -6280,7 +6280,7 @@ mod same_vehicle_push_tests {
                     .iter()
                     .map(|m| m.seen(None, &crate::items::Items::empty()))
                     .collect();
-                let t = std::time::Instant::now();
+                let t = web_time::Instant::now();
                 super::super::push::with_cap(cap, || {
                     with_test_world(&crowd, |w, _| {
                         let mut events = Vec::new();
@@ -7071,7 +7071,7 @@ mod feed_tests {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../.local/horizon-client")
             .join(horizon_core::VANILLA_VERSION);
-        if !root.join("entity-types.json").exists() {
+        if !horizon_files::exists(root.join("entity-types.json")) {
             return;
         }
         let data = MobTypes::load(&root).unwrap();
@@ -7182,7 +7182,7 @@ mod feed_tests {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../.local/horizon-client")
             .join(horizon_core::VANILLA_VERSION);
-        if !root.join("entity-types.json").exists() {
+        if !horizon_files::exists(root.join("entity-types.json")) {
             return;
         }
         let data = MobTypes::load(&root).unwrap();

@@ -18,10 +18,8 @@
 use super::Game;
 use horizon_client::{Result, text::Text};
 use serde_json::{Value, json};
-use std::{
-    path::Path,
-    time::{Duration, Instant},
-};
+use std::{path::Path, time::Duration};
+use web_time::Instant;
 
 /// A message as `[text, style]` runs with adjacent equal styles merged; the
 /// style lists colour, bold, italic, underlined, strikethrough, obfuscated
@@ -63,7 +61,7 @@ impl Game<'_> {
                 && let Some(path) = &client_config
                 && let Some(remote) = self.remote.as_ref().filter(|r| r.logged_in && r.joined)
             {
-                std::fs::write(
+                horizon_files::write(
                     path,
                     json!({
                         "view_distance": remote.view_distance,
@@ -76,7 +74,7 @@ impl Game<'_> {
                 )?;
                 wrote_config = true;
             }
-            std::thread::sleep(Duration::from_millis(2));
+            horizon_threads::sleep(Duration::from_millis(2));
         }
         server.stop()
     }
@@ -251,7 +249,7 @@ impl Game<'_> {
             if Instant::now() > deadline {
                 return Err("command harness: terrain did not load".into());
             }
-            std::thread::sleep(Duration::from_millis(2));
+            horizon_threads::sleep(Duration::from_millis(2));
         }
     }
     pub(super) fn run_command_harness(&mut self, script: &Path, output: &Path) -> Result<()> {
@@ -272,7 +270,7 @@ impl Game<'_> {
             if Instant::now() > deadline {
                 return Err("command harness: owner did not connect".into());
             }
-            std::thread::sleep(Duration::from_millis(2));
+            horizon_threads::sleep(Duration::from_millis(2));
         }
         self.harness_owner(|g| g.harness_settle(deadline, None))?;
         if let Some(path) = std::env::var_os("HORIZON_FISHING_TICK_REFERENCE") {
@@ -288,7 +286,7 @@ impl Game<'_> {
             std::fs::write(path, serde_json::to_vec(&rows)?)?;
         }
         let mut out = String::new();
-        for line in std::fs::read_to_string(script)?.lines() {
+        for line in horizon_files::read_to_string(script)?.lines() {
             if line.trim().is_empty() {
                 continue;
             }
@@ -629,7 +627,7 @@ impl Game<'_> {
                         while self.profile_fetches_pending()
                             && asked.elapsed() < Duration::from_secs(10)
                         {
-                            std::thread::sleep(Duration::from_millis(1));
+                            horizon_threads::sleep(Duration::from_millis(1));
                         }
                         self.tick_server(false)?;
                         if let Some(ms) = op["pace_ms"].as_u64() {
@@ -679,7 +677,7 @@ impl Game<'_> {
                         if Instant::now() > deadline {
                             return Err("command harness: portal did not arrive".into());
                         }
-                        std::thread::sleep(Duration::from_millis(2));
+                        horizon_threads::sleep(Duration::from_millis(2));
                     }
                     self.harness_owner(|g| g.harness_settle(deadline, op.get("required_chunks")))?;
                 }
@@ -1431,7 +1429,7 @@ impl Game<'_> {
                 other => return Err(format!("command harness: unknown op {other}").into()),
             }
         }
-        std::fs::write(output, out)?;
+        horizon_files::write(output, out)?;
         Ok(())
     }
 

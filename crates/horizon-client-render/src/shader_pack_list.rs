@@ -84,7 +84,11 @@ impl Entry {
 
 /// The packs in `dir`, Horizon's first, each kind by title. A missing folder has none.
 pub fn scan(dir: &Path) -> Vec<Entry> {
-    let Ok(entries) = std::fs::read_dir(dir) else {
+    // WebGL 2 has no compute or storage buffers: no pack runs, and the saved choice stays.
+    if !crate::graphics::shader_packs_available() {
+        return Vec::new();
+    }
+    let Ok(entries) = horizon_files::read_dir(dir) else {
         return Vec::new();
     };
     let mut paths: Vec<_> = entries.flatten().map(|e| e.path()).collect();
@@ -143,11 +147,11 @@ fn entry(path: &Path) -> Option<Entry> {
             traces,
         });
     }
-    let zip = path.is_file()
+    let zip = horizon_files::is_file(path)
         && path
             .extension()
             .is_some_and(|e| e.eq_ignore_ascii_case("zip"));
-    (zip || path.join("shaders").is_dir()).then(|| Entry {
+    (zip || horizon_files::is_dir(path.join("shaders"))).then(|| Entry {
         title: file.clone(),
         key: file.clone(),
         file,
@@ -170,10 +174,10 @@ pub fn resolve(dir: &Path, picked: &str) -> (String, PathBuf) {
         return (String::new(), dir.join(picked));
     }
     let direct = dir.join(picked);
-    if direct.exists() && !horizon_shader_api::package::is_pack(&direct) {
+    if horizon_files::exists(&direct) && !horizon_shader_api::package::is_pack(&direct) {
         return (picked.to_owned(), direct);
     }
-    let mut files: Vec<_> = std::fs::read_dir(dir)
+    let mut files: Vec<_> = horizon_files::read_dir(dir)
         .into_iter()
         .flatten()
         .flatten()
@@ -198,7 +202,7 @@ pub fn resolve(dir: &Path, picked: &str) -> (String, PathBuf) {
         .or_else(|| picked.strip_prefix("horizon:"))
         .or_else(|| {
             // Never reinterpret an installed classic pack as a native identity.
-            if dir.join(picked).exists() {
+            if horizon_files::exists(&dir.join(picked)) {
                 return None;
             }
             let stem = picked.strip_suffix(".hshader")?;
@@ -250,11 +254,11 @@ pub fn native_values_pack(pack: &Path, id: &str) -> PathBuf {
 
 fn migrate_values(pack: &Path, key: &str) {
     let target = values_path(&values_pack(pack, key));
-    if target.exists() {
+    if horizon_files::exists(&target) {
         return;
     }
-    if let Ok(text) = std::fs::read(values_path(pack)) {
-        let result = std::fs::create_dir_all(target.parent().unwrap()).and_then(|()| {
+    if let Ok(text) = horizon_files::read(values_path(pack)) {
+        let result = horizon_files::create_dir_all(target.parent().unwrap()).and_then(|()| {
             use std::io::Write;
             // Another reader may already have imported the values.
             let mut file = std::fs::OpenOptions::new()
@@ -282,7 +286,7 @@ pub fn values_path(pack: &Path) -> PathBuf {
 /// The value of each of `options` saved for the pack at `pack`, else its default; a value
 /// out of the option's range is brought into it.
 pub fn load_values(pack: &Path, options: &[PackOption]) -> Vec<f64> {
-    let text = std::fs::read_to_string(values_path(pack)).unwrap_or_default();
+    let text = horizon_files::read_to_string(values_path(pack)).unwrap_or_default();
     let saved: std::collections::HashMap<&str, f64> = text
         .lines()
         .filter_map(|l| l.split_once('='))
@@ -308,9 +312,9 @@ fn save_values(pack: &Path, options: &[PackOption], values: &[f64]) -> std::io::
         .collect();
     let path = values_path(pack);
     if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir)?;
+        horizon_files::create_dir_all(dir)?;
     }
-    std::fs::write(path, text)
+    horizon_files::write(path, text)
 }
 
 fn clamp(kind: &OptionKind, v: f64) -> f64 {
@@ -591,19 +595,20 @@ mod tests {
 
     #[test]
     fn lists_both_kinds_horizon_first_and_skips_the_rest() {
-        let dir = std::env::temp_dir().join(format!("horizon-shader-list-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir =
+            horizon_files::temp_dir().join(format!("horizon-shader-list-{}", std::process::id()));
+        let _ = horizon_files::remove_dir_all(&dir);
+        horizon_files::create_dir_all(&dir).unwrap();
         let d = dir.as_path();
         let manifest = "schema = 1\nid = \"warm\"\nname = \"Warm Light\"\nversion = \"1\"\n\
             api = \"0.2\"\n[[post]]\nfile = \"p.wgsl\"\n";
-        std::fs::create_dir(d.join("warm")).unwrap();
-        std::fs::write(d.join("warm").join(horizon_shader_api::MANIFEST), manifest).unwrap();
-        std::fs::create_dir_all(d.join("Classic Folder/shaders")).unwrap();
-        std::fs::write(d.join("archive.zip"), b"").unwrap();
-        std::fs::write(d.join("notes.txt"), b"").unwrap();
-        std::fs::create_dir(d.join("empty")).unwrap();
-        std::fs::create_dir_all(d.join(".hidden/shaders")).unwrap();
+        horizon_files::create_dir(d.join("warm")).unwrap();
+        horizon_files::write(d.join("warm").join(horizon_shader_api::MANIFEST), manifest).unwrap();
+        horizon_files::create_dir_all(d.join("Classic Folder/shaders")).unwrap();
+        horizon_files::write(d.join("archive.zip"), b"").unwrap();
+        horizon_files::write(d.join("notes.txt"), b"").unwrap();
+        horizon_files::create_dir(d.join("empty")).unwrap();
+        horizon_files::create_dir_all(d.join(".hidden/shaders")).unwrap();
         let packs = scan(d);
         let listed: Vec<(&str, &str, Kind)> = packs
             .iter()
@@ -618,7 +623,7 @@ mod tests {
             ]
         );
         assert!(scan(&d.join("missing")).is_empty());
-        std::fs::remove_dir_all(d).unwrap();
+        horizon_files::remove_dir_all(d).unwrap();
     }
 
     fn option(id: &str, kind: OptionKind) -> PackOption {
@@ -659,21 +664,24 @@ mod tests {
         assert_eq!(step_value(&on, 1.0, false), 0.0);
 
         let dir =
-            std::env::temp_dir().join(format!("horizon-shader-values-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+            horizon_files::temp_dir().join(format!("horizon-shader-values-{}", std::process::id()));
+        let _ = horizon_files::remove_dir_all(&dir);
+        horizon_files::create_dir_all(&dir).unwrap();
         let pack = dir.join("p.hshader");
         let options = [option("a", float), option("b", choice)];
         // Only what differs from the defaults is written; out of range comes back clamped.
         save_values(&pack, &options, &[1.0, 2.0]).unwrap();
-        let text = std::fs::read_to_string(values_path(&pack)).unwrap();
+        let text = horizon_files::read_to_string(values_path(&pack)).unwrap();
         assert_eq!(text, "b=2\n");
-        std::fs::write(values_path(&pack), "a=9\nb=1\nzzz=4\n").unwrap();
+        horizon_files::write(values_path(&pack), "a=9\nb=1\nzzz=4\n").unwrap();
         assert_eq!(load_values(&pack, &options), [2.0, 1.0]);
         save_values(&pack, &options, &[1.0, 0.0]).unwrap();
-        assert_eq!(std::fs::read_to_string(values_path(&pack)).unwrap(), "");
+        assert_eq!(
+            horizon_files::read_to_string(values_path(&pack)).unwrap(),
+            ""
+        );
         assert_eq!(load_values(&pack, &options), [1.0, 0.0]);
-        std::fs::remove_dir_all(&dir).unwrap();
+        horizon_files::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

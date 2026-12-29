@@ -14,6 +14,7 @@ pub use dispatch_fixtures::layout as dispatch_fixture_layout;
 pub use game_modules::materialize_game_modules;
 mod hook_targets;
 mod host;
+pub mod js_bridge;
 mod layout;
 mod named_hooks;
 mod parts;
@@ -710,6 +711,16 @@ pub fn generate_test_hooks(root: &Path, out_dir: &Path) -> Result<(), String> {
         .flat_map(|line| [line, "\n"])
         .collect::<String>();
     fs::write(out_dir.join("mod_api_generated.rs"), code).map_err(|e| e.to_string())
+}
+
+/// Generate the client mod API into `out_dir`, and with it the plugin bridge (`mod_api_js_bridge.rs`: see
+/// [`js_bridge`]) for a crate that runs plugins written in another language.
+pub fn generate_with_bridge(root: &Path, out_dir: &Path) -> Result<(), String> {
+    generate(root, out_dir, Target::Vocab)?;
+    let api =
+        fs::read_to_string(out_dir.join("mod_api_generated.rs")).map_err(|e| e.to_string())?;
+    let bridge = js_bridge::generate(&api)?;
+    fs::write(out_dir.join("mod_api_js_bridge.rs"), bridge).map_err(|e| e.to_string())
 }
 
 #[cfg(test)]

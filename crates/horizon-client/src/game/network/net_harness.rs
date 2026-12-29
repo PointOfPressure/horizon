@@ -12,10 +12,8 @@
 use super::Game;
 use horizon_client::Result;
 use serde_json::json;
-use std::{
-    path::Path,
-    time::{Duration, Instant},
-};
+use std::{path::Path, time::Duration};
+use web_time::Instant;
 
 impl Game<'_> {
     pub(super) fn run_net_harness(&mut self, report: &Path) -> Result<()> {
@@ -129,7 +127,7 @@ impl Game<'_> {
                 }
                 _ => {}
             }
-            std::thread::sleep(Duration::from_millis(5));
+            horizon_threads::sleep(Duration::from_millis(5));
         }
         if step < 3 && error.is_none() {
             error = Some(format!("timed out at step {step}"));
@@ -142,7 +140,7 @@ impl Game<'_> {
         if self.remote.is_some() {
             self.leave_server(None)?;
         }
-        std::fs::write(
+        horizon_files::write(
             report,
             json!({
                 "position": position,

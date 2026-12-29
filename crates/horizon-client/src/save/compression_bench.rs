@@ -5,7 +5,8 @@ mod benches {
         compression_pool::{CompressionPool, compress_records_with_pool},
     };
     use horizon_core::nbt::{NamedTag, Tag};
-    use std::{sync::Arc, time::Instant};
+    use std::{sync::Arc};
+    use web_time::Instant;
 
     fn sample_chunk_tag(x: i32, z: i32) -> NamedTag {
         let payload: Vec<i64> = (0..2000)

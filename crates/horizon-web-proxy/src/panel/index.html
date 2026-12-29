@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Horizon Relay</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="panel.css">
+</head>
+<body>
+<div id="shell">
+  <nav id="nav" aria-label="Relay">
+    <div class="brand">
+      <svg class="mark" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+        <rect x="6" y="3" width="4" height="2" fill="currentColor"/>
+        <rect x="4" y="6" width="8" height="2" fill="currentColor"/>
+        <rect x="3" y="9" width="10" height="2" fill="currentColor"/>
+        <rect x="2" y="12" width="12" height="1" class="line"/>
+      </svg>
+      <span class="wordmark">Horizon</span>
+      <span class="sub">Relay</span>
+    </div>
+    <ul class="nav-list">
+      <li><a href="#overview" data-page="overview">Overview</a></li>
+      <li><a href="#connections" data-page="connections">Connections</a></li>
+      <li><a href="#servers" data-page="servers">Servers</a></li>
+      <li><a href="#activity" data-page="activity">Activity</a></li>
+      <li><a href="#settings" data-page="settings">Settings</a></li>
+    </ul>
+    <p class="nav-foot" id="nav-foot">Connecting…</p>
+  </nav>
+
+  <main id="page" tabindex="-1">
+    <p id="error" class="banner error" role="alert" hidden></p>
+
+    <section id="page-overview" data-page="overview">
+      <header class="page-head">
+        <h1>Relay</h1>
+        <p class="lede" id="summary">Waiting for the relay…</p>
+      </header>
+      <div class="panel power">
+        <div class="power-state">
+          <span id="lamp" class="lamp" aria-hidden="true"></span>
+          <div class="main">
+            <b id="state-text">Stopped</b>
+            <span class="detail" id="state-detail"></span>
+          </div>
+        </div>
+        <div class="controls">
+          <button type="button" class="button primary" id="toggle">Start</button>
+        </div>
+      </div>
+      <div class="cards">
+        <div class="card"><span class="label">Connected now</span><b id="c-active">0</b><span class="detail" id="c-users"></span></div>
+        <div class="card"><span class="label">Data down</span><b id="c-down">0 B</b><span class="detail" id="c-down-rate"></span></div>
+        <div class="card"><span class="label">Data up</span><b id="c-up">0 B</b><span class="detail" id="c-up-rate"></span></div>
+        <div class="card"><span class="label">Sessions</span><b id="c-relayed">0</b><span class="detail" id="c-bad"></span></div>
+      </div>
+      <p class="hint">Down is data going to players' browsers, up is data going to the servers. Counts start when the relay program starts.</p>
+      <div class="panel">
+        <h2>Busiest servers</h2>
+        <ol class="index-list" id="top-servers" aria-label="Busiest servers"></ol>
+      </div>
+    </section>
+
+    <section id="page-connections" data-page="connections" hidden>
+      <header class="page-head">
+        <h1>Connections</h1>
+        <p class="lede">Browsers connected through the relay right now.</p>
+      </header>
+      <div class="panel">
+        <ol class="index-list" id="sessions" aria-label="Connections"></ol>
+      </div>
+    </section>
+
+    <section id="page-servers" data-page="servers" hidden>
+      <header class="page-head">
+        <h1>Servers</h1>
+        <p class="lede">The Minecraft servers people reached through the relay.</p>
+      </header>
+      <div class="panel">
+        <ol class="index-list" id="servers" aria-label="Servers"></ol>
+      </div>
+    </section>
+
+    <section id="page-activity" data-page="activity" hidden>
+      <header class="page-head">
+        <h1>Activity</h1>
+        <p class="lede">The last connections that ended, were turned away, or could not reach their server.</p>
+      </header>
+      <div class="panel">
+        <ol class="index-list" id="recent" aria-label="Activity"></ol>
+        <button type="button" class="button danger" id="reset">Clear statistics</button>
+      </div>
+    </section>
+
+    <section id="page-settings" data-page="settings" hidden>
+      <header class="page-head">
+        <h1>Settings</h1>
+        <p class="lede">Saving moves a running relay to the new address without dropping the browsers already connected. Settings last until the program ends; to keep them, start it with the same options.</p>
+      </header>
+      <form id="settings" class="panel form" autocomplete="off">
+        <div class="field">
+          <label for="s-address">Address</label>
+          <input type="text" id="s-address" name="address" spellcheck="false" autocapitalize="off" inputmode="decimal">
+          <p class="hint">127.0.0.1 serves this computer only. Any other address, such as 0.0.0.0, needs allowed servers below.</p>
+        </div>
+        <div class="field">
+          <label for="s-port">Port</label>
+          <input type="text" id="s-port" name="port" inputmode="numeric" spellcheck="false">
+        </div>
+        <div class="field">
+          <label for="s-max">Most browsers at once</label>
+          <input type="text" id="s-max" name="max" inputmode="numeric" spellcheck="false">
+        </div>
+        <div class="field">
+          <label for="s-origins">Allowed pages</label>
+          <input type="text" id="s-origins" name="origins" spellcheck="false" autocapitalize="off">
+          <p class="hint">Empty allows any page. Otherwise only these origins and localhost pages, separated by commas, for example https://me.example. Use null for a page opened from a file.</p>
+        </div>
+        <div class="field">
+          <label for="s-targets">Allowed servers</label>
+          <input type="text" id="s-targets" name="targets" spellcheck="false" autocapitalize="off">
+          <p class="hint">Hosts or host:port, separated by commas. Empty allows any server.</p>
+        </div>
+        <div class="controls start">
+          <button type="submit" class="button primary" id="save">Save</button>
+          <button type="button" class="button ghost" id="revert">Revert</button>
+        </div>
+      </form>
+    </section>
+  </main>
+</div>
+<script src="panel.js"></script>
+</body>
+</html>

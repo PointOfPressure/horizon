@@ -4,7 +4,8 @@
 //! the startup menu, or logged on a dedicated server, which has no screen.
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 /// How long a mod's line stays on the screen.
 const LINE_TIME: Duration = Duration::from_secs(5);

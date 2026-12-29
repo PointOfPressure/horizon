@@ -11,7 +11,7 @@ const UID_FILE: &str = "uid.dat";
 /// anything but 16 bytes (a damaged file is never replaced) or cannot be read or written.
 pub(super) fn read_or_make_uid(folder: &Path) -> Option<u128> {
     let file = folder.join(UID_FILE);
-    match std::fs::read(&file) {
+    match horizon_files::read(&file) {
         Ok(bytes) => return Some(u128::from_be_bytes(bytes.try_into().ok()?)),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
         Err(_) => return None,
@@ -19,17 +19,17 @@ pub(super) fn read_or_make_uid(folder: &Path) -> Option<u128> {
     let made = horizon_client::save::random_uuid()
         .iter()
         .fold(0u128, |acc, &n| acc << 32 | u128::from(n as u32));
-    std::fs::create_dir_all(folder).ok()?;
+    horizon_files::create_dir_all(folder).ok()?;
     // Written whole beside the file, then moved into place; a second writer's file wins and both
     // read the same one afterwards.
     let part = folder.join(format!("{UID_FILE}.{made:032x}.tmp"));
-    std::fs::write(&part, made.to_be_bytes()).ok()?;
-    let linked = std::fs::hard_link(&part, &file);
-    let _ = std::fs::remove_file(&part);
+    horizon_files::write(&part, made.to_be_bytes()).ok()?;
+    let linked = horizon_files::hard_link(&part, &file);
+    let _ = horizon_files::remove_file(&part);
     match linked {
         Ok(()) => Some(made),
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Some(u128::from_be_bytes(
-            std::fs::read(&file).ok()?.try_into().ok()?,
+            horizon_files::read(&file).ok()?.try_into().ok()?,
         )),
         Err(_) => None,
     }

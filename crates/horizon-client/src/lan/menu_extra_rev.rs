@@ -95,8 +95,8 @@ mod tests {
         };
         use std::{
             sync::Arc,
-            time::{Duration, Instant},
-        };
+            time::Duration};
+        use web_time::Instant;
 
         let config = NetConfig {
             announce: false,

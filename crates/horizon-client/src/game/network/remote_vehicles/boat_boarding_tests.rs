@@ -16,7 +16,7 @@ fn boarding_a_boat_turns_the_view_to_its_heading() {
         None,
         &root,
         &settings,
-        std::time::Instant::now(),
+        web_time::Instant::now(),
         false,
         ExecutionRole::Client,
         &Progress::new(),

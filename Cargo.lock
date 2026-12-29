@@ -852,8 +852,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5431821880927e54cba8ee9780c01a498b96e7ae3e8fc9916bdd85c073c1e8cb"
 dependencies = [
  "iana-time-zone",
+ "js-sys",
  "num-traits",
  "serde",
+ "wasm-bindgen",
  "windows-link 0.2.1",
 ]
 
@@ -2336,6 +2338,7 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "toml",
+ "web-time",
 ]
 
 [[package]]
@@ -2356,6 +2359,7 @@ version = "0.1.0"
 dependencies = [
  "flate2",
  "horizon-core",
+ "horizon-files",
  "log",
  "miniz_oxide 0.8.9",
  "png",
@@ -2368,10 +2372,17 @@ dependencies = [
 name = "horizon-bench"
 version = "0.1.0"
 dependencies = [
+ "horizon-files",
  "horizon-system",
+ "horizon-threads",
  "serde",
  "serde_json",
+ "web-time",
 ]
+
+[[package]]
+name = "horizon-block-facts"
+version = "0.1.0"
 
 [[package]]
 name = "horizon-bots"
@@ -2461,6 +2472,7 @@ dependencies = [
  "horizon-cosmetics",
  "horizon-dualsense",
  "horizon-engine-slots",
+ "horizon-files",
  "horizon-friends",
  "horizon-game-discovery",
  "horizon-gameplay",
@@ -2489,6 +2501,7 @@ dependencies = [
  "horizon-test-macros",
  "horizon-threads",
  "horizon-world",
+ "js-sys",
  "log",
  "naga",
  "objc2 0.6.5",
@@ -2506,8 +2519,11 @@ dependencies = [
  "tempfile",
  "toml",
  "tungstenite",
+ "unicode-bidi",
  "ureq",
+ "wasm-bindgen",
  "wat",
+ "web-time",
  "wgpu",
  "winit",
  "winresource",
@@ -2520,6 +2536,7 @@ version = "0.1.0"
 dependencies = [
  "horizon-assets",
  "horizon-core",
+ "horizon-files",
  "horizon-world",
  "serde_json",
 ]
@@ -2531,9 +2548,11 @@ dependencies = [
  "glam",
  "horizon-client-lib",
  "horizon-core",
+ "horizon-files",
  "horizon-world",
  "log",
  "serde_json",
+ "web-time",
 ]
 
 [[package]]
@@ -2542,12 +2561,14 @@ version = "0.1.0"
 dependencies = [
  "arboard",
  "horizon-client-core",
+ "horizon-files",
  "horizon-hooks",
  "horizon-mod-api-macros",
  "horizon-theme",
  "horizon-threads",
  "log",
  "png",
+ "web-time",
  "winit",
 ]
 
@@ -2577,6 +2598,7 @@ dependencies = [
  "horizon-command",
  "horizon-core",
  "horizon-engine-slots",
+ "horizon-files",
  "horizon-game-discovery",
  "horizon-guest-stack",
  "horizon-hooks",
@@ -2600,6 +2622,7 @@ dependencies = [
  "horizon-telemetry",
  "horizon-theme",
  "horizon-threads",
+ "horizon-ureq-web",
  "horizon-world",
  "log",
  "mio",
@@ -2621,7 +2644,9 @@ dependencies = [
  "smallvec",
  "socket2 0.6.7",
  "tempfile",
+ "unicode-bidi",
  "ureq",
+ "web-time",
  "wgpu",
  "windows-sys 0.61.2",
  "winit",
@@ -2637,6 +2662,7 @@ dependencies = [
  "horizon-bench",
  "horizon-client-core",
  "horizon-client-render",
+ "horizon-files",
  "horizon-hooks",
  "horizon-perf",
  "horizon-perf-format",
@@ -2646,6 +2672,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+ "web-time",
  "wgpu",
 ]
 
@@ -2667,6 +2694,7 @@ dependencies = [
  "horizon-command",
  "horizon-controllers",
  "horizon-core",
+ "horizon-files",
  "horizon-guest-stack",
  "horizon-hdr",
  "horizon-hooks",
@@ -2688,8 +2716,10 @@ dependencies = [
  "horizon-simd",
  "horizon-splitscreen",
  "horizon-system",
+ "horizon-telemetry",
  "horizon-theme",
  "horizon-threads",
+ "horizon-ureq-web",
  "horizon-world",
  "image-webp",
  "indexmap",
@@ -2709,10 +2739,45 @@ dependencies = [
  "tempfile",
  "unicode-bidi",
  "ureq",
+ "wasm-bindgen-futures",
+ "web-time",
  "wgpu",
  "winit",
  "zip",
  "zune-jpeg",
+]
+
+[[package]]
+name = "horizon-client-web"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "glam",
+ "horizon-addresses",
+ "horizon-block-facts",
+ "horizon-client",
+ "horizon-client-render",
+ "horizon-core",
+ "horizon-entity-models",
+ "horizon-files",
+ "horizon-mod-package",
+ "horizon-mod-vocab",
+ "horizon-name-tag",
+ "horizon-platform",
+ "horizon-plugin-bridge",
+ "horizon-protocol",
+ "horizon-theme",
+ "horizon-web-pack",
+ "horizon-world",
+ "js-sys",
+ "log",
+ "lz4_flex",
+ "serde_json",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+ "web-time",
+ "winit",
 ]
 
 [[package]]
@@ -2735,6 +2800,7 @@ version = "0.1.0"
 name = "horizon-core"
 version = "0.1.0"
 dependencies = [
+ "horizon-files",
  "horizon-simd",
  "libm",
  "lz4_flex",
@@ -2742,6 +2808,7 @@ dependencies = [
  "serde",
  "serde_json",
  "unicode_names2",
+ "web-time",
  "winapi-util",
 ]
 
@@ -2752,12 +2819,15 @@ dependencies = [
  "base64 0.22.1",
  "glam",
  "horizon-addresses",
+ "horizon-files",
  "horizon-platform",
+ "horizon-threads",
  "png",
  "serde",
  "serde_json",
  "sha1 0.10.7",
  "ureq",
+ "web-time",
 ]
 
 [[package]]
@@ -2791,6 +2861,7 @@ dependencies = [
  "libc",
  "libloading",
  "log",
+ "web-time",
  "windows 0.62.2",
 ]
 
@@ -2802,20 +2873,39 @@ dependencies = [
 ]
 
 [[package]]
+name = "horizon-entity-models"
+version = "0.1.0"
+dependencies = [
+ "horizon-core",
+ "miniz_oxide 0.8.9",
+]
+
+[[package]]
+name = "horizon-files"
+version = "0.1.0"
+dependencies = [
+ "web-time",
+]
+
+[[package]]
 name = "horizon-friends"
 version = "0.1.0"
 dependencies = [
  "chacha20poly1305",
+ "getrandom 0.2.17",
  "getrandom 0.3.4",
  "hkdf",
  "horizon-addresses",
+ "horizon-files",
  "horizon-platform",
+ "horizon-threads",
  "if-addrs",
  "serde",
  "serde_json",
  "sha2 0.10.9",
  "socket2 0.6.7",
  "spake2",
+ "web-time",
 ]
 
 [[package]]
@@ -2868,6 +2958,7 @@ dependencies = [
  "horizon-command",
  "horizon-core",
  "horizon-engine-slots",
+ "horizon-files",
  "horizon-items",
  "horizon-mod-package",
  "horizon-mod-runtime",
@@ -2877,6 +2968,7 @@ dependencies = [
  "horizon-world",
  "log",
  "serde_json",
+ "web-time",
 ]
 
 [[package]]
@@ -2912,6 +3004,10 @@ dependencies = [
 [[package]]
 name = "horizon-hooks"
 version = "0.1.0"
+dependencies = [
+ "horizon-files",
+ "web-time",
+]
 
 [[package]]
 name = "horizon-hot-paths-game"
@@ -2941,6 +3037,7 @@ version = "0.1.0"
 dependencies = [
  "horizon-client-core",
  "horizon-core",
+ "horizon-files",
  "horizon-mod-package",
  "horizon-mod-vocab",
  "horizon-world",
@@ -2953,6 +3050,9 @@ dependencies = [
 [[package]]
 name = "horizon-java-properties"
 version = "0.1.0"
+dependencies = [
+ "web-time",
+]
 
 [[package]]
 name = "horizon-mcp"
@@ -3085,6 +3185,7 @@ dependencies = [
  "cap-std",
  "getrandom 0.4.4",
  "horizon-core",
+ "horizon-files",
  "horizon-mod-api",
  "horizon-mod-api-macros",
  "horizon-mod-source",
@@ -3253,6 +3354,8 @@ dependencies = [
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
  "objc2-foundation 0.3.2",
+ "web-sys",
+ "web-time",
  "windows 0.62.2",
 ]
 
@@ -3292,9 +3395,11 @@ version = "0.1.0"
 dependencies = [
  "horizon-assets",
  "horizon-core",
+ "horizon-files",
  "horizon-system",
  "log",
  "regex",
+ "web-time",
  "zip",
 ]
 
@@ -3382,6 +3487,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "horizon-plugin-bridge"
+version = "0.1.0"
+dependencies = [
+ "horizon-client",
+ "horizon-mod-api-gen",
+ "horizon-mod-vocab",
+ "serde_json",
+]
+
+[[package]]
 name = "horizon-polytone"
 version = "0.1.0"
 dependencies = [
@@ -3436,6 +3551,8 @@ name = "horizon-prepare"
 version = "0.1.0"
 dependencies = [
  "crc32fast",
+ "horizon-core",
+ "horizon-web-pack",
  "libc",
  "regex",
  "sha1 0.10.7",
@@ -3454,6 +3571,7 @@ dependencies = [
  "hkdf",
  "hmac 0.12.1",
  "horizon-core",
+ "horizon-files",
  "horizon-mod-runtime",
  "horizon-threads",
  "horizon-world",
@@ -3466,6 +3584,7 @@ dependencies = [
  "sha1 0.10.7",
  "sha2 0.10.9",
  "socket2 0.5.10",
+ "web-time",
 ]
 
 [[package]]
@@ -3534,14 +3653,17 @@ dependencies = [
  "chrono",
  "getrandom 0.3.4",
  "horizon-core",
+ "horizon-files",
  "horizon-java-properties",
  "horizon-protocol",
+ "horizon-threads",
  "iana-time-zone",
  "log",
  "serde",
  "toml",
  "ureq",
  "url",
+ "web-time",
  "windows-sys 0.61.2",
 ]
 
@@ -3566,6 +3688,7 @@ name = "horizon-shader-api"
 version = "0.1.0"
 dependencies = [
  "bytemuck",
+ "horizon-files",
  "naga",
  "png",
  "serde",
@@ -3581,6 +3704,7 @@ version = "0.1.0"
 dependencies = [
  "half",
  "horizon-core",
+ "horizon-files",
  "naga",
  "png",
  "pp-rs",
@@ -3615,6 +3739,7 @@ dependencies = [
 name = "horizon-system"
 version = "0.1.0"
 dependencies = [
+ "horizon-files",
  "horizon-threads",
 ]
 
@@ -3624,12 +3749,16 @@ version = "0.1.0"
 dependencies = [
  "getrandom 0.3.4",
  "horizon-addresses",
+ "horizon-files",
  "horizon-platform",
+ "horizon-threads",
+ "horizon-ureq-web",
  "ruzstd",
  "serde",
  "serde_json",
  "sha2 0.10.9",
  "ureq",
+ "web-time",
 ]
 
 [[package]]
@@ -3653,7 +3782,30 @@ dependencies = [
  "mimalloc",
  "object 0.39.1",
  "rustc-demangle",
+ "web-time",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "horizon-ureq-web"
+version = "0.1.0"
+
+[[package]]
+name = "horizon-web-pack"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+]
+
+[[package]]
+name = "horizon-web-proxy"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "horizon-protocol",
+ "sha1 0.10.7",
 ]
 
 [[package]]
@@ -3665,6 +3817,7 @@ dependencies = [
  "flate2",
  "horizon-assets",
  "horizon-core",
+ "horizon-files",
  "horizon-mod-api-macros",
  "horizon-simd",
  "horizon-threads",
@@ -3678,6 +3831,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "web-time",
  "xxhash-rust",
 ]
 
@@ -8246,6 +8400,7 @@ dependencies = [
  "wgpu-core-deps-apple",
  "wgpu-core-deps-emscripten",
  "wgpu-core-deps-linux-android-bsd",
+ "wgpu-core-deps-wasm",
  "wgpu-core-deps-windows",
  "wgpu-hal",
  "wgpu-naga-bridge",
@@ -8276,6 +8431,15 @@ name = "wgpu-core-deps-linux-android-bsd"
 version = "31.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6678f1b473c26671bcf09fe0e751e56e99a474292e5db391d4fbd459840c520b"
+dependencies = [
+ "wgpu-hal",
+]
+
+[[package]]
+name = "wgpu-core-deps-wasm"
+version = "31.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "87cd8f624ff9d4f905655470cce53738d745f59d68ed8da1909ffbe4e4ae39d7"
 dependencies = [
  "wgpu-hal",
 ]

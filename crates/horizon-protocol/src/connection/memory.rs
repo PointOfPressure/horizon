@@ -2,7 +2,12 @@ use super::*;
 use std::sync::{Condvar, Mutex};
 
 // Capacity is flow control, not a limit on packet size.
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 const CAPACITY: usize = 64 * 1024;
+// Both ends share the page's one thread: a writer cannot wait for the reader,
+// so the browser's pipe is unbounded.
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+const CAPACITY: usize = usize::MAX;
 
 /// Called when a [`Pipe`] end has bytes to read or was closed ([`Pipe::on_ready`]).
 type Notify = Arc<dyn Fn() + Send + Sync>;
@@ -89,11 +94,37 @@ impl Pipe {
             incoming.notify();
         }
     }
+    /// Whether a read would return now: bytes arrived, or the pipe closed.
+    pub fn readable(&self) -> bool {
+        let state = self.end.incoming.state.lock().unwrap();
+        !state.0.is_empty() || state.1
+    }
     /// Close both directions: reads at either end then see the end of the stream.
     pub fn shutdown(&self) {
         self.end.incoming.close();
         self.end.outgoing.close();
     }
+}
+/// What a blocking [`Pipe`] read runs in the browser while it has nothing
+/// to read: both ends live on the page's one thread, so the other end must be
+/// run there (`set_blocked_read_hook`). True when it did anything.
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+pub type BlockedReadHook = fn() -> bool;
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+thread_local! {
+    static BLOCKED_READ: std::cell::Cell<Option<BlockedReadHook>> = const { std::cell::Cell::new(None) };
+}
+/// The page sets how the other end of a pipe runs while a read waits on it.
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+pub fn set_blocked_read_hook(hook: BlockedReadHook) {
+    BLOCKED_READ.with(|h| h.set(Some(hook)));
+}
+/// Run the other ends of the page's pipes now (the hook `set_blocked_read_hook`
+/// set): what the integrated server's frame does around its ticks. True when
+/// any did something.
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+pub fn pump_other_end() -> bool {
+    BLOCKED_READ.with(|h| h.get()).is_some_and(|hook| hook())
 }
 impl Read for Pipe {
     fn read(&mut self, out: &mut [u8]) -> std::io::Result<usize> {
@@ -104,6 +135,17 @@ impl Read for Pipe {
         let mut state = self.end.incoming.state.lock().unwrap();
         if self.nonblocking && state.0.is_empty() && !state.1 {
             return Err(std::io::ErrorKind::WouldBlock.into());
+        }
+        // No thread will write while this one waits (and the page cannot wait):
+        // the other end runs here until it writes, closes, or has nothing to do.
+        #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+        while state.0.is_empty() && !state.1 {
+            drop(state);
+            let ran = BLOCKED_READ.with(|h| h.get()).is_some_and(|hook| hook());
+            state = self.end.incoming.state.lock().unwrap();
+            if state.0.is_empty() && !state.1 && !ran {
+                return Err(std::io::ErrorKind::TimedOut.into());
+            }
         }
         while state.0.is_empty() && !state.1 {
             state = match deadline {

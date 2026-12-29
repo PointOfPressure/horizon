@@ -799,7 +799,9 @@ mod tests {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../.local/horizon-client")
             .join(horizon_core::VANILLA_VERSION);
-        if !root.join("items.json").exists() || !root.join("data").exists() {
+        if !horizon_files::exists(root.join("items.json"))
+            || !horizon_files::exists(root.join("data"))
+        {
             return;
         }
         let assets = crate::assets::Assets::load(&root).unwrap();

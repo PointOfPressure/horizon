@@ -148,7 +148,7 @@ impl ExternalPipeline for NativePack {
         NativePack::bind_scene(self, device, scene, camera);
     }
 
-    fn tune_prepass(&mut self, key: Key, now: std::time::Instant) -> Option<u32> {
+    fn tune_prepass(&mut self, key: Key, now: web_time::Instant) -> Option<u32> {
         let optional = (self.material.as_ref()).is_some_and(|m| m.pipelines.plain.is_some());
         optional.then(|| self.prepass.frame(key, now)).flatten()
     }

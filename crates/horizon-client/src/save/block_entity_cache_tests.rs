@@ -517,7 +517,7 @@ fn a_save_dir_fills_on_save_not_on_load() {
 #[test]
 #[ignore = "a measurement, not a check"]
 fn bench_repeated_block_entity_saves() {
-    use std::time::Instant;
+    use web_time::Instant;
     let registry: &'static BlockRegistry = Box::leak(Box::new(test_registry(&NAMES, false)));
     let biomes = test_biomes(&["plains"]);
     let mut store = BlockEntities::default();

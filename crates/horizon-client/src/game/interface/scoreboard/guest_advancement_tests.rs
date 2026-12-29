@@ -15,8 +15,8 @@ fn selector_reads_independent_host_and_guest_progress() {
         let scratch = std::env::temp_dir().join(format!(
             "horizon-guest-selector-{}-{}",
             std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
+            web_time::SystemTime::now()
+                .duration_since(web_time::UNIX_EPOCH)
                 .unwrap()
                 .as_nanos()
         ));

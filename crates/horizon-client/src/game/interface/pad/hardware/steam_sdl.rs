@@ -11,8 +11,8 @@ pub(super) mod rumble;
 use std::{
     cell::RefCell,
     collections::{HashMap, HashSet},
-    time::{Duration, Instant},
-};
+    time::Duration};
+use web_time::Instant;
 
 struct SteamSdl {
     _sdl: sdl3::Sdl,

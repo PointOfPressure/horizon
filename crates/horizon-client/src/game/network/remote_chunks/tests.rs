@@ -499,7 +499,8 @@ fn decoder_recovers_after_truncated_packet_and_preserves_fifo_order() {
 
 #[test]
 fn idle_decoder_worker_releases_scratch_and_heap_on_release_everywhere() {
-    use std::time::{Duration, Instant};
+    use std::time::Duration;
+    use web_time::Instant;
 
     let overworld = DimensionType::vanilla("minecraft:overworld");
     let format = Arc::new(ChunkFormat::new(&overworld, vec![0, 7, 9], 2));

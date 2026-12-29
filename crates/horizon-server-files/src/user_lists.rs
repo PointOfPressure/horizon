@@ -640,7 +640,7 @@ pub(crate) fn read_utf8(bytes: &[u8]) -> String {
 /// is waited for and never seen half written.
 pub fn read_locked(file: &std::path::Path) -> std::io::Result<Vec<u8>> {
     let _lock = crate::durable::lock(file)?;
-    std::fs::read(file)
+    horizon_files::read(file)
 }
 
 /// A list or cache file's text to load ([`read_utf8`]), and the copy it was read from instead, under
@@ -654,7 +654,7 @@ pub(crate) fn read_saved(
     valid: impl Fn(&[u8]) -> bool,
 ) -> std::io::Result<(String, Option<std::path::PathBuf>)> {
     let lock = crate::durable::lock(file)?;
-    let raw = std::fs::read(file)?;
+    let raw = horizon_files::read(file)?;
     let text = read_utf8(&raw);
     // Unlocked, another save may be under way: its copy is neither read nor removed.
     if !lock.held() {
@@ -893,7 +893,7 @@ mod tests {
             .write(true)
             .open(&newer)
             .unwrap()
-            .set_modified(std::time::SystemTime::now() + std::time::Duration::from_secs(60))
+            .set_modified(web_time::SystemTime::now() + std::time::Duration::from_secs(60))
             .unwrap();
         // The later save never touched the list: it is still cut from the first save.
         std::fs::write(&file, &first_bytes[..first_bytes.len() / 2]).unwrap();
@@ -1253,8 +1253,9 @@ mod tests {
     #[test]
     fn a_watcher_hears_what_vanillas_notification_service_does() {
         use std::sync::{Arc, Mutex};
-        let dir = std::env::temp_dir().join(format!("horizon-lists-watch-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir =
+            horizon_files::temp_dir().join(format!("horizon-lists-watch-{}", std::process::id()));
+        horizon_files::create_dir_all(&dir).unwrap();
         let heard = Arc::new(Mutex::new(Vec::new()));
         let mut ops = OpList::new(dir.join("ops.json"));
         let sink = heard.clone();
@@ -1290,7 +1291,7 @@ mod tests {
         assert!(bans.add(ban.clone()));
         assert!(!bans.add(ban));
         assert_eq!(*said.lock().unwrap(), 1);
-        let _ = std::fs::remove_dir_all(&dir);
+        let _ = horizon_files::remove_dir_all(&dir);
     }
 
     /// `StoredUserList.load` reads through Guava's UTF-8 reader: a byte that is not
@@ -1405,8 +1406,8 @@ mod tests {
 
     #[test]
     fn a_cleared_list_saves_empty() {
-        let dir = std::env::temp_dir().join(format!("horizon-lists-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = horizon_files::temp_dir().join(format!("horizon-lists-{}", std::process::id()));
+        horizon_files::create_dir_all(&dir).unwrap();
         let mut white = WhiteList::new(dir.join("whitelist.json"));
         assert!(white.add(WhiteEntry {
             user: NameAndId::offline("Kim")
@@ -1414,9 +1415,9 @@ mod tests {
         white.clear();
         assert!(white.is_empty());
         assert_eq!(
-            std::fs::read_to_string(dir.join("whitelist.json")).unwrap(),
+            horizon_files::read_to_string(dir.join("whitelist.json")).unwrap(),
             "[]"
         );
-        let _ = std::fs::remove_dir_all(&dir);
+        let _ = horizon_files::remove_dir_all(&dir);
     }
 }

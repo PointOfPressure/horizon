@@ -45,6 +45,20 @@ impl Keys {
         }
         self
     }
+    /// Add a touch joystick as the keys it stands for: each component is -1, 0 or 1,
+    /// and only the W/A/S/D flags are set, so the direction is the keyboard's own
+    /// (`keyboard_direction`) and the player walks or sprints at the keyboard's
+    /// speed, never at a stick's in-between one (a speed no keyboard can produce,
+    /// which a server's anticheat flags).
+    pub fn with_keys_stick(mut self, stick: Option<[f32; 2]>) -> Self {
+        if let Some([left, forward]) = stick {
+            self.forward |= forward > 0.5;
+            self.backward |= forward < -0.5;
+            self.left |= left > 0.5;
+            self.right |= left < -0.5;
+        }
+        self
+    }
 }
 /// The movement keys (forward, backward, left, right) of a move vector a mod's `ControllerMove`
 /// chose: each axis past 0.3, the mapping that hook was made with.

@@ -1,0 +1,756 @@
+# Calls that fail in a browser and were there when accepted: count, method, file, source line.
+# Written by `python3 tools/web_guards.py calls --update`. A line here is not proof it is safe.
+1	std::sync::mpsc::Receiver::recv	crates/horizon-client-gameplay/src/occlusion_culling.rs	while let Ok(job) = plane_rx.recv() {
+1	std::sync::mpsc::Receiver::recv	crates/horizon-client-gameplay/src/occlusion_culling.rs	while let Ok(mut job) = job_rx.recv() {
+2	std::thread::Builder::spawn	crates/horizon-client-gameplay/src/occlusion_culling.rs	.spawn(move || {
+1	std::sync::mpsc::Receiver::recv	crates/horizon-client-gameplay/src/particle_culling.rs	while let Ok(job) = job_rx.recv() {
+1	std::thread::Builder::spawn	crates/horizon-client-gameplay/src/particle_culling.rs	.spawn(move || {
+1	std::fs::metadata	crates/horizon-client-perf/src/server_perf.rs	bytes: std::fs::metadata(&session.path).map_or(0, |m| m.len()),
+1	std::thread::Builder::spawn	crates/horizon-client-perf/src/server_perf.rs	.spawn(move || {
+1	std::thread::JoinHandle::join	crates/horizon-client-perf/src/server_perf.rs	handle.join().unwrap_or_else(|_| {
+1	std::fs::read_to_string	crates/horizon-client-perf/src/server_perf/system.rs	if let Some((used, swap)) = std::fs::read_to_string("/proc/meminfo")
+1	std::fs::read_to_string	crates/horizon-client-perf/src/server_perf/system.rs	let cgroup = |name: &str| std::fs::read_to_string(format!("/sys/fs/cgroup/{name}")).ok();
+1	std::fs::read_to_string	crates/horizon-client-perf/src/server_perf/system.rs	let stat = std::fs::read_to_string("/proc/stat")
+1	std::process::id	crates/horizon-client-perf/src/server_perf/system.rs	let pid = std::process::id();
+1	std::thread::Builder::spawn	crates/horizon-client-perf/src/server_perf/system.rs	.spawn(move || {
+1	std::thread::spawn	crates/horizon-client-perf/src/server_perf/system.rs	std::thread::spawn(|| {
+1	std::thread::Builder::spawn	crates/horizon-client-render/src/assets.rs	.spawn(job)
+1	std::sync::Condvar::wait_timeout	crates/horizon-client-render/src/audio.rs	let (guard, _) = self.budget.trimmed.wait_timeout(state, wait).ok()?;
+1	std::thread::Builder::spawn	crates/horizon-client-render/src/audio.rs	.spawn(move || {
+1	std::thread::sleep	crates/horizon-client-render/src/audio.rs	std::thread::sleep(std::time::Duration::from_secs_f32(
+1	std::thread::spawn	crates/horizon-client-render/src/audio.rs	std::thread::spawn(move || {
+1	std::fs::File::create_new	crates/horizon-client-render/src/audio/capture.rs	let mut file = File::create_new(path)?;
+1	std::thread::Builder::spawn	crates/horizon-client-render/src/audio/capture.rs	.spawn(move || write_capture(file, &producer, MAX_DATA_BYTES))
+1	std::thread::JoinHandle::join	crates/horizon-client-render/src/audio/capture.rs	let outcome = match s.writer.take().expect("finished writer").join() {
+1	std::thread::sleep	crates/horizon-client-render/src/audio/capture.rs	std::thread::sleep(std::time::Duration::from_millis(1));
+1	std::thread::Builder::spawn	crates/horizon-client-render/src/auth.rs	.spawn(move || {
+1	std::thread::Builder::spawn	crates/horizon-client-render/src/auth.rs	.spawn(|| {
+1	std::sync::mpsc::Receiver::recv_timeout	crates/horizon-client-render/src/background_free.rs	match rx.recv_timeout(poll) {
+1	std::thread::Builder::spawn	crates/horizon-client-render/src/background_free.rs	.spawn(move || {
+1	std::thread::Builder::spawn	crates/horizon-client-render/src/clouds.rs	.spawn(move || job.build(mesh, &device, &queue, false));
+1	std::thread::JoinHandle::join	crates/horizon-client-render/src/clouds.rs	let built = self.pending.take().expect("checked above").join();
+1	std::env::current_exe	crates/horizon-client-render/src/crash.rs	let exe = std::env::current_exe().ok()?;
+1	std::process::exit	crates/horizon-client-render/src/crash.rs	std::process::exit(101);
+1	std::sync::mpsc::Receiver::recv_timeout	crates/horizon-client-render/src/crash.rs	.recv_timeout(deadline.saturating_duration_since(web_time::Instant::now()))
+1	std::thread::Builder::spawn	crates/horizon-client-render/src/crash.rs	.spawn(move || panic!("{message}"));
+1	std::thread::JoinHandle::join	crates/horizon-client-render/src/crash.rs	let _ = worker.join();
+1	std::thread::sleep	crates/horizon-client-render/src/crash.rs	std::thread::sleep(left.min(Duration::from_millis(5)));
+1	std::fs::File::create_new	crates/horizon-client-render/src/datapack.rs	let mut out = match std::fs::File::create_new(&saved) {
+1	std::process::id	crates/horizon-client-render/src/datapack.rs	let dir = horizon_files::temp_dir().join(format!("mcworld-{}-{nanos}", std::process::id()));
+1	std::sync::Condvar::wait_timeout_while	crates/horizon-client-render/src/gfx.rs	.wait_timeout_while(wait, ADAPTER_WAIT_LIMIT, |wait| !wait.noted)
+1	std::thread::JoinHandle::join	crates/horizon-client-render/src/gfx.rs	let _ = handle.join();
+1	std::thread::JoinHandle::join	crates/horizon-client-render/src/gfx.rs	let _ = self.handles.swap_remove(i).join();
+1	std::thread::JoinHandle::join	crates/horizon-client-render/src/gfx.rs	let _ = thread.join();
+1	std::thread::scope	crates/horizon-client-render/src/gfx.rs	std::thread::scope(|scope| {
+5	std::thread::scope	crates/horizon-client-render/src/gfx.rs	together! { parallel;
+1	std::sync::mpsc::Receiver::recv	crates/horizon-client-render/src/gfx/block_grid.rs	while let Ok(mut job) = job_rx.recv() {
+1	std::thread::Builder::spawn	crates/horizon-client-render/src/gfx/block_grid.rs	.spawn(move || {
+1	wgpu::Device::poll	crates/horizon-client-render/src/gfx/cube_capture.rs	let _ = self.device.poll(wgpu::PollType::Poll);
+1	wgpu::Device::poll	crates/horizon-client-render/src/gfx/cull.rs	let _ = device.poll(wgpu::PollType::Poll);
+1	pollster::block_on	crates/horizon-client-render/src/gfx/device.rs	let adapters = pollster::block_on(instance.enumerate_adapters(wgpu::Backends::all()));
+1	std::sync::mpsc::Receiver::recv_timeout	crates/horizon-client-render/src/gfx/device.rs	if receiver.recv_timeout(timeout) != Err(std::sync::mpsc::RecvTimeoutError::Timeout) {
+1	std::thread::Builder::spawn	crates/horizon-client-render/src/gfx/device.rs	.spawn(move || {
+1	std::thread::sleep	crates/horizon-client-render/src/gfx/device.rs	std::thread::sleep(grace);
+1	std::env::current_exe	crates/horizon-client-render/src/gfx/dx12_compiler.rs	let dll = std::env::current_exe().ok()?.parent()?.join(DLL);
+1	std::thread::scope	crates/horizon-client-render/src/gfx/flat.rs	super::reuse::together! { super::reuse::side_by_side(device);
+1	std::sync::mpsc::Receiver::recv_timeout	crates/horizon-client-render/src/gfx/frame_export.rs	.recv_timeout(Duration::from_secs(10))
+1	std::thread::Builder::spawn	crates/horizon-client-render/src/gfx/frame_export.rs	.spawn(move || {
+1	std::thread::JoinHandle::join	crates/horizon-client-render/src/gfx/frame_export.rs	.join()
+1	std::thread::park_timeout	crates/horizon-client-render/src/gfx/frame_export.rs	thread::park_timeout(Duration::from_millis(2));
+2	std::sync::mpsc::Receiver::recv	crates/horizon-client-render/src/gfx/frame_gen.rs	presenter.free.recv().ok().zip(presenter.free.recv().ok())
+1	std::sync::mpsc::Receiver::recv	crates/horizon-client-render/src/gfx/frame_gen.rs	while let Ok(pair) = receive.recv() {
+1	std::thread::Builder::spawn	crates/horizon-client-render/src/gfx/frame_gen.rs	.spawn(move || {
+1	std::thread::JoinHandle::join	crates/horizon-client-render/src/gfx/frame_gen.rs	let _ = thread.join();
+1	wgpu::Device::poll	crates/horizon-client-render/src/gfx/gpu_culling.rs	if device.poll(wgpu::PollType::Poll).is_err() {
+1	std::thread::sleep	crates/horizon-client-render/src/gfx/gpu_wait.rs	std::thread::sleep(Duration::from_millis(1));
+1	wgpu::Device::poll	crates/horizon-client-render/src/gfx/gpu_wait.rs	.poll(wgpu::PollType::Wait {
+1	wgpu::Device::poll	crates/horizon-client-render/src/gfx/in_flight.rs	let _ = self.device.poll(wgpu::PollType::Wait {
+1	std::process::id	crates/horizon-client-render/src/gfx/mesh_autotune.rs	let pid = std::process::id();
+1	std::sync::mpsc::Receiver::recv_timeout	crates/horizon-client-render/src/gfx/mesh_autotune_bench.rs	match rx.recv_timeout(remaining) {
+1	wgpu::Device::poll	crates/horizon-client-render/src/gfx/mesh_autotune_bench.rs	.poll(wgpu::PollType::Wait {
+2	std::sync::Condvar::wait	crates/horizon-client-render/src/gfx/native_pack_async.rs	state = shared.wake.wait(state).unwrap_or_else(|e| e.into_inner());
+1	std::thread::Builder::spawn	crates/horizon-client-render/src/gfx/native_pack_async.rs	.spawn(move || worker_loop(worker_shared))?;
+1	std::thread::JoinHandle::join	crates/horizon-client-render/src/gfx/native_pack_async.rs	let _ = worker.join();
+1	std::sync::mpsc::Receiver::recv	crates/horizon-client-render/src/gfx/occlusion.rs	worker.done.recv().map_err(|_| TryRecvError::Disconnected)
+1	std::sync::mpsc::Receiver::recv_timeout	crates/horizon-client-render/src/gfx/occlusion.rs	let mut job = match job_rx.recv_timeout(horizon_threads::RELEASE_POLL) {
+1	std::thread::Builder::spawn	crates/horizon-client-render/src/gfx/occlusion.rs	.spawn(move || {
+1	std::sync::mpsc::Receiver::recv_timeout	crates/horizon-client-render/src/gfx/output_apply.rs	while stopped.recv_timeout(super::DISPLAY_POLL)
+1	std::thread::Builder::spawn	crates/horizon-client-render/src/gfx/output_apply.rs	.spawn(move || {
+1	std::thread::JoinHandle::join	crates/horizon-client-render/src/gfx/output_apply.rs	let _ = thread.join();
+1	wgpu::Device::poll	crates/horizon-client-render/src/gfx/pack_center_depth.rs	.poll(wgpu::PollType::Poll)
+1	wgpu::Device::poll	crates/horizon-client-render/src/gfx/pack_center_depth.rs	let _ = device.poll(wgpu::PollType::Poll);
+1	std::thread::JoinHandle::join	crates/horizon-client-render/src/gfx/pack_loading.rs	let built = match loading.thread.join() {
+1	std::thread::scope	crates/horizon-client-render/src/gfx/pack_post.rs	std::thread::scope(|scope| {
+1	wgpu::Device::poll	crates/horizon-client-render/src/gfx/pack_timing.rs	device.poll(wgpu::PollType::wait_indefinitely()).ok()?;
+1	std::sync::mpsc::Receiver::recv	crates/horizon-client-render/src/gfx/ray_lights.rs	while let Ok(mut job) = job_rx.recv() {
+1	std::thread::Builder::spawn	crates/horizon-client-render/src/gfx/ray_lights.rs	.spawn(move || {
+1	std::thread::Builder::spawn_scoped	crates/horizon-client-render/src/gfx/reuse.rs	.spawn_scoped(scope, make)
+1	std::thread::ScopedJoinHandle::join	crates/horizon-client-render/src/gfx/reuse.rs	.join()
+1	std::thread::scope	crates/horizon-client-render/src/gfx/reuse.rs	std::thread::scope(|scope| {
+1	wgpu::Device::poll	crates/horizon-client-render/src/gfx/rt/scene.rs	let _ = device.poll(wgpu::PollType::wait_indefinitely());
+1	std::fs::File::create_new	crates/horizon-client-render/src/gfx/screenshot.rs	match std::fs::File::create_new(&temp) {
+1	std::fs::hard_link	crates/horizon-client-render/src/gfx/screenshot.rs	let published = write(&temp).and_then(|()| match std::fs::hard_link(&temp, path) {
+1	std::process::id	crates/horizon-client-render/src/gfx/screenshot.rs	std::process::id()
+1	std::thread::Builder::spawn	crates/horizon-client-render/src/gfx/screenshot.rs	.spawn(move || {
+1	std::sync::mpsc::Receiver::recv	crates/horizon-client-render/src/gfx/screenshot_readback.rs	.recv()
+1	std::thread::Builder::spawn	crates/horizon-client-render/src/gfx/screenshot_readback.rs	.spawn(move || {
+1	std::sync::mpsc::Receiver::recv	crates/horizon-client-render/src/gfx/submit.rs	let submission = match l.done.recv() {
+1	std::thread::Builder::spawn	crates/horizon-client-render/src/gfx/submit.rs	.spawn(move || {
+1	std::thread::JoinHandle::join	crates/horizon-client-render/src/gfx/submit.rs	let _ = handle.join();
+1	wgpu::Device::poll	crates/horizon-client-render/src/gfx/timing.rs	if device.poll(wgpu::PollType::Poll).is_err() {
+1	std::thread::Builder::spawn	crates/horizon-client-render/src/hud.rs	.spawn(move || {
+1	std::thread::ScopedJoinHandle::join	crates/horizon-client-render/src/hud.rs	.flat_map(|h| h.join().unwrap_or_default())
+1	std::thread::ScopedJoinHandle::join	crates/horizon-client-render/src/hud.rs	w.join().unwrap_or_else(|_| {
+2	std::thread::scope	crates/horizon-client-render/src/hud.rs	std::thread::scope(|scope| {
+1	std::thread::scope	crates/horizon-client-render/src/hud.rs	together! { side_by_side(device);
+1	std::fs::OpenOptions::open	crates/horizon-client-render/src/hud/decode_cache.rs	.open(&tmp)?;
+1	std::fs::create_dir_all	crates/horizon-client-render/src/hud/decode_cache.rs	fs::create_dir_all(dir)?;
+1	std::fs::read	crates/horizon-client-render/src/hud/decode_cache.rs	if let Some(image) = fs::read(&path).ok().and_then(|bytes| unpack(&bytes)) {
+1	std::fs::read_dir	crates/horizon-client-render/src/hud/decode_cache.rs	let Ok(entries) = fs::read_dir(dir) else {
+1	std::fs::remove_file	crates/horizon-client-render/src/hud/decode_cache.rs	let _ = fs::remove_file(&tmp);
+1	std::fs::remove_file	crates/horizon-client-render/src/hud/decode_cache.rs	let _ = fs::remove_file(entry.path());
+1	std::fs::rename	crates/horizon-client-render/src/hud/decode_cache.rs	fs::rename(&tmp, path)
+1	std::process::id	crates/horizon-client-render/src/hud/decode_cache.rs	std::process::id(),
+1	std::thread::Builder::spawn	crates/horizon-client-render/src/hud/decode_cache.rs	.spawn(move || prune(&images, SystemTime::now()));
+1	std::time::SystemTime::now	crates/horizon-client-render/src/hud/decode_cache.rs	.spawn(move || prune(&images, SystemTime::now()));
+2	std::sync::Condvar::wait_timeout	crates/horizon-client-render/src/lod.rs	let guard = shared.mesh_wake.wait_timeout(jobs, poll).unwrap().0;
+2	std::sync::Condvar::wait_timeout	crates/horizon-client-render/src/lod.rs	let guard = shared.wake.wait_timeout(jobs, poll).unwrap().0;
+3	std::thread::Builder::spawn	crates/horizon-client-render/src/lod.rs	.spawn(move || {
+1	std::thread::JoinHandle::join	crates/horizon-client-render/src/lod.rs	let _ = handle.join();
+2	std::thread::JoinHandle::join	crates/horizon-client-render/src/lod.rs	let _ = thread.join();
+1	std::fs::OpenOptions::open	crates/horizon-client-render/src/lod/bake.rs	.open(path)?;
+1	std::fs::canonicalize	crates/horizon-client-render/src/lod/bake.rs	let key_dir = fs::canonicalize(dimension).unwrap_or_else(|_| dimension.to_path_buf());
+1	std::fs::create_dir_all	crates/horizon-client-render/src/lod/bake.rs	fs::create_dir_all(&dir)?;
+1	std::fs::metadata	crates/horizon-client-render/src/lod/bake.rs	let bytes = if fs::metadata(&path).is_ok_and(|m| m.is_file()) {
+1	std::fs::read	crates/horizon-client-render/src/lod/bake.rs	fs::read(&path).unwrap_or_default()
+1	std::fs::read_dir	crates/horizon-client-render/src/lod/bake.rs	for entry in fs::read_dir(&dir)? {
+1	std::fs::read_dir	crates/horizon-client-render/src/lod/bake.rs	let Ok(entries) = fs::read_dir(&dir) else {
+1	std::fs::read_dir	crates/horizon-client-render/src/lod/bake.rs	let Ok(entries) = fs::read_dir(dir) else {
+1	std::fs::read_to_string	crates/horizon-client-render/src/lod/bake.rs	let current = fs::read_to_string(dir.join(FINGERPRINT)).ok();
+1	std::fs::remove_file	crates/horizon-client-render/src/lod/bake.rs	fs::remove_file(entry.path())?;
+1	std::fs::remove_file	crates/horizon-client-render/src/lod/bake.rs	match fs::remove_file(self.dir.join(name)) {
+1	std::fs::write	crates/horizon-client-render/src/lod/bake.rs	fs::write(dir.join(FINGERPRINT), &fingerprint)
+1	std::env::current_exe	crates/horizon-client-render/src/lod/cache.rs	(None, None) => std::env::current_exe()
+1	std::path::absolute	crates/horizon-client-render/src/logging.rs	if let Ok(path) = std::path::absolute(dir.join("latest.log")) {
+1	std::sync::mpsc::Receiver::recv_timeout	crates/horizon-client-render/src/logging.rs	let _ = wait.recv_timeout(std::time::Duration::from_secs(1));
+1	std::thread::Builder::spawn	crates/horizon-client-render/src/logging.rs	.spawn(move || writer.run(receive))
+1	std::thread::Builder::spawn	crates/horizon-client-render/src/pack_browser.rs	if let Err(e) = std::thread::Builder::new().name(name.into()).spawn(work) {
+1	std::fs::OpenOptions::open	crates/horizon-client-render/src/packs/import.rs	.open(&target)?;
+1	std::path::Path::canonicalize	crates/horizon-client-render/src/packs/import.rs	if kind.is_dir() && horizon_files::canonicalize(&dir)?.starts_with(from.canonicalize()?) {
+1	std::thread::ScopedJoinHandle::join	crates/horizon-client-render/src/par.rs	.flat_map(|w| w.join().unwrap_or_else(|e| std::panic::resume_unwind(e)))
+1	std::thread::scope	crates/horizon-client-render/src/par.rs	let mut out: Vec<(usize, R)> = std::thread::scope(|scope| {
+1	std::thread::scope	crates/horizon-client-render/src/particles/simple.rs	std::thread::scope(|scope| {
+1	std::fs::OpenOptions::open	crates/horizon-client-render/src/shader_pack_list.rs	.open(&target)?;
+1	std::thread::Builder::spawn	crates/horizon-client-render/src/skins.rs	.spawn(|| {
+1	std::thread::Builder::spawn	crates/horizon-client-render/src/skins.rs	let _ = thread.name("skin-download".into()).spawn(move || {
+1	std::thread::Builder::spawn	crates/horizon-client-render/src/social/blocklist.rs	.spawn(|| {
+1	std::thread::Builder::spawn	crates/horizon-client-render/src/social/list_updates.rs	.spawn(|| {
+1	std::thread::sleep	crates/horizon-client-render/src/social/list_updates.rs	thread::sleep(Duration::from_secs(1));
+1	std::thread::Builder::spawn	crates/horizon-client-render/src/social/presence.rs	.spawn(move || {
+1	std::thread::Builder::spawn	crates/horizon-client-render/src/social/presence.rs	.spawn(|| {
+1	std::process::id	crates/horizon-client-render/src/spans.rs	.replace("{pid}", &std::process::id().to_string())
+1	std::process::id	crates/horizon-client-render/src/sprite_cache.rs	.with_extension(format!("{}.tmp", std::process::id()));
+1	std::sync::Condvar::wait_timeout_while	crates/horizon-client-render/src/streaming.rs	.wait_timeout_while(done, timeout, |done| done.is_empty())
+1	std::env::current_exe	crates/horizon-client/src/benchmark.rs	if let Ok(meta) = std::env::current_exe().and_then(horizon_files::metadata) {
+1	std::fs::create_dir_all	crates/horizon-client/src/benchmark.rs	std::fs::create_dir_all(&world).map_err(|e| e.to_string())?;
+1	std::fs::remove_dir_all	crates/horizon-client/src/benchmark.rs	std::fs::remove_dir_all(&world).map_err(|e| e.to_string())
+1	std::fs::write	crates/horizon-client/src/benchmark.rs	std::fs::write(
+1	std::path::Path::exists	crates/horizon-client/src/benchmark.rs	if !world.exists() {
+2	std::path::Path::exists	crates/horizon-client/src/benchmark.rs	if world.exists() && !world.join(MARKER).exists() {
+1	std::process::id	crates/horizon-client/src/benchmark.rs	let pid = std::process::id();
+1	std::sync::mpsc::Receiver::recv_timeout	crates/horizon-client/src/benchmark.rs	.recv_timeout(LOAD_LIMIT)
+1	std::thread::Builder::spawn	crates/horizon-client/src/benchmark.rs	.spawn(move || {
+1	std::fs::write	crates/horizon-client/src/benchmark/autotune.rs	fs::write(
+1	std::fs::write	crates/horizon-client/src/benchmark/autotune.rs	let _ = fs::write(&progress, format!("{done:.3}"));
+1	std::sync::mpsc::Receiver::recv_timeout	crates/horizon-client/src/benchmark/autotune.rs	match response.recv_timeout(Duration::from_millis(500)) {
+1	std::thread::sleep	crates/horizon-client/src/benchmark/autotune.rs	thread::sleep(Duration::from_millis(100));
+1	std::sync::mpsc::Receiver::recv_timeout	crates/horizon-client/src/benchmark/sampler.rs	stopped.recv_timeout(Duration::from_millis(250))
+1	std::thread::JoinHandle::join	crates/horizon-client/src/benchmark/sampler.rs	self.thread.join().unwrap_or_default()
+1	std::thread::spawn	crates/horizon-client/src/benchmark/sampler.rs	let thread = thread::spawn(move || {
+1	std::path::Path::exists	crates/horizon-client/src/carrier_store.rs	.exists()
+1	std::process::id	crates/horizon-client/src/chunk_store.rs	let partial = path.with_extension(format!("{}-{write}.part", std::process::id()));
+1	std::sync::mpsc::Receiver::recv	crates/horizon-client/src/chunk_store.rs	let _ = wait.recv();
+1	std::thread::Builder::spawn	crates/horizon-client/src/chunk_store.rs	.spawn(move || write_loop(&queue));
+1	std::net::TcpListener::bind	crates/horizon-client/src/control.rs	let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
+1	std::net::TcpStream::connect	crates/horizon-client/src/control.rs	Some(port) => drop(TcpStream::connect((Ipv4Addr::LOCALHOST, port))),
+1	std::net::TcpStream::connect	crates/horizon-client/src/control.rs	let mut stream = TcpStream::connect((Ipv4Addr::LOCALHOST, port))?;
+1	std::sync::mpsc::Receiver::recv_timeout	crates/horizon-client/src/control.rs	match response.recv_timeout(DISCONNECT_POLL) {
+2	std::thread::Builder::spawn	crates/horizon-client/src/control.rs	.spawn(move || {
+1	std::process::Command::spawn	crates/horizon-client/src/desktop.rs	.spawn()?;
+1	std::thread::spawn	crates/horizon-client/src/desktop.rs	std::thread::spawn(move || {
+1	std::env::current_exe	crates/horizon-client/src/entry.rs	let mut command = std::process::Command::new(std::env::current_exe()?);
+1	std::path::absolute	crates/horizon-client/src/entry.rs	logging::set_player_dir(std::path::absolute(dir).unwrap_or_else(|_| dir.into()));
+1	std::process::exit	crates/horizon-client/src/entry.rs	std::process::exit(0);
+1	std::process::exit	crates/horizon-client/src/entry.rs	std::process::exit(game::exit_code::ERROR);
+1	std::process::exit	crates/horizon-client/src/entry.rs	std::process::exit(game::exit_code::RESTART);
+1	std::process::exit	crates/horizon-client/src/entry.rs	std::process::exit(game::exit_code::USAGE);
+1	std::process::exit	crates/horizon-client/src/entry.rs	std::process::exit(if usage {
+1	std::process::Command::spawn	crates/horizon-client/src/export/process.rs	command.spawn()?
+1	std::sync::Condvar::wait	crates/horizon-client/src/export/process.rs	phase = watch.changed.wait(phase).unwrap();
+1	std::sync::Condvar::wait_timeout	crates/horizon-client/src/export/process.rs	(phase, _) = watch.changed.wait_timeout(phase, wait).unwrap();
+1	std::sync::mpsc::Receiver::recv_timeout	crates/horizon-client/src/export/process.rs	.recv_timeout(deadline.saturating_duration_since(Instant::now()))
+1	std::thread::Builder::spawn	crates/horizon-client/src/export/process.rs	.spawn(move || supervise(child, &watcher))?;
+1	std::thread::Builder::spawn	crates/horizon-client/src/export/process.rs	.spawn(move || {
+1	std::thread::JoinHandle::join	crates/horizon-client/src/export/process.rs	.join()
+1	std::thread::sleep	crates/horizon-client/src/export/process.rs	thread::sleep(wait.min(EXIT_POLL_INTERVAL));
+1	std::sync::mpsc::Receiver::recv	crates/horizon-client/src/export/writer.rs	let frame = receiver.lock().unwrap().recv();
+1	std::thread::Builder::spawn	crates/horizon-client/src/export/writer.rs	.spawn(move || write_frames(sink, &receiver, &progress))?,
+1	std::thread::JoinHandle::join	crates/horizon-client/src/export/writer.rs	match worker.join() {
+1	std::path::Path::exists	crates/horizon-client/src/game.rs	if !Game::options_path().exists() {
+1	std::path::absolute	crates/horizon-client/src/game.rs	&std::path::absolute(&vanilla_root).unwrap_or_else(|_| vanilla_root.clone()),
+1	std::fs::read_to_string	crates/horizon-client/src/game/administration/command_harness.rs	let raw = std::fs::read_to_string(path)?;
+1	std::fs::write	crates/horizon-client/src/game/administration/command_harness.rs	std::fs::write(
+3	std::fs::write	crates/horizon-client/src/game/administration/command_harness.rs	std::fs::write(path, serde_json::to_vec(&rows)?)?;
+1	std::thread::sleep	crates/horizon-client/src/game/administration/command_harness.rs	std::thread::sleep(
+2	std::thread::sleep	crates/horizon-client/src/game/administration/command_harness.rs	std::thread::sleep(Duration::from_millis(2));
+1	std::env::current_dir	crates/horizon-client/src/game/administration/commands/extra.rs	let dir = std::env::current_dir()
+1	std::fs::File::create	crates/horizon-client/src/game/administration/commands/extra.rs	std::fs::File::create(dir.join(&name))
+1	std::fs::create_dir_all	crates/horizon-client/src/game/administration/commands/extra.rs	std::fs::create_dir_all(&dir).map_err(|_| PerfReportError::NameAllocation)?;
+1	std::path::Path::exists	crates/horizon-client/src/game/administration/commands/extra.rs	dir.join(f).exists()
+1	std::path::Path::exists	crates/horizon-client/src/game/administration/functions.rs	if self.fns.schedule.is_empty() && !self.schedule_path().exists() {
+1	std::fs::read_to_string	crates/horizon-client/src/game/entities/boat_rider_fixture.rs	serde_json::from_str(&std::fs::read_to_string(directory.join("inputs.json"))?)?;
+1	std::fs::write	crates/horizon-client/src/game/entities/boat_rider_fixture.rs	std::fs::write(
+1	std::fs::write	crates/horizon-client/src/game/entities/boat_rider_fixture.rs	std::fs::write(directory.join("rust.json"), serde_json::to_vec(&output)?)?;
+1	std::thread::Builder::spawn	crates/horizon-client/src/game/interface/advancements/mod.rs	.spawn(move || {
+1	std::thread::JoinHandle::join	crates/horizon-client/src/game/interface/advancements/mod.rs	.and_then(|thread| thread.join().ok())
+1	std::path::Path::is_dir	crates/horizon-client/src/game/interface/chat.rs	.is_ok_and(|t| t.is_dir() || (t.is_symlink() && path.is_dir()));
+4	std::thread::Builder::spawn	crates/horizon-client/src/game/interface/cosmetics/mod.rs	.spawn(move || {
+1	std::thread::Builder::spawn	crates/horizon-client/src/game/interface/debug_keys.rs	.spawn(|| {
+1	std::sync::mpsc::Receiver::recv_timeout	crates/horizon-client/src/game/interface/dedicated/ban_screen.rs	match answer.recv_timeout(wait) {
+1	std::fs::read_to_string	crates/horizon-client/src/game/interface/dedicated/biome_regions.rs	let settings = match std::fs::read_to_string("server.toml") {
+1	std::fs::read_to_string	crates/horizon-client/src/game/interface/dedicated/missing_mods.rs	match std::fs::read_to_string("server.toml") {
+1	std::env::current_dir	crates/horizon-client/src/game/interface/dedicated/mod.rs	let dir = std::env::current_dir()
+1	std::fs::read	crates/horizon-client/src/game/interface/dedicated/mod.rs	let bytes = std::fs::read(&path).map_err(|err| format!("{}: {err}", path.display()))?;
+1	std::fs::read_to_string	crates/horizon-client/src/game/interface/dedicated/mod.rs	if let Ok(text) = std::fs::read_to_string("server.toml") {
+3	std::fs::read_to_string	crates/horizon-client/src/game/interface/dedicated/mod.rs	let Ok(text) = std::fs::read_to_string("server.toml") else {
+1	std::fs::read_to_string	crates/horizon-client/src/game/interface/dedicated/mod.rs	let text = match std::fs::read_to_string(file) {
+1	std::fs::read_to_string	crates/horizon-client/src/game/interface/dedicated/mod.rs	let text = match std::fs::read_to_string(mutes_file) {
+2	std::fs::read_to_string	crates/horizon-client/src/game/interface/dedicated/mod.rs	let text = std::fs::read_to_string("server.toml").unwrap_or_default();
+1	std::path::Path::canonicalize	crates/horizon-client/src/game/interface/dedicated/mod.rs	path.canonicalize().unwrap_or(path).display()
+1	std::path::Path::exists	crates/horizon-client/src/game/interface/dedicated/mod.rs	&& after.as_ref().is_none_or(|file| file.exists())
+1	std::path::Path::is_file	crates/horizon-client/src/game/interface/dedicated/mod.rs	.is_file()
+1	std::process::exit	crates/horizon-client/src/game/interface/dedicated/mod.rs	std::process::exit(1);
+1	std::process::id	crates/horizon-client/src/game/interface/dedicated/mod.rs	horizon_files::write(value, std::process::id().to_string())?;
+1	std::sync::mpsc::Receiver::recv	crates/horizon-client/src/game/interface/dedicated/mod.rs	let _ = self.returned.recv();
+1	std::sync::mpsc::Receiver::recv	crates/horizon-client/src/game/interface/dedicated/mod.rs	self.returned.recv().ok()
+1	std::thread::Builder::spawn	crates/horizon-client/src/game/interface/dedicated/mod.rs	.spawn(move || shared.run(max))
+2	std::thread::Builder::spawn	crates/horizon-client/src/game/interface/dedicated/mod.rs	.spawn(move || {
+2	std::thread::JoinHandle::join	crates/horizon-client/src/game/interface/dedicated/mod.rs	let _ = thread.join();
+1	std::thread::sleep	crates/horizon-client/src/game/interface/dedicated/mod.rs	std::thread::sleep(Duration::from_millis(10));
+1	std::thread::sleep	crates/horizon-client/src/game/interface/dedicated/mod.rs	std::thread::sleep(Duration::from_secs(5));
+2	std::thread::sleep	crates/horizon-client/src/game/interface/dedicated/mod.rs	std::thread::sleep(STARTUP_FAILURE_EVENT_DRAIN);
+1	std::thread::sleep	crates/horizon-client/src/game/interface/dedicated/mod.rs	std::thread::sleep(interval);
+1	std::thread::sleep	crates/horizon-client/src/game/interface/dedicated/mod.rs	std::thread::sleep(left.min(Duration::from_millis(10)));
+1	std::fs::remove_file	crates/horizon-client/src/game/interface/dedicated/safe_mode.rs	&& let Err(e) = std::fs::remove_file(&saved)
+1	std::fs::read_to_string	crates/horizon-client/src/game/interface/dedicated/virtual_op.rs	let Ok(text) = std::fs::read_to_string("server.toml") else {
+1	std::thread::Builder::spawn	crates/horizon-client/src/game/interface/mod_browser.rs	if let Err(e) = std::thread::Builder::new().name(name.into()).spawn(work) {
+1	std::process::Command::spawn	crates/horizon-client/src/game/interface/pad_menu.rs	.spawn()
+1	std::fs::File::open	crates/horizon-client/src/game/interface/perf_remote.rs	let (bytes, sending) = match File::open(&file).and_then(|f| {
+1	std::sync::mpsc::Receiver::recv_timeout	crates/horizon-client/src/game/interface/profile_capture.rs	answer.and_then(|a| a.recv_timeout(MEMORY_ANSWER_WAIT).ok())
+1	std::sync::mpsc::Receiver::recv_timeout	crates/horizon-client/src/game/interface/profile_capture.rs	let server = server.and_then(|a| a.recv_timeout(MEMORY_ANSWER_WAIT).ok());
+2	std::thread::Builder::spawn	crates/horizon-client/src/game/interface/profile_capture.rs	.spawn(move || {
+1	pollster::block_on	crates/horizon-client/src/game/interface/render_settings.rs	pollster::block_on(self.rebuild_renderer_async())
+1	pollster::block_on	crates/horizon-client/src/game/interface/render_settings.rs	pollster::block_on(self.renderer_for_async(window, pack, gui))
+1	std::path::Path::exists	crates/horizon-client/src/game/interface/scoreboard/mod.rs	.exists());
+1	std::fs::File::create	crates/horizon-client/src/game/interface/screen_build_fixture.rs	let mut out = std::io::BufWriter::new(std::fs::File::create(output)?);
+1	std::fs::read_to_string	crates/horizon-client/src/game/interface/screen_build_fixture.rs	let text = std::fs::read_to_string(input)?;
+1	std::path::Path::exists	crates/horizon-client/src/game/interface/shader_pack_toggle.rs	.exists()
+1	std::thread::Builder::spawn	crates/horizon-client/src/game/interface/startup_menu.rs	.spawn(move || {
+1	std::thread::JoinHandle::join	crates/horizon-client/src/game/interface/startup_menu.rs	handle.join().map_err(|payload| {
+1	std::thread::JoinHandle::join	crates/horizon-client/src/game/interface/startup_menu.rs	let reason = match self.handle.take().map(JoinHandle::join) {
+1	std::path::absolute	crates/horizon-client/src/game/interface/startup_options.rs	convert.world = std::path::absolute(&convert.world)?;
+1	std::path::absolute	crates/horizon-client/src/game/interface/startup_options.rs	o.control = o.control.map(std::path::absolute).transpose()?;
+1	std::path::absolute	crates/horizon-client/src/game/interface/startup_options.rs	o.report = o.report.map(std::path::absolute).transpose()?;
+1	std::path::absolute	crates/horizon-client/src/game/interface/startup_options.rs	o.resources = std::path::absolute(&o.resources)?;
+1	std::thread::ScopedJoinHandle::join	crates/horizon-client/src/game/modding/mods/mod.rs	.join()
+1	std::thread::scope	crates/horizon-client/src/game/modding/mods/mod.rs	let mut done: Vec<_> = std::thread::scope(|scope| {
+1	std::sync::mpsc::Receiver::recv	crates/horizon-client/src/game/modding/native_chunk_sections.rs	Ok(queue) => queue.recv(),
+1	std::thread::Builder::spawn	crates/horizon-client/src/game/modding/native_chunk_sections.rs	.spawn(move || {
+1	std::fs::create_dir_all	crates/horizon-client/src/game/modding/native_client_particles_fixture.rs	std::fs::create_dir_all(pack.join("assets/fixture/particles"))?;
+1	std::fs::create_dir_all	crates/horizon-client/src/game/modding/native_client_particles_fixture.rs	std::fs::create_dir_all(pack.join("assets/minecraft/particles"))?;
+2	std::fs::write	crates/horizon-client/src/game/modding/native_client_particles_fixture.rs	std::fs::write(
+1	std::fs::write	crates/horizon-client/src/game/modding/native_client_particles_fixture.rs	std::fs::write(pack.join("assets/fixture/particles/spark.json"), br#"{"textures":["fixture:spark"],"horizon:behaviour":{"velocity":[0.25,0,0],"gravity":0,"friction":1,"lifetime":3,"size":[0.2,0.2],"animation":"first"}}"#)?;
+1	std::sync::mpsc::Receiver::recv_timeout	crates/horizon-client/src/game/modding/native_http.rs	match receive.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+2	std::thread::Builder::spawn	crates/horizon-client/src/game/modding/native_http.rs	.spawn(move || {
+1	std::path::Path::exists	crates/horizon-client/src/game/modding/native_offline_player_data.rs	if !horizon_files::exists(&path) && backup.exists() {
+1	std::fs::canonicalize	crates/horizon-client/src/game/modding/native_recording.rs	if linked && let Ok(real) = std::fs::canonicalize(dir) {
+1	std::fs::symlink_metadata	crates/horizon-client/src/game/modding/native_recording.rs	let linked = std::fs::symlink_metadata(dir)
+2	std::fs::symlink_metadata	crates/horizon-client/src/game/modding/native_replay.rs	let folder = std::fs::symlink_metadata(dir).map_err(|_| ReplayError::NotFound)?;
+1	std::fs::symlink_metadata	crates/horizon-client/src/game/modding/native_replay.rs	let metadata = std::fs::symlink_metadata(&file).map_err(|_| ReplayError::NotFound)?;
+1	std::path::Path::canonicalize	crates/horizon-client/src/game/modding/native_replay.rs	.and_then(|by_id| by_id.canonicalize().ok())
+1	std::path::Path::canonicalize	crates/horizon-client/src/game/modding/native_replay.rs	.is_some_and(|by_id| path.canonicalize().is_ok_and(|real| real == by_id));
+1	std::path::Path::canonicalize	crates/horizon-client/src/game/modding/native_replay.rs	let real_dir = dir.canonicalize().map_err(|_| ReplayError::NotFound)?;
+1	std::path::Path::canonicalize	crates/horizon-client/src/game/modding/native_replay.rs	let real_file = file.canonicalize().map_err(|_| ReplayError::NotFound)?;
+1	std::thread::Builder::spawn	crates/horizon-client/src/game/modding/native_replay.rs	.spawn(move || {
+3	std::thread::JoinHandle::join	crates/horizon-client/src/game/modding/native_replay.rs	let _ = thread.join();
+1	std::net::UdpSocket::bind	crates/horizon-client/src/game/modding/native_udp_socket.rs	if let Ok(socket) = UdpSocket::bind(("0.0.0.0", 0))
+1	std::net::UdpSocket::bind	crates/horizon-client/src/game/modding/native_udp_socket.rs	if let Ok(socket) = UdpSocket::bind((std::net::Ipv6Addr::UNSPECIFIED, 0))
+1	std::thread::JoinHandle::join	crates/horizon-client/src/game/network/lan/sync.rs	if let Ok(Ok(data)) = self.worker.join() {
+1	std::thread::Builder::spawn	crates/horizon-client/src/game/network/remote/connection.rs	.spawn(move || {
+1	std::thread::Builder::spawn	crates/horizon-client/src/game/network/remote/skins.rs	.spawn(move || {
+1	std::sync::Condvar::wait_timeout	crates/horizon-client/src/game/network/remote_chunks.rs	let (next, wait) = match queue.1.wait_timeout(q, poll) {
+1	std::sync::mpsc::Receiver::recv	crates/horizon-client/src/game/network/remote_chunks.rs	Ingress::Tick => self.done.recv().ok()?,
+1	std::thread::Builder::spawn	crates/horizon-client/src/game/network/remote_chunks.rs	.spawn(move || {
+1	std::env::current_exe	crates/horizon-client/src/game/runtime/agent_settings.rs	let ctl = std::env::current_exe()
+1	std::thread::Builder::spawn	crates/horizon-client/src/game/runtime/export.rs	.spawn(move || publish(&worker_publication)),
+1	std::thread::Builder::spawn	crates/horizon-client/src/game/runtime/export.rs	session.writer = Some(thread::Builder::new().name("export-output".into()).spawn(
+1	std::thread::JoinHandle::join	crates/horizon-client/src/game/runtime/export.rs	.join()
+1	std::thread::JoinHandle::join	crates/horizon-client/src/game/runtime/export.rs	match writer.join() {
+1	std::env::current_dir	crates/horizon-client/src/game/runtime/graphics_tuning.rs	std::env::current_dir().map_or_else(|_| dir.join(&resources), |cwd| cwd.join(&resources))
+1	std::env::current_exe	crates/horizon-client/src/game/runtime/graphics_tuning.rs	let game = std::env::current_exe().map_err(|_| Failure::Unavailable)?;
+1	std::env::current_exe	crates/horizon-client/src/game/runtime/graphics_tuning.rs	let stamp = std::env::current_exe()
+1	std::fs::File::create	crates/horizon-client/src/game/runtime/graphics_tuning.rs	let log = File::create(dir.join("worker.log")).map_err(|_| Failure::Unavailable)?;
+1	std::fs::File::create	crates/horizon-client/src/game/runtime/graphics_tuning.rs	let mut file = File::create(&temporary)?;
+1	std::fs::File::open	crates/horizon-client/src/game/runtime/graphics_tuning.rs	match File::open(path) {
+1	std::fs::OpenOptions::open	crates/horizon-client/src/game/runtime/graphics_tuning.rs	.open(dir.join("session.lock"))?;
+1	std::fs::canonicalize	crates/horizon-client/src/game/runtime/graphics_tuning.rs	fs::canonicalize(&absolute).unwrap_or(absolute)
+1	std::fs::create_dir	crates/horizon-client/src/game/runtime/graphics_tuning.rs	fs::create_dir(&dir)?;
+1	std::fs::create_dir_all	crates/horizon-client/src/game/runtime/graphics_tuning.rs	fs::create_dir_all(&dir)?;
+1	std::fs::create_dir_all	crates/horizon-client/src/game/runtime/graphics_tuning.rs	fs::create_dir_all(world.parent().unwrap_or(&scratch.0))?;
+1	std::fs::metadata	crates/horizon-client/src/game/runtime/graphics_tuning.rs	.and_then(|p| fs::metadata(p).ok())
+1	std::fs::read_dir	crates/horizon-client/src/game/runtime/graphics_tuning.rs	&& fs::read_dir(dir.join(STATE_DIR)).is_ok_and(|mut entries| {
+1	std::fs::read_dir	crates/horizon-client/src/game/runtime/graphics_tuning.rs	let Ok(entries) = fs::read_dir(dir) else {
+1	std::fs::read_dir	crates/horizon-client/src/game/runtime/graphics_tuning.rs	let mut reports = fs::read_dir(dir.join("benchmarks"))
+1	std::fs::read_to_string	crates/horizon-client/src/game/runtime/graphics_tuning.rs	if let Ok(output) = fs::read_to_string(dir.join("worker.log")) {
+1	std::fs::read_to_string	crates/horizon-client/src/game/runtime/graphics_tuning.rs	if let Some(done) = fs::read_to_string(&progress_file)
+1	std::fs::read_to_string	crates/horizon-client/src/game/runtime/graphics_tuning.rs	let contents = fs::read_to_string(report.path()).map_err(|_| Failure::Unavailable)?;
+1	std::fs::remove_dir_all	crates/horizon-client/src/game/runtime/graphics_tuning.rs	&& let Err(error) = fs::remove_dir_all(entry.path())
+1	std::fs::remove_dir_all	crates/horizon-client/src/game/runtime/graphics_tuning.rs	if let Err(error) = fs::remove_dir_all(&self.0) {
+1	std::fs::rename	crates/horizon-client/src/game/runtime/graphics_tuning.rs	fs::rename(&world, staging)?;
+1	std::fs::rename	crates/horizon-client/src/game/runtime/graphics_tuning.rs	fs::rename(staging, &world)?;
+1	std::fs::rename	crates/horizon-client/src/game/runtime/graphics_tuning.rs	fs::rename(temporary, path)?;
+1	std::fs::rename	crates/horizon-client/src/game/runtime/graphics_tuning.rs	let _ = fs::rename(&journal.path, &backup);
+2	std::fs::write	crates/horizon-client/src/game/runtime/graphics_tuning.rs	fs::write(
+1	std::path::Path::is_dir	crates/horizon-client/src/game/runtime/graphics_tuning.rs	&& entry.path().is_dir()
+1	std::path::Path::is_dir	crates/horizon-client/src/game/runtime/graphics_tuning.rs	if staging.is_dir() {
+1	std::process::Command::spawn	crates/horizon-client/src/game/runtime/graphics_tuning.rs	.spawn()
+1	std::process::exit	crates/horizon-client/src/game/runtime/graphics_tuning.rs	Err(_) => std::process::exit(1),
+1	std::process::exit	crates/horizon-client/src/game/runtime/graphics_tuning.rs	Ok(0) => std::process::exit(1),
+1	std::process::id	crates/horizon-client/src/game/runtime/graphics_tuning.rs	let dir = parent.join(format!("trial-{}-{now}", std::process::id()));
+1	std::thread::Builder::spawn	crates/horizon-client/src/game/runtime/graphics_tuning.rs	.spawn(move || {
+1	std::thread::sleep	crates/horizon-client/src/game/runtime/graphics_tuning.rs	Ok(None) => std::thread::sleep(Duration::from_millis(100)),
+1	std::thread::spawn	crates/horizon-client/src/game/runtime/graphics_tuning.rs	std::thread::spawn(|| {
+1	std::fs::copy	crates/horizon-client/src/game/runtime/graphics_tuning/world.rs	fs::copy(entry.path(), to)?;
+1	std::fs::create_dir_all	crates/horizon-client/src/game/runtime/graphics_tuning/world.rs	fs::create_dir_all(&self.dir)?;
+1	std::fs::create_dir_all	crates/horizon-client/src/game/runtime/graphics_tuning/world.rs	fs::create_dir_all(dest)?;
+1	std::fs::read_dir	crates/horizon-client/src/game/runtime/graphics_tuning/world.rs	for entry in fs::read_dir(src)? {
+1	std::fs::remove_dir_all	crates/horizon-client/src/game/runtime/graphics_tuning/world.rs	match fs::remove_dir_all(dir) {
+1	std::fs::remove_file	crates/horizon-client/src/game/runtime/graphics_tuning/world.rs	let _ = fs::remove_file(self.meta_path());
+1	std::fs::rename	crates/horizon-client/src/game/runtime/graphics_tuning/world.rs	fs::rename(&staging, self.world())?;
+1	std::path::Path::is_dir	crates/horizon-client/src/game/runtime/graphics_tuning/world.rs	(meta.format == FORMAT && meta.build == self.build && self.world().is_dir()).then_some(meta)
+1	std::fs::File::create	crates/horizon-client/src/game/runtime/hot_paths/mod.rs	out: std::io::BufWriter::new(std::fs::File::create(output)?),
+1	std::env::current_exe	crates/horizon-client/src/game/runtime/launch_options.rs	let sibling = std::env::current_exe()?
+1	std::path::absolute	crates/horizon-client/src/game/runtime/loading_screen.rs	let shown = std::path::absolute(root).unwrap_or_else(|_| root.to_path_buf());
+2	std::thread::sleep	crates/horizon-client/src/game/runtime/loading_screen.rs	std::thread::sleep,
+1	pollster::block_on	crates/horizon-client/src/game/runtime/loading_window.rs	let mut renderer = pollster::block_on(Renderer::new(
+1	pollster::block_on	crates/horizon-client/src/game/runtime/loading_window.rs	pollster::block_on(build_renderer_async(
+1	std::thread::Builder::spawn	crates/horizon-client/src/game/runtime/panorama.rs	.spawn(move || {
+1	std::sync::Condvar::wait	crates/horizon-client/src/game/runtime/region_cell.rs	.wait(st)
+1	std::sync::Condvar::wait_timeout	crates/horizon-client/src/game/runtime/region_cell.rs	.wait_timeout(st, (at - now).min(most))
+1	std::sync::Condvar::wait_timeout	crates/horizon-client/src/game/runtime/region_cell.rs	.wait_timeout(st, horizon_threads::RELEASE_POLL)
+1	std::sync::Condvar::wait_timeout	crates/horizon-client/src/game/runtime/region_cell.rs	.wait_timeout(st, timeout)
+1	std::sync::Condvar::wait_timeout	crates/horizon-client/src/game/runtime/region_cell.rs	.wait_timeout(st, until - now)
+1	std::sync::mpsc::Receiver::recv	crates/horizon-client/src/game/runtime/region_level_data.rs	reply_rx.recv().unwrap_or(false)
+1	std::sync::mpsc::Receiver::recv	crates/horizon-client/src/game/runtime/region_level_data.rs	while let Ok(job) = rx.recv() {
+1	std::thread::Builder::spawn	crates/horizon-client/src/game/runtime/region_level_data.rs	.spawn(move || {
+1	std::thread::JoinHandle::join	crates/horizon-client/src/game/runtime/region_level_data.rs	let _ = thread.join();
+1	std::sync::Condvar::wait_timeout	crates/horizon-client/src/game/runtime/region_pool.rs	.wait_timeout(st, left)
+1	std::thread::Builder::spawn	crates/horizon-client/src/game/runtime/region_pool.rs	.spawn(move || self.work(job))
+1	std::thread::sleep	crates/horizon-client/src/game/runtime/region_saves.rs	std::thread::sleep(step);
+1	std::sync::mpsc::Receiver::recv	crates/horizon-client/src/game/runtime/regions.rs	let _ = done_rx.recv();
+1	std::sync::mpsc::Receiver::recv	crates/horizon-client/src/game/runtime/regions.rs	while let Ok(job) = rx.recv() {
+2	std::thread::Builder::spawn	crates/horizon-client/src/game/runtime/regions.rs	.spawn(move || {
+1	std::thread::scope	crates/horizon-client/src/game/runtime/regions.rs	let (worlds, ticks, sections) = std::thread::scope(|scope| {
+1	std::thread::scope	crates/horizon-client/src/game/runtime/regions.rs	std::thread::scope(|scope| {
+1	std::thread::Builder::spawn_scoped	crates/horizon-client/src/game/runtime/regions/transfer.rs	match Builder::new().spawn_scoped(scope, move || {
+1	std::thread::ScopedJoinHandle::join	crates/horizon-client/src/game/runtime/regions/transfer.rs	Self::Worker(handle) => handle.join(),
+1	std::sync::mpsc::Receiver::recv	crates/horizon-client/src/game/runtime/repro.rs	let _ = copied_rx.recv();
+1	std::sync::mpsc::Receiver::recv	crates/horizon-client/src/game/runtime/repro.rs	match saved.recv() {
+3	std::thread::JoinHandle::join	crates/horizon-client/src/game/runtime/repro.rs	let _ = handle.join();
+1	std::thread::spawn	crates/horizon-client/src/game/runtime/repro.rs	let handle = thread::spawn(move || {
+1	std::thread::spawn	crates/horizon-client/src/game/runtime/repro.rs	thread::spawn(move || {
+2	std::thread::Builder::spawn	crates/horizon-client/src/game/runtime/resource_load.rs	.spawn(move || {
+1	std::thread::Builder::spawn_scoped	crates/horizon-client/src/game/runtime/resource_load.rs	.spawn_scoped(scope, f)
+1	std::thread::JoinHandle::join	crates/horizon-client/src/game/runtime/resource_load.rs	let _ = tail.handle.join();
+1	std::thread::ScopedJoinHandle::join	crates/horizon-client/src/game/runtime/resource_load.rs	Self::Thread(thread) => thread.join(),
+1	std::thread::ScopedJoinHandle::join	crates/horizon-client/src/game/runtime/resource_load.rs	let models = models.map(|m| m.join().unwrap_or_else(|e| std::panic::resume_unwind(e)));
+1	std::thread::scope	crates/horizon-client/src/game/runtime/resource_load.rs	let (assets, parsed_models, entity_models) = std::thread::scope(|scope| {
+1	std::thread::scope	crates/horizon-client/src/game/runtime/resource_load.rs	let (game_cpu, renderer_cpu, sounds) = std::thread::scope(|scope| {
+1	std::thread::scope	crates/horizon-client/src/game/runtime/resource_load.rs	let (light, motion) = std::thread::scope(|scope| {
+1	std::thread::scope	crates/horizon-client/src/game/runtime/resource_load.rs	let (render, gameplay, visibility, biomes, environment, collision) = std::thread::scope(
+1	std::thread::scope	crates/horizon-client/src/game/runtime/resource_load.rs	let (ui, core) = std::thread::scope(|scope| {
+1	std::thread::Builder::spawn	crates/horizon-client/src/game/runtime/resource_loader.rs	.spawn(move || {
+1	std::thread::JoinHandle::join	crates/horizon-client/src/game/runtime/resource_loader.rs	.join()
+1	std::thread::JoinHandle::join	crates/horizon-client/src/game/runtime/resource_loader.rs	let _ = thread.join();
+1	std::thread::JoinHandle::join	crates/horizon-client/src/game/runtime/resource_loader.rs	self.0.take()?.join().ok()
+1	std::thread::scope	crates/horizon-client/src/game/runtime/resource_loader.rs	) = std::thread::scope(|scope| {
+1	std::thread::scope	crates/horizon-client/src/game/runtime/resource_tables.rs	std::thread::scope(|scope| {
+1	std::thread::spawn	crates/horizon-client/src/game/runtime/saves_control.rs	std::thread::spawn(move || {
+1	std::process::exit	crates/horizon-client/src/game/world/integrated.rs	std::process::exit(101);
+1	std::sync::Condvar::wait_timeout	crates/horizon-client/src/game/world/integrated.rs	.wait_timeout(ack, remaining)
+1	std::thread::Builder::spawn	crates/horizon-client/src/game/world/integrated.rs	.spawn(move || {
+2	std::thread::JoinHandle::join	crates/horizon-client/src/game/world/integrated.rs	.join()
+1	std::thread::sleep	crates/horizon-client/src/game/world/integrated.rs	std::thread::sleep(left.min(Duration::from_millis(10)));
+1	std::sync::mpsc::Receiver::recv	crates/horizon-client/src/game/world/integrated/export_clock.rs	let Some(task) = self.serving.as_ref().and_then(|s| s.tasks.recv().ok()) else {
+1	std::thread::sleep	crates/horizon-client/src/game/world/level_reset.rs	std::thread::sleep(Duration::from_millis(1));
+1	pollster::block_on	crates/horizon-client/src/game/world/packs/mod.rs	pollster::block_on(self.build_staged_renderer_async(staged))
+1	std::thread::JoinHandle::join	crates/horizon-client/src/game/world/world_entry.rs	let outcome = self.creation_job.take().and_then(|job| job.join().ok());
+3	std::thread::Builder::spawn	crates/horizon-client/src/game/world/world_loading.rs	.spawn(move || {
+1	std::thread::Builder::spawn_scoped	crates/horizon-client/src/game/world/world_loading.rs	.spawn_scoped(scope, loot)
+1	std::thread::Builder::spawn_scoped	crates/horizon-client/src/game/world/world_loading.rs	.spawn_scoped(scope, || {
+1	std::thread::ScopedJoinHandle::join	crates/horizon-client/src/game/world/world_loading.rs	loot.join()
+1	std::thread::ScopedJoinHandle::join	crates/horizon-client/src/game/world/world_loading.rs	watcher.join().expect("world upgrade progress watcher");
+1	std::thread::scope	crates/horizon-client/src/game/world/world_loading.rs	let result = std::thread::scope(|scope| {
+1	std::thread::scope	crates/horizon-client/src/game/world/world_loading.rs	std::thread::scope(|scope| {
+1	std::thread::sleep	crates/horizon-client/src/game/world/world_loading.rs	std::thread::sleep(std::time::Duration::from_millis(100));
+1	std::thread::scope	crates/horizon-client/src/game/world/world_rest.rs	std::thread::scope(|scope| {
+1	std::sync::mpsc::Receiver::recv	crates/horizon-client/src/lan/anticheat.rs	while let Ok(entry) = lines.recv() {
+1	std::thread::Builder::spawn	crates/horizon-client/src/lan/anticheat.rs	.spawn(move || {
+1	std::thread::JoinHandle::join	crates/horizon-client/src/lan/anticheat.rs	let _ = thread.join();
+1	std::sync::Condvar::wait_timeout	crates/horizon-client/src/lan/chunks.rs	.wait_timeout(slot, horizon_threads::RELEASE_POLL)
+1	std::thread::Builder::spawn	crates/horizon-client/src/lan/chunks.rs	.spawn(move || {
+1	std::sync::Condvar::wait	crates/horizon-client/src/lan/conn.rs	None => wake.wait(s).unwrap_or_else(|e| e.into_inner()),
+1	std::sync::Condvar::wait_timeout	crates/horizon-client/src/lan/conn.rs	wake.wait_timeout(s, left)
+2	std::sync::mpsc::Receiver::recv_timeout	crates/horizon-client/src/lan/conn.rs	while stopped.recv_timeout(KEEP_ALIVE_EVERY) == Err(RecvTimeoutError::Timeout) {
+1	std::thread::Builder::spawn	crates/horizon-client/src/lan/conn.rs	.spawn(move || {
+1	std::thread::JoinHandle::join	crates/horizon-client/src/lan/conn.rs	let _ = thread.join();
+1	std::thread::scope	crates/horizon-client/src/lan/conn.rs	return std::thread::scope(|scope| {
+1	std::thread::scope	crates/horizon-client/src/lan/conn.rs	std::thread::scope(|scope| {
+1	std::net::UdpSocket::bind	crates/horizon-client/src/lan/discovery.rs	let socket = UdpSocket::bind(("0.0.0.0", 0))?;
+1	std::net::UdpSocket::bind	crates/horizon-client/src/lan/discovery.rs	let socket = UdpSocket::bind(("0.0.0.0", PORT))?;
+1	std::thread::Builder::spawn	crates/horizon-client/src/lan/discovery.rs	.spawn(move || listen(socket, games, stop));
+1	std::thread::Builder::spawn	crates/horizon-client/src/lan/discovery.rs	.spawn(move || {
+1	std::thread::JoinHandle::join	crates/horizon-client/src/lan/discovery.rs	let _ = t.join();
+1	std::sync::Condvar::wait	crates/horizon-client/src/lan/far/pool.rs	state = wait.wait(state).unwrap_or_else(PoisonError::into_inner);
+1	std::sync::mpsc::Receiver::recv_timeout	crates/horizon-client/src/lan/handshake_gate.rs	match answer.recv_timeout(wait) {
+1	std::net::TcpListener::bind	crates/horizon-client/src/lan/mod.rs	None if test_loopback() => TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port))?,
+1	std::net::TcpListener::bind	crates/horizon-client/src/lan/mod.rs	Some(address) => TcpListener::bind((address, port))?,
+1	std::net::TcpListener::bind	crates/horizon-client/src/lan/mod.rs	available_port_from(TcpListener::bind((bind, 0)))
+1	std::net::TcpListener::bind	crates/horizon-client/src/lan/mod.rs	let listener = TcpListener::bind((std::net::Ipv4Addr::UNSPECIFIED, port))?;
+1	std::net::TcpListener::bind	crates/horizon-client/src/lan/mod.rs	return TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port)).is_ok();
+1	std::sync::mpsc::Receiver::recv_timeout	crates/horizon-client/src/lan/mod.rs	match answer.recv_timeout(STATUS_HOOK_WAIT) {
+1	std::thread::Builder::spawn	crates/horizon-client/src/lan/mod.rs	.spawn(fetch)
+1	std::thread::Builder::spawn	crates/horizon-client/src/lan/mod.rs	.spawn(move || {
+1	std::thread::JoinHandle::join	crates/horizon-client/src/lan/mod.rs	handle.and_then(|h| h.join().ok()).unwrap_or_default()
+1	std::thread::JoinHandle::join	crates/horizon-client/src/lan/mod.rs	let _ = t.join();
+1	std::thread::sleep	crates/horizon-client/src/lan/mod.rs	std::thread::sleep(Duration::from_millis(10));
+1	std::sync::mpsc::Receiver::recv	crates/horizon-client/src/lan/playerdata.rs	done.recv()
+1	std::thread::Builder::spawn	crates/horizon-client/src/lan/playerdata.rs	.spawn(move || {
+3	std::thread::JoinHandle::join	crates/horizon-client/src/lan/playerdata.rs	let _ = writer.thread.join();
+1	std::env::current_exe	crates/horizon-client/src/lan/recipe_snapshot.rs	let exe = std::env::current_exe().ok()?;
+1	std::fs::File::create	crates/horizon-client/src/lan/recipe_snapshot.rs	let mut file = fs::File::create(&tmp)?;
+1	std::fs::create_dir_all	crates/horizon-client/src/lan/recipe_snapshot.rs	fs::create_dir_all(dir)?;
+1	std::fs::metadata	crates/horizon-client/src/lan/recipe_snapshot.rs	h.stamp(&fs::metadata(&exe).ok()?);
+1	std::fs::metadata	crates/horizon-client/src/lan/recipe_snapshot.rs	if fs::metadata(&path).ok()?.len() > MAX_FILE_BYTES {
+1	std::fs::metadata	crates/horizon-client/src/lan/recipe_snapshot.rs	if fs::metadata(&path)?.is_dir() {
+1	std::fs::metadata	crates/horizon-client/src/lan/recipe_snapshot.rs	let meta = fs::metadata(entry.path())?;
+1	std::fs::read	crates/horizon-client/src/lan/recipe_snapshot.rs	h.bytes(&fs::read(path)?);
+1	std::fs::read	crates/horizon-client/src/lan/recipe_snapshot.rs	h.bytes(&fs::read(root.join(name))?);
+1	std::fs::read	crates/horizon-client/src/lan/recipe_snapshot.rs	let bytes = fs::read(path).ok()?;
+1	std::fs::read_dir	crates/horizon-client/src/lan/recipe_snapshot.rs	for entry in fs::read_dir(root)? {
+1	std::fs::read_dir	crates/horizon-client/src/lan/recipe_snapshot.rs	let entries = match fs::read_dir(dir) {
+1	std::fs::read_dir	crates/horizon-client/src/lan/recipe_snapshot.rs	match fs::read_dir(root.join("data")) {
+1	std::fs::remove_file	crates/horizon-client/src/lan/recipe_snapshot.rs	let _ = fs::remove_file(&tmp);
+1	std::fs::rename	crates/horizon-client/src/lan/recipe_snapshot.rs	fs::rename(&tmp, dir.join(FILE_NAME))
+1	std::process::id	crates/horizon-client/src/lan/recipe_snapshot.rs	std::process::id(),
+1	std::thread::Builder::spawn	crates/horizon-client/src/lan/recipe_snapshot.rs	.spawn(move || {
+1	std::thread::Builder::spawn_scoped	crates/horizon-client/src/lan/recipe_snapshot.rs	.spawn_scoped(scope, move || key_of(&keyed));
+1	std::thread::ScopedJoinHandle::join	crates/horizon-client/src/lan/recipe_snapshot.rs	let key = key.ok().and_then(|key| key.join().ok()).flatten();
+1	std::thread::scope	crates/horizon-client/src/lan/recipe_snapshot.rs	std::thread::scope(|scope| {
+1	std::fs::OpenOptions::open	crates/horizon-client/src/lan/recorder.rs	.open(&part)
+1	std::fs::create_dir_all	crates/horizon-client/src/lan/recorder.rs	std::fs::create_dir_all(&self.dir).map_err(|_| Refused::Io)?;
+1	std::fs::hard_link	crates/horizon-client/src/lan/recorder.rs	match std::fs::hard_link(part, &path) {
+1	std::fs::read_dir	crates/horizon-client/src/lan/recorder.rs	let old: Vec<PathBuf> = std::fs::read_dir(&self.dir)
+1	std::fs::read_dir	crates/horizon-client/src/lan/recorder.rs	std::fs::read_dir(&self.dir)
+1	std::fs::remove_file	crates/horizon-client/src/lan/recorder.rs	.filter(|p| std::fs::remove_file(p).is_ok())
+1	std::fs::remove_file	crates/horizon-client/src/lan/recorder.rs	if path != saved && std::fs::remove_file(&path).is_ok() {
+1	std::fs::remove_file	crates/horizon-client/src/lan/recorder.rs	let _ = std::fs::remove_file(&part);
+1	std::process::id	crates/horizon-client/src/lan/recorder.rs	.join(format!("{name}.{}-{}.part", std::process::id(), self.parts));
+1	std::sync::mpsc::Receiver::recv_timeout	crates/horizon-client/src/lan/recorder.rs	if written.recv_timeout(until.saturating_duration_since(Instant::now()))
+1	std::sync::mpsc::Receiver::recv_timeout	crates/horizon-client/src/lan/recorder.rs	let window = match windows.recv_timeout(due) {
+1	std::thread::Builder::spawn	crates/horizon-client/src/lan/recorder.rs	.spawn(move || {
+1	std::thread::sleep	crates/horizon-client/src/lan/recorder.rs	std::thread::sleep(left.min(Duration::from_millis(5)));
+1	std::time::SystemTime::now	crates/horizon-client/src/lan/recorder.rs	let now = SystemTime::now();
+1	std::time::SystemTime::now	crates/horizon-client/src/lan/recorder.rs	let seed = SystemTime::now()
+1	std::time::SystemTime::now	crates/horizon-client/src/lan/recorder.rs	store.sweep(SystemTime::now());
+1	std::sync::mpsc::Receiver::recv_timeout	crates/horizon-client/src/lan/terrain_view.rs	.recv_timeout(horizon_threads::RELEASE_POLL);
+1	std::thread::Builder::spawn	crates/horizon-client/src/lan/terrain_view.rs	.spawn(move || encode_loop(&work))
+1	std::sync::Condvar::wait_timeout	crates/horizon-client/src/lod_net/client.rs	.wait_timeout(state, Duration::from_millis(20))
+1	std::sync::mpsc::Receiver::recv_timeout	crates/horizon-client/src/lod_net/client.rs	let Ok(data) = reply.recv_timeout(TIMEOUT) else {
+3	std::sync::Condvar::wait	crates/horizon-client/src/lod_net/server.rs	.wait(queue)
+1	std::sync::Condvar::wait_timeout	crates/horizon-client/src/lod_net/server.rs	.wait_timeout(queue, remaining)
+1	std::thread::Builder::spawn	crates/horizon-client/src/lod_net/server.rs	.spawn(move || worker.run(n, &biome_names))
+1	std::thread::JoinHandle::join	crates/horizon-client/src/lod_net/server.rs	let _ = thread.join();
+1	std::path::absolute	crates/horizon-client/src/mod_content/load_conditions.rs	let base = &std::path::absolute(base)?;
+1	std::path::absolute	crates/horizon-client/src/mod_content/load_conditions.rs	let base = std::path::absolute(base)?;
+1	std::thread::Builder::spawn	crates/horizon-client/src/mod_content/load_conditions.rs	.spawn(move || prune_roots(&roots, &current, KEEP_ROOTS));
+1	std::process::id	crates/horizon-client/src/mod_content/root_check.rs	let own = named(out, format!("{OWN}{}-{random:016x}", std::process::id()));
+1	std::process::id	crates/horizon-client/src/mod_content/root_check.rs	std::process::id(),
+1	std::process::id	crates/horizon-client/src/mod_content/root_lifetime.rs	let doomed = path.with_file_name(format!("{name}{PRUNING}{}-{serial}", std::process::id()));
+1	std::thread::sleep	crates/horizon-client/src/mod_content/root_lifetime.rs	std::thread::sleep(std::time::Duration::from_millis(10));
+1	std::path::Path::exists	crates/horizon-client/src/mod_registry.rs	.exists()
+1	std::thread::Builder::spawn	crates/horizon-client/src/net.rs	.spawn(move || finished(recorder.stop()));
+1	std::sync::mpsc::Receiver::recv_timeout	crates/horizon-client/src/net/server_version.rs	Self::Pinging(recv) => match recv.recv_timeout(GRACE) {
+1	std::thread::Builder::spawn	crates/horizon-client/src/net/server_version.rs	.spawn(move || {
+1	std::path::absolute	crates/horizon-client/src/no_resources.rs	let shown = std::path::absolute(looked_in).unwrap_or_else(|_| looked_in.to_path_buf());
+1	rayon::ThreadPoolBuilder::build	crates/horizon-client/src/parallel.rs	.build()
+1	std::sync::Condvar::wait	crates/horizon-client/src/raw_payloads/connection.rs	pending = self.drained.wait(pending).unwrap();
+1	std::sync::Condvar::wait_timeout	crates/horizon-client/src/raw_payloads/connection/payload_queue.rs	.wait_timeout(queue, Duration::from_millis(1))
+1	std::env::temp_dir	crates/horizon-client/src/realms.rs	let dir = std::env::temp_dir().join(format!(
+1	std::fs::read_to_string	crates/horizon-client/src/realms.rs	match std::fs::read_to_string(&path) {
+3	std::fs::remove_dir_all	crates/horizon-client/src/realms.rs	let _ = std::fs::remove_dir_all(&dir);
+1	std::fs::remove_dir_all	crates/horizon-client/src/realms.rs	let _ = std::fs::remove_dir_all(pack_dir);
+1	std::fs::write	crates/horizon-client/src/realms.rs	let _ = std::fs::write(&path, json.to_string());
+1	std::process::id	crates/horizon-client/src/realms.rs	std::process::id(),
+1	std::thread::Builder::spawn	crates/horizon-client/src/realms.rs	let started = thread::Builder::new().name("Realms".into()).spawn(move || {
+1	std::thread::sleep	crates/horizon-client/src/realms.rs	thread::sleep(Duration::from_millis(100));
+2	std::thread::sleep	crates/horizon-client/src/realms.rs	thread::sleep(Duration::from_secs(1));
+1	std::thread::sleep	crates/horizon-client/src/realms.rs	thread::sleep(Duration::from_secs(seconds));
+1	std::thread::sleep	crates/horizon-client/src/realms.rs	thread::sleep(Duration::from_secs(seconds.min(60)));
+1	std::thread::Builder::spawn	crates/horizon-client/src/realms/availability.rs	.spawn(move || {
+1	std::fs::File::open	crates/horizon-client/src/realms/client.rs	std::fs::File::open(archive).map_err(|e| UploadFailure::Failed(e.to_string()))?;
+1	std::fs::metadata	crates/horizon-client/src/realms/client.rs	&std::fs::metadata(archive)
+1	std::thread::sleep	crates/horizon-client/src/realms/client.rs	std::thread::sleep(Duration::from_secs(retry_after.min(60)));
+1	std::env::temp_dir	crates/horizon-client/src/realms/download.rs	std::env::temp_dir().join(format!(
+1	std::fs::File::create	crates/horizon-client/src/realms/download.rs	let mut out = File::create(&destination).map_err(DownloadError::failed)?;
+1	std::fs::File::open	crates/horizon-client/src/realms/download.rs	io::copy(&mut File::open(path)?, &mut hasher)?;
+1	std::fs::File::open	crates/horizon-client/src/realms/download.rs	let file = File::open(archive).map_err(DownloadError::failed)?;
+1	std::fs::OpenOptions::open	crates/horizon-client/src/realms/download.rs	options.open(path)
+1	std::fs::copy	crates/horizon-client/src/realms/download.rs	fs::copy(pack, &target).map_err(DownloadError::failed)?;
+1	std::fs::create_dir	crates/horizon-client/src/realms/download.rs	match fs::create_dir(&candidate) {
+1	std::fs::create_dir	crates/horizon-client/src/realms/download.rs	match fs::create_dir(&path) {
+1	std::fs::create_dir_all	crates/horizon-client/src/realms/download.rs	fs::create_dir_all(&destination).map_err(DownloadError::failed)?;
+2	std::fs::create_dir_all	crates/horizon-client/src/realms/download.rs	fs::create_dir_all(parent).map_err(DownloadError::failed)?;
+1	std::fs::create_dir_all	crates/horizon-client/src/realms/download.rs	fs::create_dir_all(saves).map_err(DownloadError::failed)?;
+1	std::fs::read_dir	crates/horizon-client/src/realms/download.rs	let Ok(entries) = fs::read_dir(saves) else {
+1	std::fs::remove_dir	crates/horizon-client/src/realms/download.rs	Ok(()) => fs::remove_dir(&path).is_ok(),
+1	std::fs::remove_dir_all	crates/horizon-client/src/realms/download.rs	let _ = fs::remove_dir_all(&world);
+1	std::fs::remove_file	crates/horizon-client/src/realms/download.rs	let _ = fs::remove_file(&archive);
+1	std::fs::remove_file	crates/horizon-client/src/realms/download.rs	let _ = fs::remove_file(&pack);
+1	std::fs::remove_file	crates/horizon-client/src/realms/download.rs	let _ = fs::remove_file(target);
+1	std::path::Path::is_file	crates/horizon-client/src/realms/download.rs	&& (entry.path().join("level.dat").is_file()
+1	std::path::Path::is_file	crates/horizon-client/src/realms/download.rs	|| entry.path().join("level.dat_old").is_file())
+1	std::process::id	crates/horizon-client/src/realms/download.rs	std::process::id(),
+1	std::fs::File::open	crates/horizon-client/src/realms/upload.rs	let mut file = File::open(path).map_err(|e| UploadError::Failed(e.to_string()))?;
+1	std::fs::metadata	crates/horizon-client/src/realms/upload.rs	let len = std::fs::metadata(path)
+1	std::fs::read_dir	crates/horizon-client/src/realms/upload.rs	let mut children: Vec<PathBuf> = std::fs::read_dir(path)
+2	std::fs::remove_file	crates/horizon-client/src/realms/upload.rs	let _ = std::fs::remove_file(&path);
+1	std::fs::remove_file	crates/horizon-client/src/realms/upload.rs	let _ = std::fs::remove_file(&self.path);
+1	std::thread::sleep	crates/horizon-client/src/realms/upload.rs	std::thread::sleep(Duration::from_secs(seconds.min(60)));
+1	std::path::Path::symlink_metadata	crates/horizon-client/src/save.rs	.symlink_metadata()
+1	std::sync::mpsc::Receiver::recv	crates/horizon-client/src/save.rs	match writer.done.recv() {
+1	std::thread::Builder::spawn	crates/horizon-client/src/save.rs	.spawn(move || {
+1	std::thread::Builder::spawn_scoped	crates/horizon-client/src/save.rs	.spawn_scoped(scope, work)
+2	std::thread::JoinHandle::join	crates/horizon-client/src/save.rs	let _ = writer.thread.join();
+1	std::thread::scope	crates/horizon-client/src/save.rs	std::thread::scope(|scope| {
+1	std::sync::Condvar::wait	crates/horizon-client/src/save/compression_pool.rs	.wait(finished)
+1	std::sync::Condvar::wait_timeout	crates/horizon-client/src/save/compression_pool.rs	.wait_timeout(queue, horizon_threads::RELEASE_POLL)
+1	std::sync::mpsc::Receiver::recv_timeout	crates/horizon-client/src/save/together.rs	submitted && done.recv_timeout(limit).is_ok()
+3	std::sync::Condvar::wait	crates/horizon-client/src/save/writes.rs	.wait(count)
+1	std::sync::mpsc::Receiver::recv	crates/horizon-client/src/save/writes.rs	let errors = result.recv().map_err(|_| "the region writer stopped")?;
+1	std::sync::mpsc::Receiver::recv_timeout	crates/horizon-client/src/save/writes.rs	match receive.recv_timeout(horizon_threads::RELEASE_POLL) {
+1	std::thread::JoinHandle::join	crates/horizon-client/src/save/writes.rs	let _ = writer.thread.join();
+1	std::thread::Builder::spawn	crates/horizon-client/src/server_packs/download.rs	.spawn(move || {
+1	std::path::Path::canonicalize	crates/horizon-client/src/splashes.rs	let same = |a: &Path, b: &Path| match (horizon_files::canonicalize(&a), b.canonicalize()) {
+1	std::env::temp_dir	crates/horizon-client/src/studio/mcpr.rs	let path = std::env::temp_dir().join(format!(
+1	std::fs::File::create_new	crates/horizon-client/src/studio/mcpr.rs	let file = File::create_new(&temp_tmcpr_path)?;
+1	std::fs::File::create_new	crates/horizon-client/src/studio/mcpr.rs	let mut zip = zip::ZipWriter::new(File::create_new(part)?);
+1	std::fs::File::open	crates/horizon-client/src/studio/mcpr.rs	Self::from_file(File::open(path)?)
+1	std::fs::File::open	crates/horizon-client/src/studio/mcpr.rs	let file = File::open(path)?;
+1	std::fs::File::open	crates/horizon-client/src/studio/mcpr.rs	let mut input = BufReader::new(File::open(stream)?).take(bytes);
+1	std::fs::OpenOptions::open	crates/horizon-client/src/studio/mcpr.rs	let Ok(file) = OpenOptions::new().read(true).write(true).open(stream) else {
+1	std::fs::OpenOptions::open	crates/horizon-client/src/studio/mcpr.rs	let mut file = options.open(path)?;
+1	std::fs::OpenOptions::open	crates/horizon-client/src/studio/mcpr.rs	options.open(path)
+1	std::fs::create_dir_all	crates/horizon-client/src/studio/mcpr.rs	fs::create_dir_all(parent)?;
+1	std::fs::metadata	crates/horizon-client/src/studio/mcpr.rs	fs::metadata(path)
+1	std::fs::read	crates/horizon-client/src/studio/mcpr.rs	let metadata = match fs::read(metadata_beside(&path))
+1	std::fs::read	crates/horizon-client/src/studio/mcpr.rs	zip.write_all(&fs::read(configuration)?)?;
+1	std::fs::read_dir	crates/horizon-client/src/studio/mcpr.rs	for entry in fs::read_dir(dir)? {
+1	std::fs::remove_file	crates/horizon-client/src/studio/mcpr.rs	fs::remove_file(path)?;
+3	std::fs::remove_file	crates/horizon-client/src/studio/mcpr.rs	let _ = fs::remove_file(&part);
+2	std::fs::remove_file	crates/horizon-client/src/studio/mcpr.rs	let _ = fs::remove_file(&self.temp_meta_path);
+2	std::fs::remove_file	crates/horizon-client/src/studio/mcpr.rs	let _ = fs::remove_file(&self.temp_tmcpr_path);
+1	std::fs::remove_file	crates/horizon-client/src/studio/mcpr.rs	let _ = fs::remove_file(&this.temp_tmcpr_path);
+1	std::fs::remove_file	crates/horizon-client/src/studio/mcpr.rs	let _ = fs::remove_file(configuration_beside(stream));
+1	std::fs::remove_file	crates/horizon-client/src/studio/mcpr.rs	let _ = fs::remove_file(metadata_beside(stream));
+2	std::fs::remove_file	crates/horizon-client/src/studio/mcpr.rs	let _ = fs::remove_file(path);
+1	std::fs::remove_file	crates/horizon-client/src/studio/mcpr.rs	let _ = fs::remove_file(stream);
+1	std::fs::rename	crates/horizon-client/src/studio/mcpr.rs	fs::rename(part, &self.dest_path)
+1	std::fs::rename	crates/horizon-client/src/studio/mcpr.rs	if let Err(e) = fs::rename(&part, &dest) {
+1	std::path::Path::exists	crates/horizon-client/src/studio/mcpr.rs	if !candidate.exists() {
+1	std::path::Path::exists	crates/horizon-client/src/studio/mcpr.rs	if !dest.exists() {
+1	std::path::Path::exists	crates/horizon-client/src/studio/mcpr.rs	if self.packet_count == 0 && self.temp_tmcpr_path.exists() {
+1	std::process::id	crates/horizon-client/src/studio/mcpr.rs	if pid == std::process::id() {
+1	std::process::id	crates/horizon-client/src/studio/mcpr.rs	name.push(format!(".{}-{nanos}.{suffix}", std::process::id()));
+1	std::process::id	crates/horizon-client/src/studio/mcpr.rs	std::process::id()
+1	std::thread::Builder::spawn	crates/horizon-client/src/studio/mcpr.rs	.spawn(move || match recover_crashed_recordings(&dir) {
+1	std::sync::mpsc::Receiver::recv	crates/horizon-client/src/studio/recorder.rs	while let Ok(cmd) = receiver.recv() {
+1	std::thread::Builder::spawn	crates/horizon-client/src/studio/recorder.rs	.spawn(move || -> io::Result<PathBuf> {
+1	std::thread::JoinHandle::join	crates/horizon-client/src/studio/recorder.rs	let _ = worker.join();
+1	std::thread::JoinHandle::join	crates/horizon-client/src/studio/recorder.rs	match worker.join() {
+1	std::fs::File::open	crates/horizon-client/src/studio/replay.rs	Self::from_file(std::fs::File::open(path)?, path)
+1	std::process::Command::output	crates/horizon-client/src/telemetry.rs	.output()
+1	std::process::id	crates/horizon-client/src/telemetry.rs	.args(["-o", "rss=", "-p", &std::process::id().to_string()])
+1	std::thread::Builder::spawn	crates/horizon-client/src/title.rs	.spawn(move || {
+1	std::thread::spawn	crates/horizon-client/src/title.rs	std::thread::spawn(move || {
+1	std::thread::Builder::spawn	crates/horizon-client/src/vanillagen.rs	.spawn(move || {
+1	std::sync::Condvar::wait	crates/horizon-client/src/vanillagen/lod.rs	requests = worker.wake.wait(requests).unwrap();
+1	std::thread::Builder::spawn	crates/horizon-client/src/vanillagen/lod.rs	.spawn(move || {
+1	std::thread::JoinHandle::join	crates/horizon-client/src/vanillagen/lod.rs	let _ = thread.join();
+1	std::thread::Builder::spawn	crates/horizon-client/src/vanillagen/structure_mobs.rs	.spawn(move || {
+1	std::sync::Condvar::wait_timeout	crates/horizon-core/src/background_writes.rs	.wait_timeout(pending, left)
+1	std::process::id	crates/horizon-core/src/prepared_files.rs	let tmp = root.join(format!("{FILE_NAME}.{}.tmp", std::process::id()));
+1	std::thread::ScopedJoinHandle::join	crates/horizon-core/src/prepared_files.rs	.join()
+1	std::thread::scope	crates/horizon-core/src/prepared_files.rs	std::thread::scope(|scope| {
+1	std::sync::Condvar::wait_timeout	crates/horizon-core/src/random/ordered.rs	.wait_timeout(guard, std::time::Duration::from_millis(1))
+1	std::env::temp_dir	crates/horizon-core/src/settings_file.rs	let (path, file) = stage(&std::env::temp_dir())?;
+1	std::fs::OpenOptions::open	crates/horizon-core/src/settings_file.rs	let old = match retry_sharing(|| File::options().write(true).open(path)) {
+1	std::fs::OpenOptions::open	crates/horizon-core/src/settings_file.rs	match options.open(&beside) {
+1	std::fs::OpenOptions::open	crates/horizon-core/src/settings_file.rs	retry_sharing(|| File::options().write(true).open(&target))
+1	std::fs::read_link	crates/horizon-core/src/settings_file.rs	match fs::read_link(&target) {
+1	std::process::id	crates/horizon-core/src/settings_file.rs	format!(".settings.{}.{save}.new", std::process::id())
+1	std::sync::Condvar::wait_timeout_while	crates/horizon-cosmetics/src/feed.rs	.wait_timeout_while(s, wait, |s| !s.stop)
+1	std::sync::Condvar::wait_while	crates/horizon-cosmetics/src/feed.rs	.wait_while(s, |s| !s.stop && due(s, Instant::now()).is_none())
+1	std::thread::Builder::spawn	crates/horizon-cosmetics/src/feed.rs	.spawn(move || {
+1	std::sync::Condvar::wait_timeout_while	crates/horizon-cosmetics/src/fetch.rs	let _ = shared.wake.wait_timeout_while(s, wait, |s| !s.stop);
+1	std::sync::Condvar::wait_while	crates/horizon-cosmetics/src/fetch.rs	.wait_while(state, |s| !s.stop && !ready(s, (shared.clock)()))
+1	std::thread::Builder::spawn	crates/horizon-cosmetics/src/fetch.rs	.spawn(move || {
+1	std::net::TcpStream::connect_timeout	crates/horizon-friends/src/direct.rs	TcpStream::connect_timeout(&to, timeout)
+3	std::thread::Builder::spawn	crates/horizon-friends/src/direct.rs	.spawn(move || {
+1	std::net::TcpListener::bind	crates/horizon-friends/src/guest.rs	let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
+1	std::net::TcpStream::connect_timeout	crates/horizon-friends/src/guest.rs	if let Ok(mut s) = TcpStream::connect_timeout(&endpoint, Duration::from_secs(4))
+1	std::sync::mpsc::Receiver::recv_timeout	crates/horizon-friends/src/guest.rs	while let Ok(mut stream) = rx.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+2	std::thread::Builder::spawn	crates/horizon-friends/src/guest.rs	.spawn(move || {
+1	std::thread::JoinHandle::join	crates/horizon-friends/src/guest.rs	let _ = t.join();
+1	std::net::TcpStream::connect_timeout	crates/horizon-friends/src/host.rs	let Ok(server) = TcpStream::connect_timeout(&shared.config.lan, Duration::from_secs(5)) else {
+1	std::thread::Builder::spawn	crates/horizon-friends/src/host.rs	.spawn(move || route_inbound(listeners, s))?,
+1	std::thread::Builder::spawn	crates/horizon-friends/src/host.rs	.spawn(move || run_relay(s, r))
+1	std::thread::Builder::spawn	crates/horizon-friends/src/host.rs	.spawn(move || share(s, port))?,
+2	std::thread::Builder::spawn	crates/horizon-friends/src/host.rs	.spawn(move || {
+3	std::thread::JoinHandle::join	crates/horizon-friends/src/host.rs	let _ = t.join();
+1	std::thread::sleep	crates/horizon-friends/src/host.rs	std::thread::sleep(Duration::from_millis(50));
+1	std::sync::mpsc::Receiver::recv_timeout	crates/horizon-friends/src/lib.rs	if rx.recv_timeout(limit) == Err(RecvTimeoutError::Timeout) {
+3	std::thread::Builder::spawn	crates/horizon-friends/src/lib.rs	.spawn(move || {
+1	std::thread::JoinHandle::join	crates/horizon-friends/src/lib.rs	let _ = outbound.join();
+1	std::net::TcpStream::connect_timeout	crates/horizon-friends/src/portmap.rs	let mut s = TcpStream::connect_timeout(&addr, Duration::from_secs(3))?;
+1	std::net::UdpSocket::bind	crates/horizon-friends/src/portmap.rs	let Ok(s) = UdpSocket::bind("0.0.0.0:0") else {
+1	std::net::UdpSocket::bind	crates/horizon-friends/src/portmap.rs	let socket = UdpSocket::bind("0.0.0.0:0")?;
+1	std::thread::JoinHandle::join	crates/horizon-friends/src/reach.rs	let public_ip = stun.join().ok().flatten();
+1	std::thread::spawn	crates/horizon-friends/src/reach.rs	std::thread::spawn(move || crate::stun::public_ip(&servers, Duration::from_secs(2)))
+1	std::sync::mpsc::Receiver::recv_timeout	crates/horizon-friends/src/session.rs	arx.recv_timeout(left).ok()
+1	std::sync::mpsc::Receiver::recv_timeout	crates/horizon-friends/src/session.rs	let chosen = arx.recv_timeout(Duration::from_secs(5));
+2	std::thread::Builder::spawn	crates/horizon-friends/src/session.rs	.spawn(move || {
+1	std::net::UdpSocket::bind	crates/horizon-friends/src/stun.rs	let socket = UdpSocket::bind("0.0.0.0:0")?;
+1	std::net::TcpListener::bind	crates/horizon-gameplay/src/commands/publish.rs	_ => std::net::TcpListener::bind((
+1	std::sync::mpsc::Receiver::recv	crates/horizon-gameplay/src/lan/arrival_writes.rs	let result = receive.recv().expect("arrival writer stopped");
+1	std::thread::Builder::spawn_scoped	crates/horizon-gameplay/src/lan/arrival_writes.rs	.spawn_scoped(scope, work)
+1	std::thread::scope	crates/horizon-gameplay/src/lan/arrival_writes.rs	std::thread::scope(|scope| {
+1	std::process::exit	crates/horizon-guest-stack/src/lib.rs	std::process::exit(1);
+1	std::thread::Builder::spawn	crates/horizon-guest-stack/src/lib.rs	builder().name(name).spawn(move || {
+1	std::thread::Builder::spawn	crates/horizon-guest-stack/src/lib.rs	if let Err(payload) = worker.spawn(test).unwrap().join() {
+1	std::thread::JoinHandle::join	crates/horizon-guest-stack/src/lib.rs	if let Err(payload) = worker.spawn(test).unwrap().join() {
+1	std::sync::Condvar::wait	crates/horizon-items/src/blocks/snapshot.rs	.wait(pending)
+1	std::thread::Builder::spawn	crates/horizon-items/src/blocks/snapshot.rs	.spawn(move || {
+1	std::fs::OpenOptions::open	crates/horizon-mod-package/src/install_lock.rs	.open(guard.path.join(".mod-browser.lock"))?;
+1	std::sync::Condvar::wait	crates/horizon-mod-package/src/install_lock.rs	locks = reg.condvar.wait(locks).unwrap_or_else(|e| e.into_inner());
+1	std::path::absolute	crates/horizon-mod-package/src/selection/context.rs	let cwd = std::path::absolute(command.get_current_dir().unwrap_or(Path::new(".")))?;
+2	std::sync::Condvar::wait	crates/horizon-mod-runtime/src/byte_channel.rs	state = self.0.ready.wait(state).unwrap_or_else(|e| e.into_inner());
+2	std::sync::Condvar::wait	crates/horizon-mod-runtime/src/byte_channel.rs	state = self.0.room.wait(state).unwrap_or_else(|e| e.into_inner());
+1	std::sync::Condvar::wait_timeout	crates/horizon-mod-runtime/src/byte_channel.rs	.wait_timeout(state, remaining)
+1	std::time::Instant::now	crates/horizon-mod-runtime/src/byte_channel.rs	let start = Instant::now();
+1	std::fs::read_to_string	crates/horizon-mod-surface/src/build_data.rs	let text = std::fs::read_to_string(&functions_path)
+1	std::fs::read_to_string	crates/horizon-mod-surface/src/build_data.rs	let text = std::fs::read_to_string(&internals_path)
+1	std::fs::read_to_string	crates/horizon-mod-surface/src/build_data.rs	let text = std::fs::read_to_string(&loops_path)
+1	std::path::Path::is_file	crates/horizon-mod-surface/src/build_data.rs	if functions_path.is_file() {
+1	std::path::Path::is_file	crates/horizon-mod-surface/src/build_data.rs	if internals_path.is_file() {
+1	std::path::Path::is_file	crates/horizon-mod-surface/src/build_data.rs	if loops_path.is_file() {
+1	std::process::Command::spawn	crates/horizon-mod-surface/src/child.rs	let mut child = command.spawn().map_err(|_| Contained::NoChild)?;
+1	std::process::exit	crates/horizon-mod-surface/src/child.rs	std::process::exit(0)
+2	std::process::exit	crates/horizon-mod-surface/src/child.rs	std::process::exit(3)
+1	std::process::exit	crates/horizon-mod-surface/src/child.rs	std::process::exit(4)
+1	std::thread::Builder::spawn_scoped	crates/horizon-mod-surface/src/child.rs	.spawn_scoped(scope, || {
+1	std::thread::JoinHandle::join	crates/horizon-mod-surface/src/child.rs	let _ = writer.join();
+1	std::thread::JoinHandle::join	crates/horizon-mod-surface/src/child.rs	let said = reader.join().ok().flatten();
+1	std::thread::ScopedJoinHandle::join	crates/horizon-mod-surface/src/child.rs	.map(|thread| thread.join().is_ok())
+1	std::thread::scope	crates/horizon-mod-surface/src/child.rs	let parsed = std::thread::scope(|scope| {
+1	std::thread::sleep	crates/horizon-mod-surface/src/child.rs	Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(5)),
+1	std::thread::spawn	crates/horizon-mod-surface/src/child.rs	let reader = std::thread::spawn({
+1	std::thread::spawn	crates/horizon-mod-surface/src/child.rs	let writer = std::thread::spawn(move || {
+1	std::time::Instant::now	crates/horizon-mod-surface/src/child.rs	Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(5)),
+1	std::time::Instant::now	crates/horizon-mod-surface/src/child.rs	let deadline = Instant::now() + wait;
+1	std::thread::Builder::spawn_scoped	crates/horizon-mod-surface/src/syntax.rs	.spawn_scoped(scope, || parse(text))
+1	std::thread::ScopedJoinHandle::join	crates/horizon-mod-surface/src/syntax.rs	Ok(thread) => thread.join().unwrap_or(Err(Unread::NoStack)),
+1	std::thread::scope	crates/horizon-mod-surface/src/syntax.rs	std::thread::scope(|scope| {
+1	std::env::current_exe	crates/horizon-mod-surface/src/uses.rs	let program = std::env::current_exe().map_err(|_| ScanError::NoChild)?;
+1	std::fs::File::open	crates/horizon-perf-format/src/brief.rs	GzDecoder::new(File::open(path)?).read_to_end(&mut inflated)?;
+1	std::fs::File::create	crates/horizon-perf-format/src/files.rs	File::create(path)
+1	std::fs::File::open	crates/horizon-perf-format/src/files.rs	let mut gz = GzDecoder::new(File::open(path)?);
+1	std::fs::OpenOptions::open	crates/horizon-perf-format/src/files.rs	match OpenOptions::new().write(true).create_new(true).open(&path) {
+2	std::fs::create_dir_all	crates/horizon-perf-format/src/files.rs	fs::create_dir_all(dir)?;
+1	std::fs::metadata	crates/horizon-perf-format/src/files.rs	if fs::metadata(path)?.len() == 0 {
+1	std::fs::read_dir	crates/horizon-perf-format/src/files.rs	for entry in fs::read_dir(dir)? {
+1	std::fs::remove_file	crates/horizon-perf-format/src/files.rs	fs::remove_file(&path)?;
+1	std::fs::remove_file	crates/horizon-perf-format/src/files.rs	match fs::remove_file(path) {
+1	std::path::Path::try_exists	crates/horizon-perf-format/src/files.rs	&& !dir.join(capture).try_exists()?
+1	std::thread::Builder::spawn	crates/horizon-perf-format/src/writer.rs	.spawn(move || {
+1	std::thread::JoinHandle::join	crates/horizon-perf-format/src/writer.rs	.join()
+1	std::fs::read_dir	crates/horizon-polytone/src/creative_tabs.rs	for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+1	std::fs::read_dir	crates/horizon-polytone/src/creative_tabs.rs	for namespace in std::fs::read_dir(root.join("assets"))
+1	std::fs::read_to_string	crates/horizon-polytone/src/creative_tabs.rs	let parsed = std::fs::read_to_string(&path)
+1	std::path::Path::is_dir	crates/horizon-polytone/src/creative_tabs.rs	if path.is_dir() {
+1	std::net::TcpStream::connect_timeout	crates/horizon-protocol/src/connection.rs	TcpStream::connect_timeout(&addr, timeout)
+1	std::sync::mpsc::Receiver::recv	crates/horizon-protocol/src/connection.rs	recv.recv().expect("a sender is held here")
+1	std::sync::mpsc::Receiver::recv_timeout	crates/horizon-protocol/src/connection.rs	match recv.recv_timeout(ATTEMPT_DELAY) {
+1	std::thread::Builder::spawn	crates/horizon-protocol/src/connection.rs	.spawn(move || {
+1	std::sync::Condvar::wait	crates/horizon-protocol/src/connection/memory.rs	None => self.end.incoming.ready.wait(state).unwrap(),
+1	std::sync::Condvar::wait	crates/horizon-protocol/src/connection/memory.rs	state = self.end.outgoing.ready.wait(state).unwrap();
+1	std::sync::Condvar::wait_timeout	crates/horizon-protocol/src/connection/memory.rs	self.end.incoming.ready.wait_timeout(state, left).unwrap().0
+1	std::fs::File::create_new	crates/horizon-protocol/src/fixture.rs	let mut out = BufWriter::new(File::create_new(path)?);
+1	std::net::TcpStream::connect_timeout	crates/horizon-protocol/src/resolver/dns.rs	let mut stream = TcpStream::connect_timeout(&server, timeout).ok()?;
+1	std::net::UdpSocket::bind	crates/horizon-protocol/src/resolver/dns.rs	let socket = UdpSocket::bind(local).ok()?;
+1	std::net::TcpStream::connect_timeout	crates/horizon-protocol/src/server_status.rs	TcpStream::connect_timeout(&addr, left(deadline)?).map_err(|e| e.to_string())?;
+1	std::process::id	crates/horizon-server-files/src/durable.rs	std::process::id(),
+1	std::fs::OpenOptions::open	crates/horizon-server-files/src/private_file.rs	let mut file = options.open(&tmp)?;
+1	std::process::id	crates/horizon-server-files/src/private_file.rs	std::process::id(),
+1	std::fs::File::open	crates/horizon-shader-api/src/package.rs	let file = std::fs::File::open(manifest_file(path)).map_err(|e| e.to_string())?;
+1	std::fs::metadata	crates/horizon-shader-api/src/package.rs	let stamp = std::fs::metadata(manifest_file(path))
+1	std::fs::read_dir	crates/horizon-shader-api/src/package.rs	let entries = std::fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+2	std::path::Path::is_dir	crates/horizon-shader-api/src/package.rs	if path.is_dir() {
+1	std::time::SystemTime::now	crates/horizon-shader-api/src/package.rs	let read_at = SystemTime::now();
+1	std::thread::Builder::spawn	crates/horizon-shaders/src/glsl.rs	.spawn(move || {
+1	std::thread::Builder::spawn_scoped	crates/horizon-shaders/src/glsl.rs	.spawn_scoped(scope, run);
+1	std::thread::ScopedJoinHandle::join	crates/horizon-shaders/src/glsl.rs	thread.map(|thread| thread.join().expect("the thread catches its panics"))
+1	std::thread::scope	crates/horizon-shaders/src/glsl.rs	let ran = std::thread::scope(|scope| {
+1	std::fs::read_to_string	crates/horizon-system/src/lib.rs	let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+1	std::fs::read_to_string	crates/horizon-system/src/lib.rs	let status = std::fs::read_to_string(format!("/proc/{pid}/status")).ok()?;
+1	std::fs::read_to_string	crates/horizon-system/src/lib.rs	std::fs::read_to_string("/proc/loadavg")
+1	std::process::Command::output	crates/horizon-system/src/lib.rs	let out = command.output().ok()?;
+1	std::fs::read_dir	crates/horizon-system/src/power.rs	let Ok(entries) = std::fs::read_dir(root) else {
+1	std::fs::read_to_string	crates/horizon-system/src/power.rs	|name: &str| std::fs::read_to_string(entry.path().join(name)).unwrap_or_default();
+1	std::thread::Builder::spawn	crates/horizon-system/src/power.rs	.spawn(run);
+1	std::thread::sleep	crates/horizon-system/src/power.rs	std::thread::sleep(TICK);
+1	std::time::Instant::now	crates/horizon-system/src/power.rs	monotonic: Instant::now(),
+1	std::time::SystemTime::now	crates/horizon-system/src/power.rs	wall: std::time::SystemTime::now()
+1	std::sync::Condvar::wait	crates/horizon-threads/src/jobs.rs	.wait(done)
+1	std::sync::Condvar::wait_timeout	crates/horizon-threads/src/jobs.rs	.wait_timeout(woken, left)
+1	std::thread::Builder::spawn	crates/horizon-threads/src/jobs.rs	.spawn(move || {
+1	std::thread::sleep	crates/horizon-threads/src/lib.rs	std::thread::sleep(duration);
+1	std::fs::File::open	crates/horizon-web-pack/src/lib.rs	let mut file = std::fs::File::open(path).map_err(|e| io_error(path, e))?;
+1	std::fs::File::open	crates/horizon-web-pack/src/lib.rs	let mut source = std::fs::File::open(file).map_err(|e| io_error(file, e))?;
+1	std::thread::Builder::spawn_scoped	crates/horizon-world/src/datafix/files.rs	.spawn_scoped(scope, work);
+1	std::thread::scope	crates/horizon-world/src/datafix/files.rs	std::thread::scope(|scope| {
+1	std::path::Path::is_file	crates/horizon-world/src/datafix/tables.rs	path().is_file()
+1	std::thread::Builder::spawn	crates/horizon-world/src/datafix/world_upgrader.rs	.spawn(move || {
+1	std::thread::Builder::spawn_scoped	crates/horizon-world/src/datafix/world_upgrader.rs	.spawn_scoped(scope, work);
+1	std::thread::JoinHandle::join	crates/horizon-world/src/datafix/world_upgrader.rs	let _ = thread.join();
+1	std::thread::scope	crates/horizon-world/src/datafix/world_upgrader.rs	std::thread::scope(|scope| {
+1	std::thread::ScopedJoinHandle::join	crates/horizon-world/src/gameplay_facts.rs	.join()
+1	std::thread::scope	crates/horizon-world/src/gameplay_facts.rs	std::thread::scope(|scope| {
+1	std::sync::Condvar::wait	crates/horizon-world/src/item_defaults.rs	result = flight.ready.wait(result).unwrap_or_else(|e| e.into_inner());
+1	std::sync::Condvar::wait	crates/horizon-world/src/json_folder.rs	result = flight.ready.wait(result).unwrap_or_else(|e| e.into_inner());
+1	std::thread::ScopedJoinHandle::join	crates/horizon-world/src/level/data/cache.rs	for digest in task.join().unwrap() {
+1	std::thread::scope	crates/horizon-world/src/level/data/cache.rs	std::thread::scope(|scope| {
+1	std::process::id	crates/horizon-world/src/region.rs	std::process::id(),
+1	std::sync::mpsc::Receiver::recv	crates/horizon-world/src/worldgen/generator/data.rs	let askers = ground_askers_rx.recv().unwrap_or_default();
+1	std::thread::Builder::spawn	crates/horizon-world/src/worldgen/generator_blocks/snapshot.rs	.spawn(move || {
+1	std::path::Path::canonicalize	packaging/windows/exe.rs	let path = path.canonicalize().unwrap_or_else(|error| {

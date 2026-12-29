@@ -245,7 +245,7 @@ pub(in crate::game) mod tests {
             let world = std::env::temp_dir().join(format!(
                 "horizon-death-location-{}-{:?}",
                 std::process::id(),
-                std::time::SystemTime::now()
+                web_time::SystemTime::now()
             ));
             std::fs::create_dir_all(&world).unwrap();
             playerdata::save(&game.lan.as_ref().unwrap().hub.guests[0], &world);

@@ -22,6 +22,10 @@ impl Reader {
             .recv()
             .map_err(|e| e.to_string())?
             .map_err(|e| e.to_string())?;
+        self.mapped_frame(buffer)
+    }
+    /// A mapped `copy_frame` buffer's pixels, without their row padding. Unmaps it.
+    fn mapped_frame(&self, buffer: &wgpu::Buffer) -> Result<Vec<[u8; 4]>> {
         let (width, height, row) = (
             self.config.width as usize,
             self.config.height as usize,
@@ -43,12 +47,27 @@ impl Reader {
         buffer: &wgpu::Buffer,
         hdr_buffer: Option<&wgpu::Buffer>,
     ) -> Result<PendingScreenshot> {
+        let mut pending = self.pending(request, self.read_frame(buffer)?);
+        pending.hdr = hdr_buffer.and_then(|buffer| match self.read_frame(buffer) {
+            Ok(pixels) => Some(HdrScreenshot {
+                size: [self.config.width, self.config.height],
+                pixels: hdr10_to_rgb16(&pixels),
+            }),
+            Err(e) => {
+                log::warn!("Horizon renderer: HDR screenshot readback: {e}");
+                None
+            }
+        });
+        Ok(pending)
+    }
+    /// The frame's pixels as the screenshot the game takes: RGBA, opaque, resized if asked.
+    fn pending(&self, request: &ScreenshotRequest, frame: Vec<[u8; 4]>) -> PendingScreenshot {
         let bgra = matches!(
             self.config.format.remove_srgb_suffix(),
             wgpu::TextureFormat::Bgra8Unorm
         );
         let mut pixels = Vec::with_capacity((self.config.width * self.config.height * 4) as usize);
-        for px in self.read_frame(buffer)? {
+        for px in frame {
             let (r, b) = if bgra { (px[2], px[0]) } else { (px[0], px[2]) };
             pixels.extend_from_slice(&[r, px[1], b, 255]);
         }
@@ -62,23 +81,13 @@ impl Reader {
             ),
             None => (self.config.width, self.config.height, pixels),
         };
-        let hdr = hdr_buffer.and_then(|buffer| match self.read_frame(buffer) {
-            Ok(pixels) => Some(HdrScreenshot {
-                size: [self.config.width, self.config.height],
-                pixels: hdr10_to_rgb16(&pixels),
-            }),
-            Err(e) => {
-                log::warn!("Horizon renderer: HDR screenshot readback: {e}");
-                None
-            }
-        });
-        Ok(PendingScreenshot {
+        PendingScreenshot {
             path: request.path.clone(),
             background: request.background,
             no_replace: false,
             image: mod_api::ScreenshotImage::new(width, height, pixels),
-            hdr,
-        })
+            hdr: None,
+        }
     }
 }
 
@@ -88,6 +97,8 @@ type Outcome = std::result::Result<PendingScreenshot, String>;
 pub(super) struct Readbacks(
     Vec<Receiver<Outcome>>,
     #[cfg(test)] Vec<std::thread::JoinHandle<()>>,
+    // WebGL runs mapping callbacks only when the device is polled.
+    #[cfg(target_arch = "wasm32")] Option<wgpu::Device>,
 );
 impl Readbacks {
     /// No readback is running or waiting to be polled.
@@ -95,6 +106,32 @@ impl Readbacks {
         self.0.is_empty()
     }
 
+    /// A page has no threads and cannot wait for the GPU: the mapping's callback, run by the
+    /// browser's event loop, converts the pixels. No HDR copy: a page has no HDR output.
+    #[cfg(target_arch = "wasm32")]
+    pub fn start(
+        &mut self,
+        reader: Reader,
+        request: ScreenshotRequest,
+        buffer: wgpu::Buffer,
+        _hdr: Option<wgpu::Buffer>,
+    ) -> Result<()> {
+        let (sender, receiver) = mpsc::channel();
+        self.1 = Some(reader.device.clone());
+        buffer
+            .clone()
+            .map_async(wgpu::MapMode::Read, .., move |mapped| {
+                let result = mapped
+                    .map_err(|e| e.to_string())
+                    .and_then(|()| reader.mapped_frame(&buffer).map_err(|e| e.to_string()))
+                    .map(|frame| reader.pending(&request, frame));
+                let _ = sender.send(result);
+            });
+        self.0.push(receiver);
+        Ok(())
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn start(
         &mut self,
         reader: Reader,
@@ -120,6 +157,12 @@ impl Readbacks {
     }
 
     pub fn poll(&mut self) -> Option<Outcome> {
+        #[cfg(target_arch = "wasm32")]
+        if let Some(device) = &self.1
+            && !self.0.is_empty()
+        {
+            let _ = device.poll(wgpu::PollType::Poll);
+        }
         let outcome = match self.0.first()?.try_recv() {
             Ok(result) => result,
             Err(TryRecvError::Empty) => return None,
@@ -218,12 +261,12 @@ mod tests {
                 None,
             )
             .unwrap();
-        let deadline = std::time::Instant::now() + Duration::from_secs(10);
+        let deadline = web_time::Instant::now() + Duration::from_secs(10);
         let pending = loop {
             if let Some(result) = readbacks.poll() {
                 break result.unwrap();
             }
-            assert!(std::time::Instant::now() < deadline, "never read back");
+            assert!(web_time::Instant::now() < deadline, "never read back");
             std::thread::sleep(Duration::from_millis(5));
         };
         assert!(
@@ -235,7 +278,7 @@ mod tests {
             if let Some(outcome) = save.try_complete() {
                 break outcome;
             }
-            assert!(std::time::Instant::now() < deadline, "never written");
+            assert!(web_time::Instant::now() < deadline, "never written");
             std::thread::sleep(Duration::from_millis(5));
         };
         assert_eq!(saved_path, path);

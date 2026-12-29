@@ -3,10 +3,12 @@
 //! GUI scale is applied when drawing).
 use crate::{Result, resource_source::ResourceSource};
 use horizon_assets::animation::AnimationMetadata;
+// Resource reads go through horizon_files: std::fs natively, the mounted
+// resource package in the browser.
+use horizon_files as fs;
 use smallvec::SmallVec;
 use std::{
     collections::{HashMap, HashSet},
-    fs,
     path::{Path, PathBuf},
     sync::{Arc, OnceLock},
 };
@@ -201,6 +203,30 @@ pub struct HudAtlas {
     /// Sampled palette of vanilla 26.3's `gui/title/edition` when Horizon
     /// rebuilt it as "RUST EDITION"; `None` when a resource pack supplied its own.
     pub edition_palette: Option<crate::title_edition::Palette>,
+}
+/// The piece `pack` compresses at a time: one call over the whole atlas reserves more than
+/// the atlas's own size for its output, which a browser page's memory keeps for good.
+const PACK_PIECE: usize = 4 << 20;
+/// `raw` compressed, piece by piece, each behind its compressed length.
+fn pack(raw: &[u8]) -> Vec<u8> {
+    let mut out = Vec::new();
+    for piece in raw.chunks(PACK_PIECE) {
+        let packed = lz4_flex::compress_prepend_size(piece);
+        out.extend_from_slice(&(packed.len() as u32).to_le_bytes());
+        out.extend_from_slice(&packed);
+    }
+    out.shrink_to_fit();
+    out
+}
+/// The `size` bytes `pack` compressed, or `None` if `packed` is not them.
+fn unpack(mut packed: &[u8], size: usize) -> Option<Vec<u8>> {
+    let mut out = Vec::with_capacity(size);
+    while let Some((length, rest)) = packed.split_first_chunk::<4>() {
+        let (piece, rest) = rest.split_at_checked(u32::from_le_bytes(*length) as usize)?;
+        out.extend(lz4_flex::decompress_size_prepended(piece).ok()?);
+        packed = rest;
+    }
+    (out.len() == size).then_some(out)
 }
 /// Atlas rows reserved for glyphs rasterized at run time.
 pub const GLYPH_ROWS: u32 = 512;
@@ -900,8 +926,13 @@ fn cit_sprites(
         );
     }
     // Decoded on the threads `pack` decodes the rest on: a big pack names thousands.
-    let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
+    let threads =
+        horizon_threads::available_parallelism().map_or(1, |n| n.get());
     let chunk = ids.len().div_ceil(threads).max(1);
+    // The browser build has one thread and no way to spawn more.
+    if cfg!(all(target_arch = "wasm32", target_os = "unknown")) {
+        return ids.iter().filter_map(|id| cit_sprite(root, id)).collect();
+    }
     std::thread::scope(|scope| {
         let workers: Vec<_> = ids
             .chunks(chunk)
@@ -1144,12 +1175,7 @@ impl HudAtlas {
             return std::borrow::Cow::Borrowed(&self.pixels);
         };
         let size = (self.width * self.height * 4) as usize;
-        std::borrow::Cow::Owned(
-            lz4_flex::decompress_size_prepended(packed.wait())
-                .ok()
-                .filter(|p| p.len() == size)
-                .unwrap_or_else(|| vec![0; size]),
-        )
+        std::borrow::Cow::Owned(unpack(packed.wait(), size).unwrap_or_else(|| vec![0; size]))
     }
     /// Keep the pixels compressed from now on, once a renderer has them: the
     /// window's GPU holds the atlas, and a copy as built only serves a
@@ -1166,10 +1192,10 @@ impl HudAtlas {
         let spawned = std::thread::Builder::new()
             .name("Atlas packing".into())
             .spawn(move || {
-                let _ = job_slot.set(lz4_flex::compress_prepend_size(&job_raw));
+                let _ = job_slot.set(pack(&job_raw));
             });
         if spawned.is_err() {
-            let _ = slot.set(lz4_flex::compress_prepend_size(&raw));
+            let _ = slot.set(pack(&raw));
         }
         self.packed = Some(slot);
     }
@@ -1909,13 +1935,17 @@ impl HudAtlas {
                 gui && defaulted,
             ))
         };
-        let threads = std::thread::available_parallelism().map_or(2, |n| n.get());
+        // The browser build has one thread and no way to spawn more.
+        let threads = horizon_threads::available_parallelism().map_or(2, |n| n.get());
         // The ones to shrink are decoded one at a time, so their full sizes are never all held.
         let (large, others): (Vec<_>, Vec<_>) = files
             .into_iter()
             .partition(|path| smaller.contains_key(path));
         let chunk = others.len().div_ceil(threads).max(1);
-        let mut decoded: Vec<_> = std::thread::scope(|scope| {
+        let mut decoded: Vec<_> = if cfg!(all(target_arch = "wasm32", target_os = "unknown")) {
+            others.iter().filter_map(decode_one).collect()
+        } else {
+            std::thread::scope(|scope| {
             let handles: Vec<_> = others
                 .chunks(chunk)
                 .map(|part| {
@@ -1926,7 +1956,8 @@ impl HudAtlas {
                 .into_iter()
                 .flat_map(|h| h.join().unwrap_or_default())
                 .collect()
-        });
+            })
+        };
         decoded.extend(large.iter().filter_map(decode_one));
         let mut flags = HashMap::new();
         let mut gui_sizes = HashMap::new();
@@ -5200,6 +5231,7 @@ mod tests {
         assert!(result.as_chunks::<4>().0.iter().any(|pixel| pixel[3] != 0));
     }
     use super::*;
+    use horizon_files as fs;
 
     #[test]
     fn consecutive_blur_calls_keep_separate_snapshots() {
@@ -5384,7 +5416,7 @@ mod tests {
 
     #[test]
     fn dumping_the_atlas_writes_its_pixels_and_sprite_rects() {
-        let root = std::env::temp_dir().join("horizon-atlas-dump-test");
+        let root = horizon_files::temp_dir().join("horizon-atlas-dump-test");
         let _ = fs::remove_dir_all(&root);
         let pixels: Vec<u8> = (0..4u8).flat_map(|i| [i, 0, 0, 255]).collect();
         let rect = |u0: f32, v0: f32| Rect {
@@ -5423,7 +5455,7 @@ mod tests {
         // A build with no texels in hand writes no file at all.
         let empty = dump_atlas(&root, "empty", 2, 2, &[], &sprites);
         assert!(empty.is_err());
-        assert!(!root.join("empty.png").exists());
+        assert!(!horizon_files::exists(root.join("empty.png")));
         let _ = fs::remove_dir_all(&root);
     }
 
@@ -5931,8 +5963,8 @@ mod tests {
     fn animated_root() -> PathBuf {
         static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
         let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let root =
-            std::env::temp_dir().join(format!("horizon-atlas-anim-{}-{n}", std::process::id()));
+        let root = horizon_files::temp_dir()
+            .join(format!("horizon-atlas-anim-{}-{n}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         let block = root.join("assets/minecraft/textures/block");
         fs::create_dir_all(&block).unwrap();
@@ -6091,7 +6123,8 @@ mod tests {
     }
     #[test]
     fn content_mod_entity_textures_pack_under_their_namespace() {
-        let root = std::env::temp_dir().join(format!("horizon-atlas-equip-{}", std::process::id()));
+        let root =
+            horizon_files::temp_dir().join(format!("horizon-atlas-equip-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         let equipment = root.join("assets/gems/textures/entity/equipment/humanoid");
         fs::create_dir_all(&equipment).unwrap();
@@ -6252,7 +6285,7 @@ mod tests {
     #[test]
     fn random_entity_variants_pack_under_their_scan_names() {
         let root =
-            std::env::temp_dir().join(format!("horizon-atlas-random-{}", std::process::id()));
+            horizon_files::temp_dir().join(format!("horizon-atlas-random-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         let random = root.join("assets/minecraft/optifine/random/entity/pig");
         fs::create_dir_all(&random).unwrap();
@@ -6398,7 +6431,7 @@ mod tests {
     #[test]
     fn variant_overlays_pack_under_their_names() {
         let root =
-            std::env::temp_dir().join(format!("horizon-atlas-overlay-{}", std::process::id()));
+            horizon_files::temp_dir().join(format!("horizon-atlas-overlay-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         let random = root.join("assets/minecraft/optifine/random/entity/zombie");
         fs::create_dir_all(&random).unwrap();
@@ -6450,7 +6483,8 @@ mod tests {
     /// Variants past the budget, in name order, stay out of the atlas.
     #[test]
     fn random_variants_stop_at_their_budget() {
-        let dir = std::env::temp_dir().join(format!("horizon-atlas-budget-{}", std::process::id()));
+        let dir =
+            horizon_files::temp_dir().join(format!("horizon-atlas-budget-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         let source = ResourceSource::directory(dir.clone());
@@ -6724,7 +6758,7 @@ mod tests {
     #[test]
     fn content_mod_effect_icons_pack_under_their_namespace() {
         let root =
-            std::env::temp_dir().join(format!("horizon-atlas-effect-{}", std::process::id()));
+            horizon_files::temp_dir().join(format!("horizon-atlas-effect-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         let icons = root.join("assets/gems/textures/mob_effect");
         fs::create_dir_all(&icons).unwrap();
@@ -6853,7 +6887,7 @@ mod tests {
     #[test]
     fn a_pack_directory_outside_the_walked_folders_still_packs() {
         let root =
-            std::env::temp_dir().join(format!("horizon-atlas-custom-{}", std::process::id()));
+            horizon_files::temp_dir().join(format!("horizon-atlas-custom-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         let atlases = root.join("assets/minecraft/atlases");
         let custom = root.join("assets/minecraft/textures/custom");
@@ -6919,7 +6953,7 @@ mod tests {
     #[test]
     fn another_namespaces_animated_item_texture_packs_its_first_frame_and_animates() {
         let root =
-            std::env::temp_dir().join(format!("horizon-atlas-ns-anim-{}", std::process::id()));
+            horizon_files::temp_dir().join(format!("horizon-atlas-ns-anim-{}", std::process::id()));
         let atlases = root.join("assets/minecraft/atlases");
         let item = root.join("assets/lobby/textures/item/npc");
         fs::create_dir_all(&atlases).unwrap();
@@ -7128,8 +7162,8 @@ mod tests {
 
     /// A resource root with one plain item texture and these CIT files (relative path, contents).
     fn cit_root(name: &str, files: &[(&str, &str)]) -> PathBuf {
-        let root =
-            std::env::temp_dir().join(format!("horizon-atlas-cit-{name}-{}", std::process::id()));
+        let root = horizon_files::temp_dir()
+            .join(format!("horizon-atlas-cit-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         let item = root.join("assets/minecraft/textures/item");
         fs::create_dir_all(&item).unwrap();
@@ -7485,7 +7519,8 @@ texture=wide",
     }
     #[test]
     fn a_pack_texture_keeps_the_default_textures_gui_size() {
-        let temp = std::env::temp_dir().join(format!("horizon-gui-size-{}", std::process::id()));
+        let temp =
+            horizon_files::temp_dir().join(format!("horizon-gui-size-{}", std::process::id()));
         let (defaults, pack) = (temp.join("defaults"), temp.join("pack"));
         write_png(&defaults, "gui/container/inventory", 256, 256);
         write_png(&defaults, "gui/sprites/widget/button", 200, 20);
@@ -7606,7 +7641,8 @@ texture=wide",
     /// its other textures and vanilla's names stay as they were.
     #[test]
     fn a_content_mods_gui_textures_are_sprites_under_its_namespace() {
-        let root = std::env::temp_dir().join(format!("horizon-mod-gui-{}", std::process::id()));
+        let root =
+            horizon_files::temp_dir().join(format!("horizon-mod-gui-{}", std::process::id()));
         write_png(&root, "gui/container/furnace", 256, 256);
         let png = |rel: &str, w: u32, h: u32| {
             let path = root.join(rel);
@@ -8157,7 +8193,7 @@ texture=wide",
     /// A synthetic default font: two 8x8 glyphs, 3 and 5 pixels wide.
     fn two_glyph_font(name: &str) -> std::path::PathBuf {
         let root =
-            std::env::temp_dir().join(format!("horizon-fonts-{name}-{}", std::process::id()));
+            horizon_files::temp_dir().join(format!("horizon-fonts-{name}-{}", std::process::id()));
         let font = root.join("assets/minecraft/font");
         let textures = root.join("assets/minecraft/textures/font");
         fs::create_dir_all(&font).unwrap();
@@ -8427,7 +8463,8 @@ texture=wide",
     fn name_tags_draw_bold_text_and_tall_glyphs_like_any_text() {
         // `ascii.png`'s 8x8 'a' (4 pixels wide) and `accented.png`'s 9x12
         // 'й' (height 12, ascent 10: the breve above the line), 7 wide.
-        let root = std::env::temp_dir().join(format!("horizon-name-tag-{}", std::process::id()));
+        let root =
+            horizon_files::temp_dir().join(format!("horizon-name-tag-{}", std::process::id()));
         let textures = root.join("assets/minecraft/textures/font");
         fs::create_dir_all(root.join("assets/minecraft/font")).unwrap();
         fs::create_dir_all(&textures).unwrap();
@@ -8491,7 +8528,7 @@ texture=wide",
         // A synthetic resource tree exercises loading and painting together.
         // No Minecraft installation or GPU is needed for this regression test.
         let root =
-            std::env::temp_dir().join(format!("horizon-effect-icons-{}", std::process::id()));
+            horizon_files::temp_dir().join(format!("horizon-effect-icons-{}", std::process::id()));
         for (name, size) in [
             ("mob_effect/levitation", 18),
             ("gui/sprites/hud/effect_background", 24),

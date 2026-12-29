@@ -7,7 +7,7 @@ mod pack_drop;
 
 use horizon_core::java_number::{float_to_string, format_fixed2};
 use horizon_optifine::better_grass::Mode as BetterGrassMode;
-use std::time::Instant;
+use web_time::Instant;
 
 pub use crate::settings::Opt;
 
@@ -1631,6 +1631,8 @@ pub enum Page {
     /// The built-in music tracks, by situation: play one, turn any off
     /// (vanilla's `minecraft:audio/background_music` pools).
     Music,
+    /// The HUD's corner boxes: move or hide each one (`corner_layout`).
+    HudBoxes,
 }
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Act {
@@ -1642,6 +1644,11 @@ pub(crate) enum Act {
     Key(&'static str),
     ResetKey(&'static str),
     ResetKeys,
+    /// A HUD box (its corner's index in `Corner::ALL` and its place in the stack) moved by a step in x and y.
+    HudNudge(usize, usize, i8, i8),
+    HudHide(usize, usize),
+    HudReset(usize, usize),
+    HudResetAll,
     /// PvP & HUD's PvP preset (`pvp::apply_preset`).
     PvpPreset,
     /// PvP & HUD's Edit HUD button.
@@ -1937,7 +1944,7 @@ pub struct OptionsUi {
     additional_data_pack_infos: Vec<crate::pack_screen::PackInfo>,
     /// The folder's entries when its packs were listed, and when they were
     /// last compared with it.
-    data_pack_stamp: (Vec<(String, Option<std::time::SystemTime>)>, Instant),
+    data_pack_stamp: (Vec<(String, Option<web_time::SystemTime>)>, Instant),
     /// A reload failure, dismissed before returning to the current page.
     pub resource_error: Option<String>,
     /// The title over `resource_error`, when it is not `resourcePack.load_fail`
@@ -2794,6 +2801,7 @@ impl OptionsUi {
             Page::ModBrowser => "horizon.mods.browse.title",
             Page::ModProject => "horizon.mods.browse.project",
             Page::NativeMod(_) => "Mod Settings",
+            Page::HudBoxes => "HUD Boxes",
             Page::Added(i) => pages::title(i),
             Page::ShaderPacks => "horizon.pages.shader_packs",
             Page::ShaderOptions => "horizon.pages.shader_options",
@@ -3459,6 +3467,49 @@ impl OptionsUi {
                 rows
             }
             Page::Font => pairs(&[Opt::ForceUnicode, Opt::JapaneseGlyphs]),
+            Page::HudBoxes => {
+                if s.hud_boxes.is_empty() {
+                    return vec![Row::Note(
+                        "Open a world: the boxes the HUD draws are listed here.".into(),
+                    )];
+                }
+                let mut rows = vec![Row::Note(
+                    "Nudge or hide each box. A hidden box can be shown again here.".into(),
+                )];
+                for b in &s.hud_boxes {
+                    let c = crate::extras::Corner::ALL
+                        .iter()
+                        .position(|x| *x == b.corner)
+                        .unwrap_or(0);
+                    let tweak = s.hud_layout.tweak(b.corner, b.nth);
+                    rows.push(Row::Note(format!(
+                        "{} #{}: {}x{}{}",
+                        b.corner.label(),
+                        b.nth + 1,
+                        b.rect[2] as i32,
+                        b.rect[3] as i32,
+                        if tweak.hidden { " (hidden)" } else { "" }
+                    )));
+                    let go =
+                        |label: &str, act: Act| button(0.0, 0.0, 150.0, Text::literal(label), act);
+                    rows.push(Row::Buttons(
+                        go("Left", Act::HudNudge(c, b.nth, -1, 0)),
+                        Some(go("Right", Act::HudNudge(c, b.nth, 1, 0))),
+                    ));
+                    rows.push(Row::Buttons(
+                        go("Up", Act::HudNudge(c, b.nth, 0, -1)),
+                        Some(go("Down", Act::HudNudge(c, b.nth, 0, 1))),
+                    ));
+                    rows.push(Row::Buttons(
+                        go(
+                            if tweak.hidden { "Show" } else { "Hide" },
+                            Act::HudHide(c, b.nth),
+                        ),
+                        Some(go("Reset", Act::HudReset(c, b.nth))),
+                    ));
+                }
+                rows
+            }
             Page::ModBrowser => self.mod_browser_rows(),
             Page::ModProject => self.mod_project_rows(),
             Page::NativeMod(i) => self.native_rows(s, i),
@@ -3920,6 +3971,34 @@ impl OptionsUi {
                             self.selected_key = Some(MOD_KEY);
                             self.selected_mod_key = Some((*i, *k));
                             self.pending_mod_key = None;
+                        }
+                        Act::HudNudge(c, nth, dx, dy) => {
+                            if let Some(corner) = crate::extras::Corner::ALL.get(*c).copied() {
+                                let step = crate::corner_layout::STEP * 2.0;
+                                s.hud_layout.nudge(
+                                    corner,
+                                    *nth,
+                                    f32::from(*dx) * step,
+                                    f32::from(*dy) * step,
+                                );
+                                events.push(Event::Changed);
+                            }
+                        }
+                        Act::HudHide(c, nth) => {
+                            if let Some(corner) = crate::extras::Corner::ALL.get(*c).copied() {
+                                s.hud_layout.toggle_hidden(corner, *nth);
+                                events.push(Event::Changed);
+                            }
+                        }
+                        Act::HudReset(c, nth) => {
+                            if let Some(corner) = crate::extras::Corner::ALL.get(*c).copied() {
+                                s.hud_layout.reset(corner, *nth);
+                                events.push(Event::Changed);
+                            }
+                        }
+                        Act::HudResetAll => {
+                            s.hud_layout.reset_all();
+                            events.push(Event::Changed);
                         }
                         Act::ResetModKey(i, k) => {
                             if let Some((id, mapping)) = mod_mapping(s, *i, *k) {
@@ -5033,6 +5112,34 @@ impl OptionsUi {
                             self.selected_key = Some(MOD_KEY);
                             self.selected_mod_key = Some((i, k));
                             self.pending_mod_key = None;
+                        }
+                        Act::HudNudge(c, nth, dx, dy) => {
+                            if let Some(corner) = crate::extras::Corner::ALL.get(c).copied() {
+                                let step = crate::corner_layout::STEP * 2.0;
+                                s.hud_layout.nudge(
+                                    corner,
+                                    nth,
+                                    f32::from(dx) * step,
+                                    f32::from(dy) * step,
+                                );
+                                events.push(Event::Changed);
+                            }
+                        }
+                        Act::HudHide(c, nth) => {
+                            if let Some(corner) = crate::extras::Corner::ALL.get(c).copied() {
+                                s.hud_layout.toggle_hidden(corner, nth);
+                                events.push(Event::Changed);
+                            }
+                        }
+                        Act::HudReset(c, nth) => {
+                            if let Some(corner) = crate::extras::Corner::ALL.get(c).copied() {
+                                s.hud_layout.reset(corner, nth);
+                                events.push(Event::Changed);
+                            }
+                        }
+                        Act::HudResetAll => {
+                            s.hud_layout.reset_all();
+                            events.push(Event::Changed);
                         }
                         Act::ResetModKey(i, k) => {
                             if let Some((id, mapping)) = mod_mapping(s, i, k) {
@@ -7196,6 +7303,70 @@ mod tests {
         assert_eq!(key_label(&mut ui, &s).unwrap().0, "[ R ]");
         let saved = crate::mod_list::ModList::parse(&s.mods.serialize());
         assert_eq!(saved.keys_of("zoom"), vec![("zoom", "key.keyboard.r")]);
+    }
+
+    fn hud_box_button(
+        ui: &mut OptionsUi,
+        s: &Settings,
+        size: (f32, f32),
+        want: Act,
+    ) -> Option<(f32, f32)> {
+        let (widgets, ..) = ui.layout(s, size.0, size.1);
+        widgets.into_iter().find_map(|w| match w.kind {
+            WKind::Button { act, .. } if act == want => Some((w.x, w.y)),
+            _ => None,
+        })
+    }
+
+    #[test]
+    fn the_hud_boxes_page_moves_hides_and_resets_a_box() {
+        let atlas = atlas();
+        let mut s = Settings::default();
+        let mut ui = OptionsUi::default();
+        let size = (480.0, 900.0);
+        s.hud_boxes.push(crate::corner_layout::Placed {
+            corner: crate::extras::Corner::TopLeft,
+            nth: 0,
+            rect: [2.0, 2.0, 60.0, 12.0],
+        });
+        ui.show(Page::HudBoxes);
+        let press = |ui: &mut OptionsUi, s: &mut Settings, act: Act| {
+            let (x, y) = hud_box_button(ui, s, size, act).expect("the button is on the page");
+            ui.click(s, &atlas, x + 1.0, y + 1.0, size, [480, 900], false, false)
+        };
+        let events = press(&mut ui, &mut s, Act::HudNudge(0, 0, 1, 0));
+        assert!(events.contains(&Event::Changed));
+        press(&mut ui, &mut s, Act::HudNudge(0, 0, 0, 1));
+        let tweak = s.hud_layout.tweak(crate::extras::Corner::TopLeft, 0);
+        assert_eq!((tweak.dx, tweak.dy), (4.0, 4.0));
+        press(&mut ui, &mut s, Act::HudHide(0, 0));
+        assert!(s.hud_layout.tweak(crate::extras::Corner::TopLeft, 0).hidden);
+        press(&mut ui, &mut s, Act::HudReset(0, 0));
+        assert!(s.hud_layout.is_default());
+    }
+
+    #[test]
+    fn the_hud_boxes_page_says_so_when_no_box_was_drawn_and_settings_link_to_it() {
+        let mut s = Settings::default();
+        let mut ui = OptionsUi::default();
+        ui.show(Page::HudBoxes);
+        let (widgets, ..) = ui.layout(&s, 480.0, 400.0);
+        let lines: Vec<String> = widgets
+            .iter()
+            .filter_map(|w| match &w.kind {
+                WKind::Text { text, .. } => Some(text.plain()),
+                _ => None,
+            })
+            .collect();
+        assert!(
+            lines.iter().any(|l| l.contains("Open a world")),
+            "{lines:?}"
+        );
+        ui.show(Page::Horizon);
+        assert!(
+            hud_box_button(&mut ui, &s, (480.0, 400.0), Act::Push(Page::HudBoxes)).is_some(),
+            "Horizon Settings opens the HUD boxes page"
+        );
     }
 
     fn mode(width: i32, rate: f32) -> crate::window::VideoMode {
@@ -9465,6 +9636,8 @@ mod tests {
                 Page::SplitSetup,
                 Page::ModBrowser,
                 Page::Agent,
+                // The web port's page.
+                Page::HudBoxes,
             ]
         );
         // No AI greys AI Agent... out and moves neither it nor the switch (#18635).

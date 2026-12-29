@@ -15,6 +15,10 @@ use known_packs::{fill_known_entries, select_known_packs, type_attribute_values}
 #[path = "net/mod_packet_tests.rs"]
 mod mod_packet_tests;
 pub(crate) mod queued_writer;
+#[cfg_attr(
+    all(target_arch = "wasm32", target_os = "unknown"),
+    allow(unused_imports)
+)]
 mod server_version;
 use horizon_protocol::{
     PROTOCOL_VERSION,
@@ -31,8 +35,10 @@ use horizon_protocol::{
 };
 use queued_writer::QueuedWriter;
 pub use queued_writer::{PreparedPacket, PreparedPayload};
-#[cfg(test)]
+#[cfg(any(test, all(target_arch = "wasm32", target_os = "unknown")))]
 use std::sync::mpsc::channel;
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+use std::sync::mpsc::{Receiver, Sender};
 use std::{
     collections::{HashMap, VecDeque},
     sync::{
@@ -55,6 +61,82 @@ use horizon_hooks::tunnel;
 /// connection (`TransferState`), so a proxy's backend switch keeps them.
 pub type Cookies = Arc<Mutex<HashMap<String, Vec<u8>>>>;
 
+/// The write half of a connection.
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+type NetWriter = QueuedWriter;
+/// The write half of a browser connection: the packets wait in a queue the
+/// page's connection task sends from (a page has no blocking socket).
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+pub struct NetWriter {
+    out: Sender<Vec<u8>>,
+    cancel: Arc<AtomicBool>,
+    /// The connection task's translation, once it knows the server's release.
+    adapter: WebAdapter,
+}
+/// An older release's translation, shared with the browser's connection task.
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+pub type WebAdapter = Arc<std::sync::OnceLock<Arc<horizon_protocol::adapter::Session>>>;
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+impl NetWriter {
+    pub fn send(&mut self, body: &[u8]) -> Result<(), String> {
+        self.out
+            .send(body.to_vec())
+            .map_err(|_| "Disconnected".to_owned())
+    }
+    pub fn shutdown(&self) {
+        self.cancel.store(true, Ordering::Relaxed);
+    }
+    fn server_version(&self) -> horizon_protocol::adapter::ServerVersion {
+        self.adapter
+            .get()
+            .map_or(horizon_protocol::adapter::ServerVersion::Current, |a| {
+                a.version
+            })
+    }
+    fn biome_seed(&self) -> Option<i64> {
+        self.adapter.get().map(|a| a.biome_seed())
+    }
+    fn legacy_secure_chat_enforcement(&self) -> Option<bool> {
+        self.adapter
+            .get()
+            .and_then(|a| a.legacy_secure_chat_enforcement())
+    }
+}
+/// What the browser's connection task is given (`Session::connect`): it
+/// logs in and plays as `run` does, answering with `send`'s events, and
+/// sends the packets that arrive on `outgoing` once `configuring` is false.
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+pub struct WebConnect {
+    pub address: String,
+    pub name: String,
+    pub info: cfg::ClientInformation,
+    pub lang: Arc<Language>,
+    pub send: ingress::Producer<Event>,
+    pub outgoing: Receiver<Vec<u8>>,
+    pub configuring: Arc<AtomicBool>,
+    pub play_epoch: Arc<AtomicU64>,
+    pub cancel: Arc<AtomicBool>,
+    pub cookies: Cookies,
+    pub transferred: bool,
+    /// Single player's integrated server: its end of the memory connection,
+    /// in place of a socket to `address`.
+    pub local: Option<horizon_protocol::connection::Pipe>,
+    /// The game's resources, which a Horizon server's content check hashes.
+    pub resources: Arc<ItemData>,
+    /// Where far terrain tiles go (`crate::lod_net`).
+    pub far: Arc<crate::lod_net::Inbox>,
+    /// Set by the task for a server on an older release.
+    pub adapter: WebAdapter,
+}
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+pub type WebConnector = fn(WebConnect);
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+static WEB_CONNECTOR: std::sync::OnceLock<WebConnector> = std::sync::OnceLock::new();
+/// The page registers how connections run in the browser.
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+pub fn set_web_connector(connector: WebConnector) {
+    let _ = WEB_CONNECTOR.set(connector);
+}
 /// The most distinct cookie keys one client keeps, across transfers. A proxy
 /// stores a handful (a session, forwarding data); 256 is generous headroom
 /// and bounds a server minting a fresh key per packet.
@@ -287,7 +369,7 @@ pub struct Session {
     events: ingress::Consumer<Event>,
     payload_events: ingress::Producer<Event>,
     payloads: Arc<crate::raw_payloads::Transport>,
-    writer: Arc<Mutex<Option<QueuedWriter>>>,
+    writer: Arc<Mutex<Option<NetWriter>>>,
     /// The connection is in configuration (else in play). Changed only
     /// with `writer` locked, as the packet that switches is sent.
     configuring: Arc<AtomicBool>,
@@ -360,7 +442,7 @@ impl Session {
     pub fn server_version(&self) -> horizon_protocol::adapter::ServerVersion {
         self.writer.lock().unwrap().as_ref().map_or(
             horizon_protocol::adapter::ServerVersion::Current,
-            QueuedWriter::server_version,
+            NetWriter::server_version,
         )
     }
 
@@ -371,7 +453,7 @@ impl Session {
             .lock()
             .unwrap()
             .as_ref()
-            .and_then(QueuedWriter::biome_seed)
+            .and_then(NetWriter::biome_seed)
     }
 
     /// Secure-chat enforcement synchronized later than login on older servers.
@@ -380,7 +462,7 @@ impl Session {
             .lock()
             .unwrap()
             .as_ref()
-            .and_then(QueuedWriter::legacy_secure_chat_enforcement)
+            .and_then(NetWriter::legacy_secure_chat_enforcement)
     }
 
     /// Start connecting in the background, as `auth`'s account when there is one.
@@ -501,7 +583,7 @@ impl Session {
             .cloned()
             .unwrap_or_else(|_| crate::raw_payloads::Transport::empty());
         let thread_payloads = payloads.clone();
-        let writer: Arc<Mutex<Option<QueuedWriter>>> = Arc::new(Mutex::new(None));
+        let writer: Arc<Mutex<Option<NetWriter>>> = Arc::new(Mutex::new(None));
         let configuring = Arc::new(AtomicBool::new(true));
         let play_epoch = Arc::new(AtomicU64::new(0));
         let client_play_epoch = Arc::new(AtomicU64::new(0));
@@ -581,6 +663,71 @@ impl Session {
         let cancelled = Arc::new(AtomicBool::new(false));
         let thread_cancelled = cancelled.clone();
         let (address_owned, name_owned) = (address.to_owned(), name.to_owned());
+        // A page has no thread to block on a socket: its connection is a task
+        // that sends from a queue (`NetWriter`) and answers with events.
+        #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+        {
+            let (out, outgoing) = channel();
+            let cancel = Arc::new(AtomicBool::new(false));
+            let adapter = WebAdapter::default();
+            *writer.lock().unwrap() = Some(NetWriter {
+                out,
+                cancel: cancel.clone(),
+                adapter: adapter.clone(),
+            });
+            match WEB_CONNECTOR.get() {
+                Some(connect) => connect(WebConnect {
+                    address: address_owned,
+                    name: name_owned,
+                    info,
+                    lang,
+                    send,
+                    outgoing,
+                    configuring: configuring.clone(),
+                    play_epoch: play_epoch.clone(),
+                    cancel,
+                    cookies: cookies.clone(),
+                    transferred,
+                    local,
+                    resources,
+                    far: far.clone(),
+                    adapter,
+                }),
+                None => {
+                    let _ = send.send(Event::Disconnected {
+                        reason: "Joining servers is not set up in this browser".into(),
+                        key: None,
+                        from_server: true,
+                        exception: None,
+                    });
+                }
+            }
+            let _ = (auth, thread_writer, thread_counters, thread_cookies);
+            let _ = (thread_configuring, thread_far, lan);
+            let _ = (captured_payloads, thread_payloads, thread_recorder);
+            return Self {
+                events,
+                payload_events,
+                payloads,
+                writer,
+                configuring,
+                thread: None,
+                address: address.to_owned(),
+                name: name.to_owned(),
+                counters,
+                cookies,
+                debug: false,
+                far,
+                recorder,
+                serial: next_serial(),
+                reached: Arc::new(AtomicU8::new(Reached::Connecting as u8)),
+                play_epoch,
+                client_play_epoch,
+                cancelled,
+            };
+        }
+        #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+        {
         // Payload handlers of wasm mods run on this thread (the client's network root).
         let thread = horizon_guest_stack::spawn("horizon-net".into(), move || {
             horizon_threads::favour_current();
@@ -649,6 +796,7 @@ impl Session {
             reached,
             cancelled,
         }
+        }
     }
     /// Validate an untrusted mod packet once, reserve its physical writer credit,
     /// and return an invisible root-publication record. This is not Session::send:
@@ -692,14 +840,23 @@ impl Session {
         let mut encoded = Writer::new();
         encoded.varint(id);
         encoded.bytes(&packet.body);
-        let writer = self
-            .writer
-            .lock()
-            .unwrap()
-            .as_ref()
-            .cloned()
-            .ok_or(SendPacketError::NotConnected)?;
-        writer.prepare_packet(encoded.data)
+        // A page's connection has no writer thread to reserve a place in.
+        #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+        {
+            let _ = encoded;
+            Err(SendPacketError::NotConnected)
+        }
+        #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+        {
+            let writer = self
+                .writer
+                .lock()
+                .unwrap()
+                .as_ref()
+                .cloned()
+                .ok_or(SendPacketError::NotConnected)?;
+            writer.prepare_packet(encoded.data)
+        }
     }
     /// Publish clientbound events into a fixture session without a socket.
     #[cfg(feature = "test-payload-probe")]
@@ -772,8 +929,13 @@ impl Session {
     }
     /// Physical reply target, preserving this session's ordered event stream.
     pub fn payload_endpoint(&self) -> crate::raw_payloads::Endpoint {
+        // A page's connection task takes no mod payloads: a reply finds no writer.
+        #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+        let writer = Arc::default();
+        #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+        let writer = self.writer.clone();
         crate::raw_payloads::Endpoint::client(
-            self.writer.clone(),
+            writer,
             self.configuring.clone(),
             self.payloads.clone(),
             self.payload_events.clone(),
@@ -797,6 +959,13 @@ impl Session {
         {
             return Err(mod_api::PayloadSendError::WrongProtocol(id.clone()));
         }
+        // As `prepare_mod_packet`: a page's connection has no writer thread.
+        #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+        {
+            let _ = (writer, body);
+            Err(mod_api::PayloadSendError::Disconnected)
+        }
+        #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
         writer
             .as_ref()
             .ok_or(mod_api::PayloadSendError::Disconnected)?
@@ -991,14 +1160,14 @@ pub fn logged_reason(reason: &str, key: Option<&str>) -> String {
 /// The relay the player set (`friendsRelay` in horizon.txt, beside
 /// options.txt), else the resolver's (`HORIZON_RELAY_URL`). None by default.
 pub fn friends_relay_setting() -> Option<String> {
-    let dir = std::env::current_dir().ok()?;
+    let dir = horizon_files::current_dir().ok()?;
     crate::ui_theme::preference(&dir, "friendsRelay")
         .filter(|r| !r.is_empty())
         .or_else(|| horizon_hooks::engine::tunnel().and_then(|r| r.relay_from_env()))
 }
 /// Remember the relay typed on Join a friend (empty forgets it).
 pub fn save_friends_relay(relay: &str) {
-    if let Ok(dir) = std::env::current_dir() {
+    if let Ok(dir) = horizon_files::current_dir() {
         crate::ui_theme::set_preference(&dir, "friendsRelay", (!relay.is_empty()).then_some(relay));
     }
 }
@@ -1006,6 +1175,7 @@ pub fn save_friends_relay(relay: &str) {
 /// Reach the friend's world from the code (directly, or through a relay)
 /// and open the tunnel: the loopback address to connect to, and the token to send on it first.
 /// Without a resolver (a build without Play with Friends) the address is refused, never retried.
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 fn join_friend(
     code: &str,
     lang: &Language,
@@ -1036,7 +1206,7 @@ fn join_friend(
     Ok(("127.0.0.1".to_owned(), opened.port, opened.token))
 }
 
-fn status(send: &ingress::Producer<Event>, text: &str) {
+pub fn status(send: &ingress::Producer<Event>, text: &str) {
     let _ = send.send(Event::Status(text.to_owned()));
 }
 
@@ -1044,7 +1214,7 @@ fn status(send: &ingress::Producer<Event>, text: &str) {
 pub const NOT_SIGNED_IN: &str = "This server is in online mode. Sign in with your Microsoft account in the Horizon launcher to join it.";
 
 /// A translation, or the key itself (Language.getOrDefault).
-fn tr(lang: &Language, key: &str) -> String {
+pub fn tr(lang: &Language, key: &str) -> String {
     lang.get(key).cloned().unwrap_or_else(|| key.to_owned())
 }
 
@@ -1062,7 +1232,7 @@ pub struct Reason {
     pub exception: Option<String>,
 }
 impl Reason {
-    fn plain(text: impl Into<String>) -> Self {
+    pub fn plain(text: impl Into<String>) -> Self {
         Self {
             text: text.into(),
             key: None,
@@ -1078,7 +1248,7 @@ impl Reason {
         }
     }
     /// A vanilla key's text in the session's language, with the key.
-    fn keyed(key: &str, lang: &Language) -> Self {
+    pub fn keyed(key: &str, lang: &Language) -> Self {
         Self {
             text: tr(lang, key),
             key: Some(key.to_owned()),
@@ -1086,7 +1256,7 @@ impl Reason {
         }
     }
     /// A Horizon key's text with a `%s` argument filled.
-    fn keyed_arg(key: &str, lang: &Language, arg: &str) -> Self {
+    pub fn keyed_arg(key: &str, lang: &Language, arg: &str) -> Self {
         let mut r = Self::keyed(key, lang);
         r.text = r.text.replacen("%s", arg, 1);
         r
@@ -1118,7 +1288,7 @@ impl Reason {
     /// A server's disconnect component: the resolved text and the
     /// `translate` key when the component named one (servers' literal
     /// kicks have none; their text is the server's own language).
-    fn component(reason_json: &str, lang: &Language) -> Self {
+    pub fn component(reason_json: &str, lang: &Language) -> Self {
         match serde_json::from_str::<serde_json::Value>(reason_json) {
             Ok(v) => {
                 let text = json_text(&v, lang);
@@ -1144,7 +1314,7 @@ impl Reason {
     }
     /// The play/configuration phases' disconnect: the reason arrives as
     /// an NBT component.
-    fn tag(tag: &Tag, lang: &Language) -> Self {
+    pub fn tag(tag: &Tag, lang: &Language) -> Self {
         let key = match tag {
             Tag::Compound(map) => map
                 .get(&JavaString::from("translate"))
@@ -1371,6 +1541,7 @@ fn aborted(lang: &Language) -> Reason {
     Reason::keyed("connect.aborted", lang)
 }
 
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 /// Wait out one 429 on the connecting screen, counting down in its status
 /// text (its Cancel button stays up the whole time); Err is the player's
 /// cancel, which ends the wait at once.
@@ -1392,6 +1563,7 @@ fn wait_out_rate_limit(
     .map_err(|()| aborted(lang))
 }
 
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 /// `ClientHandshakePacketListenerImpl.authenticateServer`, waiting out a 429
 /// where one is owed: on a fresh socket the wait (and the fresh handshake
 /// after it) is the caller's, so the 429 comes back as `Ok(Some(error))`;
@@ -1442,6 +1614,7 @@ fn join_server_waiting(
     }
 }
 
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 /// How one login attempt on a fresh socket ended ([`login_once`]).
 enum LoginAttempt {
     /// Logged in: the connection and its profile, for the configuration
@@ -1454,6 +1627,7 @@ enum LoginAttempt {
     RateLimited(crate::auth::JoinError),
 }
 
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 /// One login on one socket (`ClientHandshakePacketListenerImpl.handleHello`):
 /// connect, handshake, and log in. Err is a
 /// terminal failure; Ok says how the attempt ended. A 429 the caller
@@ -1804,6 +1978,7 @@ fn login_once(
     }
 }
 
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 /// `ClientHandshakePacketListenerImpl.handleHello`: the whole connection.
 /// Ok: why it ended for good (the server's reason, or
 /// a refusal no retry fixes); Err: the connection failed.
@@ -2092,7 +2267,7 @@ impl KeepAliveLookahead {
         map_refusal: impl FnOnce(ingress::Refused<Event>) -> Reason,
     ) -> Result<(), Reason> {
         let mut last_bytes_in = reader.counters.bytes_in.load(Ordering::Relaxed);
-        let mut last_byte_at = std::time::Instant::now();
+        let mut last_byte_at = web_time::Instant::now();
         loop {
             match send.prepare(event) {
                 Ok(prepared) => return prepared.publish().map_err(map_refusal),
@@ -2106,13 +2281,13 @@ impl KeepAliveLookahead {
             if self.deferred_bytes >= KEEPALIVE_LOOKAHEAD_BYTES {
                 return send.send_waiting(event).map_err(map_refusal);
             }
-            let poll_deadline = std::time::Instant::now() + KEEPALIVE_POLL_INTERVAL;
+            let poll_deadline = web_time::Instant::now() + KEEPALIVE_POLL_INTERVAL;
             let _ = reader.set_deadline(Some(poll_deadline), KEEPALIVE_POLL_INTERVAL);
             let read = reader.recv();
             let now_bytes = reader.counters.bytes_in.load(Ordering::Relaxed);
             if now_bytes != last_bytes_in {
                 last_bytes_in = now_bytes;
-                last_byte_at = std::time::Instant::now();
+                last_byte_at = web_time::Instant::now();
             }
             match read {
                 Ok((id, payload)) => {
@@ -2243,9 +2418,10 @@ fn decode_legacy_player_position(payload: &[u8]) -> Option<play::PlayerPosition>
     })
 }
 
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 fn receive_play(
     reader: &mut ConnReader,
-    shared_writer: &Arc<Mutex<Option<QueuedWriter>>>,
+    shared_writer: &Arc<Mutex<Option<NetWriter>>>,
     configuring: &Arc<AtomicBool>,
     play_epoch: &Arc<AtomicU64>,
     lang: &Language,
@@ -2791,9 +2967,10 @@ fn receive_application(
 
 /// The configuration phase: registries, tags and known packs until the
 /// server finishes it (ClientConfigurationPacketListenerImpl).
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 fn configure(
     reader: &mut ConnReader,
-    writer: &Arc<Mutex<Option<QueuedWriter>>>,
+    writer: &Arc<Mutex<Option<NetWriter>>>,
     configuring: &Arc<AtomicBool>,
     lang: &Language,
     send: &ingress::Producer<Event>,
@@ -3156,14 +3333,14 @@ fn brand_event(payload: &cfg::CustomPayload) -> Option<Event> {
 }
 
 #[horizon_mod_api_macros::replaceable]
-fn receive_brand(payload: &cfg::CustomPayload, send: &ingress::Producer<Event>) {
+pub fn receive_brand(payload: &cfg::CustomPayload, send: &ingress::Producer<Event>) {
     if let Some(event) = brand_event(payload) {
         let _ = send.send(event);
     }
 }
 
 /// `ClientBrandRetriever.getClientModName`: vanilla's default client brand.
-fn brand() -> Vec<u8> {
+pub fn brand() -> Vec<u8> {
     let mut w = horizon_protocol::buf::Writer::new();
     w.string("vanilla");
     w.data
@@ -3289,6 +3466,31 @@ pub fn load_language(resources: &std::path::Path) -> Language {
         .clone()
 }
 
+/// What a status ping gives: the server's status JSON and the round trip time
+/// in milliseconds.
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+pub type PingResult = Result<(serde_json::Value, u128), String>;
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+pub type PingResult = Result<(serde_json::Value, u128), horizon_protocol::Error>;
+/// Called once with a ping's result, whenever it comes.
+pub type PingDone = Box<dyn FnOnce(PingResult)>;
+/// Starts a ping that finishes later: the browser build has no threads to
+/// block, so the page supplies one that runs on its event loop.
+pub type PingStarter = fn(String, Duration, PingDone);
+static PING_STARTER: std::sync::OnceLock<PingStarter> = std::sync::OnceLock::new();
+/// The page registers how pings run in the browser.
+pub fn set_ping_starter(starter: PingStarter) {
+    let _ = PING_STARTER.set(starter);
+}
+/// Ping `address` in the background and call `done` with the result. This is
+/// how the browser build pings; native code uses [`ping`] on a thread.
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+pub fn start_ping(address: &str, timeout: Duration, done: PingDone) {
+    match PING_STARTER.get() {
+        Some(start) => start(address.to_owned(), timeout, done),
+        None => done(Err("Pinging servers is not set up in this browser".into())),
+    }
+}
 /// Ask a server for its status (ServerStatusPinger): MOTD, players and the
 /// round trip time in milliseconds.
 /// A host name that resolves to nothing fails with [`horizon_protocol::Error::is_unknown_host`].
@@ -3299,7 +3501,7 @@ pub fn ping(
     use horizon_protocol::packets::status;
     let (mut c, json) = status_exchange(address, timeout)?;
     server_version::remember(address, &json);
-    let start = std::time::Instant::now();
+    let start = web_time::Instant::now();
     c.send(&status::Serverbound::PingRequest(status::Ping { time: 1 }).encode())?;
     let _ = c.recv()?;
     Ok((json, start.elapsed().as_millis()))
@@ -5382,7 +5584,7 @@ mod tests {
                 reached: Arc::default(),
                 cancelled: Arc::new(AtomicBool::new(false)),
             };
-            let started = std::time::Instant::now();
+            let started = web_time::Instant::now();
             if explicit_disconnect {
                 session.disconnect();
                 session.disconnect(); // Repeated cleanup is harmless.
@@ -5421,7 +5623,7 @@ mod tests {
         let _looks = crate::mobs::pack_variants::looks_test_guard();
         use crate::lan::{Lan, NetConfig, NetEvent, data::SyncData};
         use horizon_protocol::packets::play::{Clientbound as C, Serverbound as S};
-        use std::time::Instant;
+        use web_time::Instant;
 
         let (root, data) = empty_item_data("export-fence");
         let lan = Lan::start_with(
@@ -5790,8 +5992,8 @@ mod tests {
         // The loop turns `configuring` after the acknowledgement is queued, so the
         // store can land just after the reply reaches this side: wait for it instead
         // of racing it (a loaded machine runs the two out of order).
-        let deadline = std::time::Instant::now() + WAIT;
-        while !play.configuring.load(Ordering::Acquire) && std::time::Instant::now() < deadline {
+        let deadline = web_time::Instant::now() + WAIT;
+        while !play.configuring.load(Ordering::Acquire) && web_time::Instant::now() < deadline {
             std::thread::sleep(Duration::from_millis(1));
         }
         assert!(
@@ -5922,9 +6124,9 @@ mod tests {
         assert_eq!(next(&mut play), terrain(2));
 
         // Back, once the closed store's writer has written the chunk.
-        let deadline = std::time::Instant::now() + WAIT;
+        let deadline = web_time::Instant::now() + WAIT;
         while configured(&mut play, Some(5)) != Some(vec![77]) {
-            assert!(std::time::Instant::now() < deadline, "never written");
+            assert!(web_time::Instant::now() < deadline, "never written");
             std::thread::sleep(Duration::from_millis(5));
         }
         play.send(reference);
@@ -6071,9 +6273,9 @@ mod tests {
         // A delayed answer to the configuration screen must also stay off the wire.
         session.accept_code_of_conduct();
         session.send(tick_end.clone());
-        let deadline = std::time::Instant::now() + WAIT;
+        let deadline = web_time::Instant::now() + WAIT;
         let mut reconfigured_epoch = None;
-        while std::time::Instant::now() < deadline {
+        while web_time::Instant::now() < deadline {
             for receipt in session.poll() {
                 let (event, _credit) = receipt.into_parts();
                 if let Event::Reconfigured(epoch, _) = event {
@@ -6726,8 +6928,8 @@ mod tests {
             "a bundled brand was published before the bundle closed"
         );
         server.send(&delimiter).unwrap();
-        let deadline = std::time::Instant::now() + Duration::from_secs(5);
-        while events.stats().queued_items == 0 && std::time::Instant::now() < deadline {
+        let deadline = web_time::Instant::now() + Duration::from_secs(5);
+        while events.stats().queued_items == 0 && web_time::Instant::now() < deadline {
             std::thread::sleep(Duration::from_millis(10));
         }
         let turn = events.take_turn();
@@ -6753,8 +6955,8 @@ mod tests {
         );
         // A brand outside a bundle is still published directly.
         server.send(&brand_payload).unwrap();
-        let deadline = std::time::Instant::now() + Duration::from_secs(5);
-        while events.stats().queued_items == 0 && std::time::Instant::now() < deadline {
+        let deadline = web_time::Instant::now() + Duration::from_secs(5);
+        while events.stats().queued_items == 0 && web_time::Instant::now() < deadline {
             std::thread::sleep(Duration::from_millis(10));
         }
         let turn = events.take_turn();
@@ -7062,8 +7264,8 @@ mod tests {
         // visible, and a closed one is never visible in parts.
         assert!(events.take_turn().is_empty(), "an open bundle was polled");
         server.send(&delimiter).unwrap();
-        let deadline = std::time::Instant::now() + Duration::from_secs(5);
-        while events.stats().queued_items == 0 && std::time::Instant::now() < deadline {
+        let deadline = web_time::Instant::now() + Duration::from_secs(5);
+        while events.stats().queued_items == 0 && web_time::Instant::now() < deadline {
             std::thread::sleep(Duration::from_millis(10));
         }
         let turn = events.take_turn();
@@ -7081,8 +7283,8 @@ mod tests {
         );
         // A packet outside delimiters is still its own polled event.
         server.send(&ping(9)).unwrap();
-        let deadline = std::time::Instant::now() + Duration::from_secs(5);
-        while events.stats().queued_items == 0 && std::time::Instant::now() < deadline {
+        let deadline = web_time::Instant::now() + Duration::from_secs(5);
+        while events.stats().queued_items == 0 && web_time::Instant::now() < deadline {
             std::thread::sleep(Duration::from_millis(10));
         }
         let turn = events.take_turn();
@@ -7204,8 +7406,8 @@ mod tests {
                 "a bundled MAIN handler ran on the network thread"
             );
             server.send(&delimiter).unwrap();
-            let deadline = std::time::Instant::now() + Duration::from_secs(5);
-            while events.stats().queued_items == 0 && std::time::Instant::now() < deadline {
+            let deadline = web_time::Instant::now() + Duration::from_secs(5);
+            while events.stats().queued_items == 0 && web_time::Instant::now() < deadline {
                 std::thread::sleep(Duration::from_millis(10));
             }
             // No `Event::RawPayload` was published on its own: the closed bundle

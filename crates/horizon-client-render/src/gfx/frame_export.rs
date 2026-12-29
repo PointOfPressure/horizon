@@ -10,8 +10,8 @@ use std::{
         mpsc::{Receiver, SyncSender, TryRecvError, TrySendError, sync_channel},
     },
     thread::{self, JoinHandle},
-    time::{Duration, Instant},
-};
+    time::Duration};
+use web_time::Instant;
 use wgpu::TextureFormat;
 
 const SLOTS: usize = 3;

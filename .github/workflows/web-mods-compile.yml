@@ -1,0 +1,165 @@
+name: web mods compile
+# Stage 2 of "which of horizon-mods-lib's mods work on this game": every mod that applied (web mods matrix) is
+# packed and compiled together into one browser game with tools/web_native_build.py, the same build a player's
+# one-click build makes. A pass means the 45 apply AND compile together; a failure prints the compiler's error,
+# whose file paths say which mod it is. Run it by hand, or push a change to this file (run 9: publishes the build and the exact .hnmod files as a release; tiers stays out, it needs a native HTTP client the browser does not have).
+on:
+  # Called by web build all, which builds this and the plain client at the same time.
+  workflow_call:
+    outputs:
+      key:
+        description: The build key of the game with every mod built in
+        value: ${{ jobs.compile.outputs.key }}
+    inputs:
+      exclude:
+        type: string
+        required: false
+        default: chat-animation,tiers
+      only:
+        type: string
+        required: false
+        default: ''
+      publish:
+        type: boolean
+        required: false
+        default: true
+      mods_ref:
+        type: string
+        required: false
+        default: claude/update-for-new-horizon
+  workflow_dispatch:
+    inputs:
+      mods_ref:
+        description: The horizon-mods-lib branch or tag to take the mods from (main once its pull request is merged)
+        required: false
+        default: claude/update-for-new-horizon
+        type: string
+      exclude:
+        description: Mod folders to leave out (the ones that did not apply, chat-animation, which Horizon now has built in, and tiers, which needs a native HTTP client)
+        required: false
+        default: chat-animation,tiers
+        type: string
+      only:
+        description: Only these mod folders (empty = all not excluded)
+        required: false
+        type: string
+      publish:
+        description: Publish the release and the catalogue (turn off to only check that the mods build; a partial set must never replace the catalogue)
+        required: false
+        type: boolean
+        default: true
+permissions:
+  contents: read
+env:
+  MIXINS_REV: 4b21053b491513f3991272cca1898e39889de06c
+  WASM_BINDGEN: 0.2.130
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    outputs:
+      key: ${{ steps.pack.outputs.key }}
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: The mods (pxdns/horizon-mods-lib, public)
+        uses: actions/checkout@v4
+        with:
+          repository: pxdns/horizon-mods-lib
+          ref: ${{ inputs.mods_ref || 'claude/update-for-new-horizon' }}
+          path: mods-lib
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - name: Restore the tools
+        id: tools
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/bin/horizon-mixins
+            ~/.cargo/bin/wasm-bindgen
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: web-native-tools-${{ env.MIXINS_REV }}-${{ env.WASM_BINDGEN }}
+      - name: Install the tools
+        run: |
+          command -v horizon-mixins >/dev/null || cargo install --locked --git https://github.com/horizon-rust/horizon-mixins --rev "$MIXINS_REV" horizon-mixins-cli
+          command -v wasm-bindgen >/dev/null || cargo install --locked wasm-bindgen-cli --version "$WASM_BINDGEN"
+      - name: Keep the tools
+        if: steps.tools.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.cargo/bin/horizon-mixins
+            ~/.cargo/bin/wasm-bindgen
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: web-native-tools-${{ env.MIXINS_REV }}-${{ env.WASM_BINDGEN }}
+      - name: Pack the mods as .hnmod
+        env:
+          EXCLUDE: ${{ inputs.exclude || 'chat-animation,tiers' }}
+          ONLY: ${{ inputs.only }}
+        run: python3 tools/web_native_matrix.py --lib mods-lib --out .local/matrix --only "$ONLY" --exclude "$EXCLUDE" --check-only
+      - name: Compile them together
+        run: |
+          ls .local/matrix/packed | wc -l
+          python3 tools/web_native_build.py --mods .local/matrix/packed --out .local/web-native --allow-version-mismatch
+      - name: Say what was built
+        if: success()
+        run: |
+          python3 - <<'PY'
+          import json
+          b = json.load(open(".local/web-native/builds.json"))["builds"][-1]
+          print("BUILT", b["key"], len(b["mods"]), "mods")
+          for m in b["mods"]:
+              print(" ", m["id"], sum(1 for f in m["functions"] if f.get("applied")), "/", len(m["functions"]), "functions in the game")
+          PY
+      - name: Pack the build and the mods
+        id: pack
+        run: |
+          set -euo pipefail
+          key="$(python3 -c "import json;print(json.load(open('.local/web-native/builds.json'))['builds'][-1]['key'])")"
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+          # The build, for the launcher's Import a build zip.
+          (cd .local/web-native && zip -qr -X "../web-native-$key.zip" builds.json "$key")
+          # The exact mod files it was built from: the launcher finds a build by the hashes of the files that are on.
+          (cd .local/matrix/packed && zip -q -X "../../hnmods-$key.zip" ./*.hnmod)
+          ls -l ".local/web-native-$key.zip" ".local/hnmods-$key.zip"
+      - name: Publish them as a release
+        if: ${{ inputs.publish != false }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          key="${{ steps.pack.outputs.key }}"
+          tag="web-native-$key"
+          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --title "Web Horizon with 50+ native mods ($key)" --latest=false \
+            --notes "A web build of the horizon-mods-lib mods on this Horizon, from $GITHUB_SHA. In the launcher: Packs > Mods > Browse mods > Add all (it fetches these exact files from the catalogue and finds this build by their hashes). By hand: add the .hnmod files from hnmods-$key.zip (unzipped), turn them on, then Import a build zip... with web-native-$key.zip."
+          gh release upload "$tag" ".local/web-native-$key.zip" ".local/hnmods-$key.zip" --clobber
+      - name: Make the mod catalogue
+        run: python3 tools/web_catalogue.py --mods .local/matrix/packed --build .local/web-native --lib mods-lib --out .local/catalogue
+      - name: Publish the catalogue for the launcher to browse (gh-pages of horizon-mods-lib)
+        if: ${{ inputs.publish != false }}
+        # Needs the secret MODS_PAGES_TOKEN: a fine-grained token with Contents: write on pxdns/horizon-mods-lib, and
+        # Pages turned on for its gh-pages branch. Without it this step says so and the run still succeeds.
+        env:
+          TOKEN: ${{ secrets.MODS_PAGES_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "$TOKEN" ]; then echo "::warning::MODS_PAGES_TOKEN is not set (or this workflow was called without secrets): the catalogue was not published, the release has the files"; exit 0; fi
+          cd .local/catalogue
+          touch .nojekyll
+          git init -q -b gh-pages
+          git config user.name "web build all"
+          git config user.email "noreply@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Catalogue from ${GITHUB_SHA::8}"
+          # One commit each time: the builds are big and their history is not worth keeping.
+          git push -f "https://x-access-token:${TOKEN}@github.com/pxdns/horizon-mods-lib.git" gh-pages
+          echo "Published: https://pxdns.github.io/horizon-mods-lib/catalogue.json"

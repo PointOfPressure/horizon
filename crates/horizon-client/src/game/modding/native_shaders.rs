@@ -11,8 +11,9 @@
 use std::{
     hash::{Hash, Hasher},
     path::{Path, PathBuf},
-    time::{Duration, Instant},
+    time::Duration,
 };
+use web_time::Instant;
 
 use horizon_client::gfx::native_entity::{EntityKind, EntityRuns};
 use horizon_client::text::Text;
@@ -140,7 +141,7 @@ impl NativeShaders {
     pub fn resolved_exists(&mut self) -> bool {
         *self
             .resolved_exists
-            .get_or_insert_with(|| self.resolved.exists())
+            .get_or_insert_with(|| horizon_files::exists(&self.resolved))
     }
 
     /// The pick's shape, read by `read` again only when `resolve_path` looked at the disk again,
@@ -848,10 +849,10 @@ fn not_drawn(m: &Manifest) -> Option<&'static str> {
 /// option values (`None` when the pack is unreadable).
 pub(super) fn fingerprint(path: &Path) -> Option<u64> {
     fn walk(path: &Path, hasher: &mut std::hash::DefaultHasher) -> Option<()> {
-        let meta = std::fs::metadata(path).ok()?;
+        let meta = horizon_files::metadata(path).ok()?;
         path.hash(hasher);
         if meta.is_dir() {
-            let mut entries: Vec<_> = std::fs::read_dir(path)
+            let mut entries: Vec<_> = horizon_files::read_dir(path)
                 .ok()?
                 .flatten()
                 .map(|e| e.path())
@@ -862,7 +863,9 @@ pub(super) fn fingerprint(path: &Path) -> Option<u64> {
             }
         } else {
             meta.len().hash(hasher);
-            meta.modified().ok()?.hash(hasher);
+            // (A page's files have no times: they change only when the page replaces them,
+            // and then their size usually changes too.)
+            meta.modified().ok().hash(hasher);
         }
         Some(())
     }
@@ -932,7 +935,7 @@ mod tests {
         let manifest_path = pack.join(horizon_shader_api::MANIFEST);
         let manifest = std::fs::read_to_string(&manifest_path).unwrap();
         std::fs::write(&manifest_path, "temporarily invalid").unwrap();
-        state.resolved_at = Some(std::time::Instant::now() - super::LOOK_EVERY);
+        state.resolved_at = Some(web_time::Instant::now() - super::LOOK_EVERY);
         assert_eq!(state.resolve_path(|| dir.clone(), "horizon:p", false), pack);
         assert_ne!(fingerprint(&pack).unwrap(), first);
         std::fs::write(&manifest_path, manifest).unwrap();
@@ -953,7 +956,7 @@ mod tests {
             .unwrap()
             .replace("id = \"p\"", "id = \"other\"");
         std::fs::write(manifest_path, text).unwrap();
-        state.resolved_at = Some(std::time::Instant::now() - super::LOOK_EVERY);
+        state.resolved_at = Some(web_time::Instant::now() - super::LOOK_EVERY);
         assert_eq!(
             state.resolve_path(|| dir.clone(), "horizon:p", false),
             dir.join("horizon:p"),
@@ -1054,7 +1057,7 @@ mod tests {
             let mut state = NativeShaders {
                 resolved: root.clone(),
                 stamp: Some(5),
-                looked: Some(std::time::Instant::now()),
+                looked: Some(web_time::Instant::now()),
                 ..NativeShaders::default()
             };
             state.retag();
@@ -1069,7 +1072,7 @@ mod tests {
         use super::{NativeShaders, ScanAction, remember};
         let path =
             std::env::temp_dir().join(format!("horizon-cached-refusal-{}", std::process::id()));
-        let now = std::time::Instant::now();
+        let now = web_time::Instant::now();
         let stamp_a = Some(1_u64);
         let stamp_b = Some(2_u64);
         // Revision B was previously refused.
@@ -1147,7 +1150,7 @@ mod tests {
             "frames between looks reuse availability"
         );
 
-        state.resolved_at = Some(std::time::Instant::now() - super::LOOK_EVERY);
+        state.resolved_at = Some(web_time::Instant::now() - super::LOOK_EVERY);
         state.resolve_path(|| root.clone(), "pack", true);
         assert!(!state.resolved_exists(), "the next look notices removal");
 
@@ -1195,7 +1198,7 @@ mod tests {
             "a new outcome reads it again"
         );
         assert_eq!(reads.get(), 2);
-        state.resolved_at = Some(std::time::Instant::now() - super::LOOK_EVERY);
+        state.resolved_at = Some(web_time::Instant::now() - super::LOOK_EVERY);
         state.resolve_path(|| dir.clone(), "pack", true);
         assert!(
             traced(state.shape(Some(true), read)),

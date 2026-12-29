@@ -12,7 +12,8 @@ use horizon_core::geometry::Vec3;
 use horizon_protocol::packets::{configuration::ClientInformation, play::Clientbound};
 use serde_json::Value;
 use std::sync::{Arc, atomic::AtomicI32, mpsc};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 /// A game on a dedicated server's tree (`Commands.includeDedicated`).
 fn dedicated_game<'a>(

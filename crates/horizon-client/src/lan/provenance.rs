@@ -8,8 +8,9 @@ use horizon_core::provenance::{
 use std::{
     sync::Arc,
     sync::atomic::{AtomicBool, Ordering},
-    time::{Duration, Instant},
+    time::Duration,
 };
+use web_time::Instant;
 
 const REPORT_TTL: Duration = Duration::from_secs(30);
 const MAX_PENDING_REPORTS: usize = 64;

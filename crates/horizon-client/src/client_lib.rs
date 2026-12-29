@@ -2,6 +2,9 @@
 //! bindings between the validated simulation pieces and the game loop.
 #![forbid(unsafe_code)]
 extern crate self as horizon_client;
+// The browser build has no HTTP client of its own (see horizon-ureq-web).
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+extern crate horizon_ureq_web as ureq;
 #[cfg(test)]
 #[global_allocator]
 static TEST_ALLOCATOR: horizon_threads::allocation_probe::Allocator =
@@ -42,7 +45,7 @@ pub use horizon_client_render::{
     assets, atlas_sources, audio, auth, autotune, ban_notice, bidi, biome, block_edit,
     block_entities, block_entity_anim, block_entity_render, block_sprites, block_states,
     border_render, breaking, brewing, camera, chat, chunk, chunk_map, cit, cit_armor, cit_assets,
-    cit_glint, client_resources, clouds, collisions, command_block, containers, controller_ui,
+    cit_glint, client_resources, clouds, collisions, command_block, containers, controller_ui, corner_layout,
     crash, custom_sky, datapack, distant_decorations, dynamic_light, dynamic_resolution, effects,
     environment, extras, fast_hash, fluid_models, fluid_render, fog, font, gfx, graphics,
     graphics_style, graphics_ui, hdr_calibration, hud, hud_kit, hud_layout, hud_overlays,
@@ -165,6 +168,7 @@ pub mod portal_sections;
 pub mod pose;
 pub mod postprocess_ready;
 pub mod pregen;
+pub mod profile;
 pub mod projectile_reach;
 pub mod projectiles;
 pub mod raid;
@@ -190,6 +194,7 @@ pub mod skull_models;
 pub mod social_screen;
 pub mod world_geometry;
 pub use horizon_server_files as server;
+pub mod chunk_format;
 pub mod controller_notice;
 pub mod server_packs;
 pub mod shadows;

@@ -193,7 +193,7 @@ impl Game<'_> {
     /// round `target_round` (bounded by the region watchdog limit). Logs a warning naming any
     /// region that failed, went away, or did not finish in time, without spinning on failed slots.
     pub(super) fn wait_for_region_saves(&mut self, target_round: u64) {
-        let deadline = std::time::Instant::now() + super::region_cell::hang_limit();
+        let deadline = web_time::Instant::now() + super::region_cell::hang_limit();
         let save = self.save_ask();
         let mut skipped: horizon_client::fast_hash::FxHashSet<super::region_map::RegionId> =
             horizon_client::fast_hash::FxHashSet::default();
@@ -311,7 +311,7 @@ impl Game<'_> {
             if pending.is_empty() {
                 return;
             }
-            let now = std::time::Instant::now();
+            let now = web_time::Instant::now();
             if now >= deadline {
                 let names: Vec<String> = pending
                     .iter()

@@ -24,8 +24,8 @@ use crate::containers::BlockEntity;
 use horizon_core::nbt::{self, Limits, NamedTag, Tag};
 use std::{
     sync::{Arc, Mutex},
-    time::{Duration, Instant},
-};
+    time::Duration};
+use web_time::Instant;
 
 type Pos = (i32, i32, i32);
 

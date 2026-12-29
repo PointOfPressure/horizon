@@ -140,7 +140,8 @@ pub(in crate::game) mod tests {
         packets::play::Clientbound as C,
         viewed_levels::{CHANNEL, Level::Index, Message, REVISION_3},
     };
-    use std::time::{Duration, Instant};
+    use std::time::Duration;
+    use web_time::Instant;
 
     /// A server game on a scratch world, as `levels.rs`'s tests open one.
     pub(in crate::game) fn open_game<'a>(

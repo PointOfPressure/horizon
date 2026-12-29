@@ -1742,8 +1742,8 @@ impl Game<'_> {
         };
         let source = self.command_source.unwrap_or_else(|| self.player_source());
         let view = source.entity.map(|t| self.entity_view_asked(t, &json));
-        let seed = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
+        let seed = web_time::SystemTime::now()
+            .duration_since(web_time::UNIX_EPOCH)
             .map_or(0, |d| d.as_nanos() as i64);
         let mut rng = horizon_core::random::LegacyRandom::new(seed);
         let mut tracker = Tracker::default();
@@ -2441,7 +2441,7 @@ mod stand_equip_event_tests {
             None,
             &root,
             &settings,
-            std::time::Instant::now(),
+            web_time::Instant::now(),
             false,
             crate::game::execution_role::ExecutionRole::IntegratedServer,
             &Progress::new(),
@@ -2538,7 +2538,7 @@ mod mob_equipment_command_tests {
             None,
             &root,
             &settings,
-            std::time::Instant::now(),
+            web_time::Instant::now(),
             false,
             crate::game::execution_role::ExecutionRole::IntegratedServer,
             &Progress::new(),
@@ -3081,7 +3081,7 @@ mod mob_equipment_stack_tests {
             None,
             &root,
             &settings,
-            std::time::Instant::now(),
+            web_time::Instant::now(),
             false,
             crate::game::execution_role::ExecutionRole::IntegratedServer,
             &Progress::new(),

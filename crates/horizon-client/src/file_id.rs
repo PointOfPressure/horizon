@@ -47,6 +47,13 @@ pub struct FileIdentity {
 
 impl FileIdentity {
     /// Read the identity from the already-open file.
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    pub fn of(_file: &std::fs::File) -> std::io::Result<Self> {
+        Err(std::io::ErrorKind::Unsupported.into())
+    }
+
+    /// Read the identity from the already-open file.
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
     pub fn of(file: &std::fs::File) -> std::io::Result<Self> {
         use cap_fs_ext::MetadataExt;
         let metadata = cap_std::fs::File::from_std(file.try_clone()?).metadata()?;

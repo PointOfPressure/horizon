@@ -5,7 +5,8 @@ use std::sync::{
     Mutex,
     atomic::{AtomicUsize, Ordering},
 };
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 static ACTIVE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static STAGED_REPLIES: AtomicUsize = AtomicUsize::new(0);
 static PUBLICATIONS: AtomicUsize = AtomicUsize::new(0);

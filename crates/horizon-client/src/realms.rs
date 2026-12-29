@@ -29,7 +29,8 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
+use web_time::{Instant, SystemTime, UNIX_EPOCH};
 
 const HEADER_HEIGHT: f32 = 44.0;
 const CONTENT_WIDTH: f32 = 308.0;
@@ -1444,7 +1445,7 @@ pub struct Screen {
     /// `RealmsSelectFileToUploadScreen`'s world icons: `icon.png` decoded, cached by the
     /// file's modified time (the same cache the title world list uses).
     world_icons: std::cell::RefCell<
-        std::collections::HashMap<std::path::PathBuf, (SystemTime, Option<Vec<u8>>)>,
+        std::collections::HashMap<std::path::PathBuf, (web_time::SystemTime, Option<Vec<u8>>)>,
     >,
     /// `RealmsUtil.extractPlayerFace`: the profile resolver and skin downloader the
     /// title screen otherwise has none of (`Game` keeps its own for the tab list).
@@ -5813,7 +5814,7 @@ impl Screen {
                             EXPIRATIONS[index.min(EXPIRATIONS.len() - 1)]
                                 .1
                                 .map(|seconds| {
-                                    use std::time::{SystemTime, UNIX_EPOCH};
+                                    use web_time::{SystemTime, UNIX_EPOCH};
                                     let now = SystemTime::now()
                                         .duration_since(UNIX_EPOCH)
                                         .map(|d| d.as_millis() as i64)
@@ -10918,11 +10919,13 @@ impl Screen {
                     // then three lines at contentY+1/+12/+21, the text at contentX + 35.
                     let pixels = self.saves.as_ref().and_then(|saves| {
                         let path = saves.join(&world.folder).join("icon.png");
-                        let modified = std::fs::metadata(&path).and_then(|m| m.modified()).ok()?;
+                        let modified = horizon_files::metadata(&path)
+                            .and_then(|m| m.modified())
+                            .ok()?;
                         let mut icons = self.world_icons.borrow_mut();
                         let cached = icons
                             .entry(path.clone())
-                            .or_insert_with(|| (std::time::UNIX_EPOCH, None));
+                            .or_insert_with(|| (web_time::UNIX_EPOCH, None));
                         if cached.0 != modified {
                             *cached = (
                                 modified,

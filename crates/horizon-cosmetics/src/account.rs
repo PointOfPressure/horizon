@@ -29,15 +29,23 @@ impl Call for crate::Http {
         session: Option<&str>,
         body: &Value,
     ) -> Result<Value, String> {
-        let mut request = self
-            .agent()
-            .request(method, &format!("{}{path}", self.base()))
-            .set("Content-Type", "application/json");
-        if let Some(s) = session {
-            request = request.set("Authorization", &format!("Bearer {s}"));
+        #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+        {
+            let _ = (method, path, session, body);
+            Err(crate::fetch::NO_HTTP.into())
         }
-        let bytes = crate::Http::read(request.send_bytes(body.to_string().as_bytes()))?;
-        serde_json::from_slice(&bytes).map_err(|e| e.to_string())
+        #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+        {
+            let mut request = self
+                .agent()
+                .request(method, &format!("{}{path}", self.base()))
+                .set("Content-Type", "application/json");
+            if let Some(s) = session {
+                request = request.set("Authorization", &format!("Bearer {s}"));
+            }
+            let bytes = crate::Http::read(request.send_bytes(body.to_string().as_bytes()))?;
+            serde_json::from_slice(&bytes).map_err(|e| e.to_string())
+        }
     }
 }
 
@@ -149,7 +157,7 @@ fn sign_in_for(
 /// minute: emotes come often, Mojang's `join` shouldn't each time.
 #[derive(Default)]
 pub struct Kept {
-    session: Option<(String, std::time::Instant)>,
+    session: Option<(String, web_time::Instant)>,
 }
 
 impl Kept {
@@ -169,13 +177,13 @@ impl Kept {
             let fresh = self
                 .session
                 .as_ref()
-                .filter(|(_, until)| std::time::Instant::now() < *until);
+                .filter(|(_, until)| web_time::Instant::now() < *until);
             let session = match fresh {
                 Some((s, _)) => s.clone(),
                 None => {
                     let (session, seconds) = sign_in_for(service, name, &mut join)?;
                     let keep = std::time::Duration::from_secs(seconds.saturating_sub(60));
-                    self.session = Some((session.clone(), std::time::Instant::now() + keep));
+                    self.session = Some((session.clone(), web_time::Instant::now() + keep));
                     session
                 }
             };
@@ -487,7 +495,7 @@ mod tests {
         // The service forgot the session (a restart): one more sign-in, then the call.
         kept.session = Some((
             "stale".into(),
-            std::time::Instant::now() + std::time::Duration::from_secs(60),
+            web_time::Instant::now() + std::time::Duration::from_secs(60),
         ));
         play_emote(&mut kept, &service, "Alex", join, Some("wave_hello")).unwrap();
         assert_eq!(joins.get(), 2);

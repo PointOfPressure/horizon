@@ -10,6 +10,7 @@ mod loot_query;
 use crate::{Result, blocks::BlockFacts};
 use horizon_core::identifier::full;
 use horizon_core::random::RandomSource;
+use horizon_files as fs;
 use horizon_world::registry::{BlockRegistry, BlockStateId};
 use horizon_world::{
     item_defaults::ItemDefaults,
@@ -22,7 +23,6 @@ pub use loot_functions::{
 use serde_json::Value;
 use std::{
     collections::{HashMap, HashSet},
-    fs,
     path::Path,
     sync::Arc,
 };
@@ -513,7 +513,7 @@ impl std::hash::Hash for ItemStack {
 /// `order`'s items in the registry's order (`command-registries.json`'s
 /// `items`, exported from the game); `order` itself when that is missing.
 fn registry_order(root: &Path, order: &[Arc<str>]) -> Vec<Arc<str>> {
-    let listed: Vec<String> = fs::read(root.join("command-registries.json"))
+    let listed: Vec<String> = horizon_files::read(root.join("command-registries.json"))
         .ok()
         .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
         .and_then(|v| serde_json::from_value(v["items"].clone()).ok())
@@ -4537,9 +4537,10 @@ pub(crate) fn prepared_items() -> Option<Items> {
     if !root.join("items.json").exists() {
         return None;
     }
-    let (registry, _) =
-        BlockRegistry::from_facts_json_with_flags(fs::File::open(root.join("facts.json")).ok()?)
-            .ok()?;
+    let (registry, _) = BlockRegistry::from_facts_json_with_flags(
+        horizon_files::File::open(root.join("facts.json")).ok()?,
+    )
+    .ok()?;
     let facts = BlockFacts::load(&root, &registry).ok()?;
     let defaults = horizon_world::item_defaults::read(&root).ok()?;
     Items::load(&root, &registry, &facts, &PackOverlay::NONE, &defaults).ok()
@@ -7735,8 +7736,8 @@ mod tests {
     /// A content root's remainders reach the mods' items; vanilla's stay its own.
     #[test]
     fn mod_items_take_their_crafting_remainders() {
-        let root =
-            std::env::temp_dir().join(format!("horizon-craft-remainders-{}", std::process::id()));
+        let root = horizon_files::temp_dir()
+            .join(format!("horizon-craft-remainders-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(root.join("data/minecraft/loot_table")).unwrap();
         let items = r#"{"minecraft:bowl": {}, "minecraft:milk_bucket": {}, "ruby:stew": {}}"#;

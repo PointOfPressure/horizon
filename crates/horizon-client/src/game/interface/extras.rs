@@ -5,6 +5,7 @@
 #[path = "extras/reconnect.rs"]
 mod reconnect;
 
+use horizon_client::extras_hud::PlayerLayout as _;
 use super::{Dim, Game, Screen};
 use horizon_client::{
     extras::{Corner, Cps, FpsCounter, fov_target},
@@ -210,7 +211,8 @@ impl Game<'_> {
     pub(super) fn draw_extras(&mut self, batch: &mut HudBatch) {
         let map = self.minimap_shown();
         let visible = |corner| !(self.debug && corner == Corner::TopLeft);
-        let mut corners = Corners::new(batch.width, batch.height, self.effect_rows_height());
+        let mut corners = Corners::new(batch.width, batch.height, self.effect_rows_height())
+            .with_layout(&self.settings.hud_layout);
         let atlas = &self.gui.atlas;
         if let Some((map_corner, map_size, view)) = map
             && visible(map_corner)
@@ -249,6 +251,8 @@ impl Game<'_> {
         }
         self.draw_pvp_hud(batch, &mut corners);
         self.native_render_gui_post(batch, &mut corners);
+        // The options page lists these (Options > Mods > HUD boxes).
+        self.settings.hud_boxes = corners.take_placed();
     }
     /// The height the status effect icons take at the top right
     /// (`Hud.extractEffects`: beneficial at y 1, harmful at y 26).

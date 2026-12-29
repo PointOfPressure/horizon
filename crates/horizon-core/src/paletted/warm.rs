@@ -16,7 +16,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
-use std::time::Instant;
+use web_time::Instant;
 
 /// Unpacked copies a thread keeps: enough for a light job's or a send's neighbours, at most
 /// `CACHED * 2` KiB of a 4-bit container a thread.

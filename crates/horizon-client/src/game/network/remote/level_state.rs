@@ -466,7 +466,7 @@ impl Game<'_> {
         // `ForgetLevelChunk`): a render distance shrink's release waits for these unloads and a
         // quiet spell after them (`update_world`, #19332).
         if self.release_when_settled && !freed_at.is_empty() {
-            self.release_last_unload = Some(std::time::Instant::now());
+            self.release_last_unload = Some(web_time::Instant::now());
         }
         self.streaming
             .light_backlog_first(&mut self.world, gone.iter().copied());
@@ -531,7 +531,7 @@ impl Game<'_> {
         if self.integrated.is_some() {
             return;
         }
-        if let Ok(dir) = std::env::current_dir() {
+        if let Ok(dir) = horizon_files::current_dir() {
             horizon_client::multiplayer::save_server_icon(
                 &dir.join("saves"),
                 &r.session.address,

@@ -12,7 +12,7 @@ pub(crate) struct DisplayWatch {
     pub(crate) wayland: Option<horizon_hdr::wayland::Watch>,
     /// Without Wayland's event, when to read wgpu's values again: the OS sends no event for
     /// a moved window or a changed SDR brightness slider.
-    pub(crate) polled: Option<std::time::Instant>,
+    pub(crate) polled: Option<web_time::Instant>,
     /// The thread that makes those reads for a window surface (`output_apply::DisplayReader`).
     pub(crate) reader: Option<output_apply::DisplayReader>,
 }
@@ -80,7 +80,7 @@ impl DisplayWatch {
         let watch = Self {
             #[cfg(target_os = "linux")]
             wayland: None,
-            polled: Some(std::time::Instant::now() + DISPLAY_POLL),
+            polled: Some(web_time::Instant::now() + DISPLAY_POLL),
             reader: None,
         };
         (watch, now)
@@ -101,7 +101,7 @@ impl DisplayWatch {
     pub(crate) fn poll(
         &mut self,
         last: DisplayReading,
-        time: std::time::Instant,
+        time: web_time::Instant,
         read: impl FnOnce() -> DisplayReading,
     ) -> Option<DisplayReading> {
         #[cfg(target_os = "linux")]
@@ -149,8 +149,8 @@ pub(crate) fn window_on_wayland(window: &Window) -> bool {
 /// held that long, and only the one they settled on is logged.
 struct DisplayLog {
     last: String,
-    at: Option<std::time::Instant>,
-    pending: Option<(String, std::time::Instant)>,
+    at: Option<web_time::Instant>,
+    pending: Option<(String, web_time::Instant)>,
 }
 static DISPLAY_LOG: std::sync::Mutex<DisplayLog> = std::sync::Mutex::new(DisplayLog {
     last: String::new(),
@@ -159,7 +159,7 @@ static DISPLAY_LOG: std::sync::Mutex<DisplayLog> = std::sync::Mutex::new(Display
 });
 const DISPLAY_LOG_QUIET: std::time::Duration = std::time::Duration::from_secs(1);
 fn log_display(line: String) {
-    let now = std::time::Instant::now();
+    let now = web_time::Instant::now();
     let mut log = DISPLAY_LOG
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -175,7 +175,7 @@ fn log_display(line: String) {
 /// Logs a change [`log_display`] held back, once the values have held for
 /// [`DISPLAY_LOG_QUIET`].
 pub(crate) fn flush_display_log() {
-    let now = std::time::Instant::now();
+    let now = web_time::Instant::now();
     let mut log = DISPLAY_LOG
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);

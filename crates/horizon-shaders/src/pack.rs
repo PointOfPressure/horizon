@@ -2,9 +2,9 @@
 //! the root (licences, readmes, decoy folders) is ignored (spec 1.1). Every path a pack uses is
 //! relative to that `shaders` folder, written with `/`.
 
+use horizon_files as fs;
 use std::collections::BTreeMap;
 use std::fmt;
-use std::fs;
 use std::io::{self, Cursor, Read};
 use std::path::{Path, PathBuf};
 
@@ -67,9 +67,9 @@ impl Pack {
         let name = path
             .file_name()
             .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-        let files = if path.is_dir() {
+        let files = if fs::is_dir(path) {
             let root = path.join(ROOT);
-            if !root.is_dir() {
+            if !fs::is_dir(&root) {
                 return Err(PackError::NoShadersFolder);
             }
             Files::Folder(root)
@@ -181,7 +181,7 @@ impl Pack {
             return false;
         };
         match &self.files {
-            Files::Folder(root) => root.join(path).is_file(),
+            Files::Folder(root) => fs::is_file(root.join(path)),
             Files::Zip { entries, .. } => entries.contains_key(&path),
         }
     }
@@ -294,8 +294,8 @@ pub(crate) mod tests {
 
     /// A fresh empty folder under the system's temp folder.
     pub(crate) fn temp_dir(name: &str) -> PathBuf {
-        let dir =
-            std::env::temp_dir().join(format!("horizon-shaders-{name}-{}", std::process::id()));
+        let dir = horizon_files::temp_dir()
+            .join(format!("horizon-shaders-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir

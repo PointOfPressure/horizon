@@ -806,9 +806,9 @@ impl Hiz {
                     .create_view(&Default::default())
             };
             let dummy_views = [make_dummy(), make_dummy(), make_dummy()];
-            let spd_memory = pollster::block_on(spd_memory.pop());
-            let spd_internal = pollster::block_on(spd_internal.pop());
-            let spd_validation = pollster::block_on(spd_validation.pop());
+            let spd_memory = crate::gfx::scope_error(spd_memory.pop(), "cull");
+            let spd_internal = crate::gfx::scope_error(spd_internal.pop(), "cull");
+            let spd_validation = crate::gfx::scope_error(spd_validation.pop(), "cull");
             if let Some(e) = spd_memory.or(spd_internal).or(spd_validation) {
                 log::warn!("Hi-Z SPD setup failed, falling back to per-mip downsample: {e}");
                 None
@@ -823,9 +823,9 @@ impl Hiz {
         } else {
             None
         };
-        let memory = pollster::block_on(memory.pop()).map(|e| e.to_string());
-        let internal = pollster::block_on(internal.pop()).map(|e| e.to_string());
-        let validation = pollster::block_on(validation.pop()).map(|e| e.to_string());
+        let memory = crate::gfx::scope_error(memory.pop(), "cull").map(|e| e.to_string());
+        let internal = crate::gfx::scope_error(internal.pop(), "cull").map(|e| e.to_string());
+        let validation = crate::gfx::scope_error(validation.pop(), "cull").map(|e| e.to_string());
         #[cfg(test)]
         let memory = memory.or_else(|| {
             let left = super::frame_targets::NO_ROOM.get().checked_sub(1)?;
@@ -1552,9 +1552,9 @@ impl Cull {
             });
             (Some(pipeline), None, layout, depth_layout)
         };
-        let memory = pollster::block_on(memory.pop());
-        let internal = pollster::block_on(internal.pop());
-        let validation = pollster::block_on(validation.pop());
+        let memory = crate::gfx::scope_error(memory.pop(), "gpu");
+        let internal = crate::gfx::scope_error(internal.pop(), "gpu");
+        let validation = crate::gfx::scope_error(validation.pop(), "gpu");
         if let Some(e) = memory.or(internal).or(validation) {
             return Err(e.to_string());
         }
@@ -1606,8 +1606,8 @@ impl Cull {
             always: false,
             min_sections: 0,
         };
-        let memory = pollster::block_on(memory.pop());
-        let validation = pollster::block_on(validation.pop());
+        let memory = crate::gfx::scope_error(memory.pop(), "cull");
+        let validation = crate::gfx::scope_error(validation.pop(), "cull");
         if let Some(e) = memory.or(validation) {
             return Err(e.to_string());
         }

@@ -15,6 +15,11 @@
 //! `getFinalSoundSourceVolume(VOICE)`.
 
 pub mod screen;
+#[cfg(not(target_arch = "wasm32"))]
+mod speech;
+/// The browser's `speechSynthesis`, driven from the page's one thread.
+#[cfg(target_arch = "wasm32")]
+#[path = "speech_web.rs"]
 mod speech;
 
 use std::collections::VecDeque;

@@ -27,7 +27,8 @@ use crate::mesher::ALL_VISIBLE;
 use glam::DVec3;
 use std::collections::VecDeque;
 use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 /// Vanilla's `Direction` order: down, up, north, south, west, east.
 #[cfg(test)]

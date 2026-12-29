@@ -42,7 +42,9 @@
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, RwLock};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+// std's clock panics in a browser page.
+use web_time::Instant;
 
 /// How urgent a job is, before its source's key: every queued job of a lower
 /// class runs before any of a higher one.
@@ -444,6 +446,10 @@ impl Pool {
             ended: AtomicU64::new(0),
             peak_live: AtomicUsize::new(0),
         });
+        // A page can start no worker: its frames run the jobs ([`Pool::run_inline`]).
+        if cfg!(all(target_arch = "wasm32", target_os = "unknown")) {
+            return Self { inner };
+        }
         let mut last_error = None;
         for _ in 0..MIN_LIVE.min(max) {
             if let Err(error) = inner.start_worker() {
@@ -501,6 +507,46 @@ impl Pool {
         }
     }
 
+    /// Runs queued jobs here, on the calling thread, until none is queued or
+    /// `budget` has passed. For a browser page, which can start no workers: the
+    /// frame lends the pool its time. Returns whether any job ran.
+    pub fn run_inline(&self, budget: Duration) -> bool {
+        let inner = &*self.inner;
+        let started = Instant::now();
+        let mut ran = false;
+        while let Choice::Job(entry, far, _) = choose(inner) {
+            let _ = catch_unwind(AssertUnwindSafe(|| entry.source.run(0)));
+            if far {
+                inner.far.fetch_sub(1, Ordering::SeqCst);
+            }
+            entry
+                .last_job_nanos
+                .store(inner.now_nanos(), Ordering::Release);
+            entry.quiet.store(false, Ordering::SeqCst);
+            entry.running.fetch_sub(1, Ordering::SeqCst);
+            inner.running.fetch_sub(1, Ordering::SeqCst);
+            ran = true;
+            if started.elapsed() >= budget {
+                break;
+            }
+        }
+        ran
+    }
+    /// [`Pool::run_inline`] against one frame's allowance: every caller between
+    /// two [`InlineFrame::begin`]s shares `allowance`, and a job that overruns
+    /// it leaves the rest of the frame without jobs. A caller that keeps asking
+    /// still gets one job every [`InlineFrame::PATIENCE`] asks, so a loop that
+    /// waits for a result ends.
+    pub fn run_inline_in_frame(&self, frame: &InlineFrame, allowance: Duration) -> bool {
+        let Some(budget) = frame.take(allowance) else {
+            return false;
+        };
+        let started = Instant::now();
+        let ran = self.run_inline(budget);
+        frame.spend(started.elapsed());
+        ran
+    }
+
     /// Wake a worker for a job just queued (after the queue's lock is released).
     pub fn notify(&self) {
         self.inner.notify(false);
@@ -510,6 +556,45 @@ impl Pool {
     /// are left, as many as the pool has.
     pub fn notify_all(&self) {
         self.inner.notify(true);
+    }
+}
+
+/// What a browser page's current frame has spent on [`Pool::run_inline_in_frame`].
+#[derive(Default)]
+pub struct InlineFrame {
+    spent_nanos: AtomicU64,
+    refused: AtomicUsize,
+}
+
+impl InlineFrame {
+    pub const PATIENCE: usize = 8;
+
+    pub const fn new() -> Self {
+        Self {
+            spent_nanos: AtomicU64::new(0),
+            refused: AtomicUsize::new(0),
+        }
+    }
+
+    /// A new frame: the allowance is whole again.
+    pub fn begin(&self) {
+        self.spent_nanos.store(0, Ordering::Relaxed);
+    }
+
+    /// The budget the next caller may use, or None to leave jobs for later.
+    fn take(&self, allowance: Duration) -> Option<Duration> {
+        let spent = Duration::from_nanos(self.spent_nanos.load(Ordering::Relaxed));
+        let left = allowance.saturating_sub(spent);
+        if left.is_zero() && self.refused.fetch_add(1, Ordering::Relaxed) + 1 < Self::PATIENCE {
+            return None;
+        }
+        self.refused.store(0, Ordering::Relaxed);
+        Some(left)
+    }
+
+    fn spend(&self, time: Duration) {
+        let nanos = u64::try_from(time.as_nanos()).unwrap_or(u64::MAX);
+        self.spent_nanos.fetch_add(nanos, Ordering::Relaxed);
     }
 }
 

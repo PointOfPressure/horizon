@@ -1,11 +1,11 @@
 //! Open resource layers, shared by asset packs and passive mod data.
 //! Archive layers retain one reader and never materialize their entries.
 //! Diverges from upstream: asset and passive jar-data layers share this source.
-#[cfg(not(target_arch = "wasm32"))]
 use crate::zip::Zip;
+// std::fs natively; the mounted files in the browser.
+use horizon_files as fs;
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
-    fs,
     hash::{DefaultHasher, Hash, Hasher},
     io,
     path::{Path, PathBuf},
@@ -62,7 +62,6 @@ type Guard = Option<Arc<dyn std::any::Any + Send + Sync>>;
 enum Storage {
     /// A folder, and what its owner keeps alive while it is read.
     Directory(PathBuf, Guard),
-    #[cfg(not(target_arch = "wasm32"))]
     Archive(Zip),
     Prefix {
         source: ResourceSource,
@@ -155,7 +154,6 @@ impl std::fmt::Debug for ResourceSource {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let kind = match self.0.as_ref() {
             Storage::Directory(..) => "Directory",
-            #[cfg(not(target_arch = "wasm32"))]
             Storage::Archive(_) => "Archive",
             Storage::Prefix { .. } => "Prefix",
             Storage::Index { .. } => "Index",
@@ -375,7 +373,7 @@ fn walk(root: &Path, dir: &Path, out: &mut Vec<String>, active: &mut BTreeSet<Pa
         let path = entry.path();
         let directory = match entry.file_type() {
             Ok(kind) if !kind.is_symlink() => kind.is_dir(),
-            _ => path.is_dir(),
+            _ => horizon_files::is_dir(&path),
         };
         if directory {
             walk(root, &path, out, active);
@@ -411,7 +409,7 @@ impl ResourceSource {
                 .into_iter()
                 .flatten()
                 .flatten()
-                .filter(|entry| entry.path().is_dir())
+                .filter(|entry| horizon_files::is_dir(entry.path()))
                 .map(|entry| entry.file_name().to_string_lossy().into_owned())
                 .collect();
             names.sort();
@@ -431,7 +429,6 @@ impl ResourceSource {
                 .collect()
         }
         match self.0.as_ref() {
-            #[cfg(not(target_arch = "wasm32"))]
             Storage::Archive(archive) => {
                 collect(archive.names().filter(|name| stays_inside(name)), top)
             }
@@ -501,12 +498,10 @@ impl ResourceSource {
     pub fn directory_holding(root: PathBuf, guard: Box<dyn std::any::Any + Send + Sync>) -> Self {
         Self(Arc::new(Storage::Directory(root, Some(Arc::from(guard)))))
     }
-    #[cfg(not(target_arch = "wasm32"))]
     pub fn archive(path: &Path) -> io::Result<Self> {
         Ok(Self::opened_archive(Zip::open(path)?))
     }
     /// Share an archive that was already opened while discovering its metadata.
-    #[cfg(not(target_arch = "wasm32"))]
     pub fn opened_archive(archive: Zip) -> Self {
         Self(Arc::new(Storage::Archive(archive)))
     }
@@ -574,7 +569,6 @@ impl ResourceSource {
         }
         match self.0.as_ref() {
             Storage::Directory(root, _) => horizon_core::prepared_files::read(&root.join(name)),
-            #[cfg(not(target_arch = "wasm32"))]
             Storage::Archive(archive) => archive.read(name),
             Storage::Prefix { source, prefix } => source.read(&format!("{prefix}{name}")),
             Storage::Index { files, .. } => files
@@ -594,8 +588,7 @@ impl ResourceSource {
             return None;
         }
         match self.0.as_ref() {
-            Storage::Directory(root, _) => root.join(name).is_file().then(|| root.clone()),
-            #[cfg(not(target_arch = "wasm32"))]
+            Storage::Directory(root, _) => horizon_files::is_file(root.join(name)).then(|| root.clone()),
             Storage::Archive(_) => None,
             Storage::Prefix { source, prefix } => source.folder_of(&format!("{prefix}{name}")),
             Storage::Index { files, .. } => match &files.get(name)?.0 {
@@ -619,7 +612,6 @@ impl ResourceSource {
             ));
         }
         match self.0.as_ref() {
-            #[cfg(not(target_arch = "wasm32"))]
             Storage::Archive(archive) => archive.copy_to(name, out, budget).map(|_| ()),
             Storage::Prefix { source, prefix } => {
                 source.copy_to(&format!("{prefix}{name}"), out, budget)
@@ -659,7 +651,6 @@ impl ResourceSource {
             Storage::Directory(root, _) => {
                 horizon_core::prepared_files::read_head(&root.join(name), max)
             }
-            #[cfg(not(target_arch = "wasm32"))]
             Storage::Archive(archive) => archive.read_head(name, max),
             Storage::Prefix { source, prefix } => source.read_head(&format!("{prefix}{name}"), max),
             Storage::Index { files, .. } => match &files
@@ -689,10 +680,9 @@ impl ResourceSource {
                 if horizon_core::prepared_files::find(&path).is_some() {
                     horizon_core::prepared_files::read_head(&path, 0).is_ok()
                 } else {
-                    path.is_file()
+                    horizon_files::is_file(&path)
                 }
             }
-            #[cfg(not(target_arch = "wasm32"))]
             Storage::Archive(archive) => archive.contains(name),
             Storage::Prefix { source, prefix } => source.contains(&format!("{prefix}{name}")),
             Storage::Index { files, .. } => files.contains_key(name),
@@ -722,7 +712,6 @@ impl ResourceSource {
             Storage::Directory(root, _) => {
                 horizon_core::prepared_files::read_head(&root.join(name), max.saturating_add(1))?
             }
-            #[cfg(not(target_arch = "wasm32"))]
             Storage::Archive(archive) => return archive.read_limited(name, max),
             Storage::Prefix { source, prefix } => {
                 return source.read_limited(&format!("{prefix}{name}"), max);
@@ -875,7 +864,6 @@ impl ResourceSource {
                 out.sort();
                 out
             }
-            #[cfg(not(target_arch = "wasm32"))]
             Storage::Archive(archive) => archive
                 .names()
                 .filter(|name| name.starts_with(prefix) && stays_inside(name))
@@ -943,7 +931,7 @@ impl ResourceSource {
     /// a source is shared, while archive identities follow their open readers.
     pub fn fingerprint_under(&self, top: &str, kinds: &[&str]) -> Option<u64> {
         if let Storage::Directory(root, _) = self.0.as_ref()
-            && !root.join(top).is_dir()
+            && !horizon_files::is_dir(root.join(top))
         {
             return None;
         }
@@ -960,7 +948,6 @@ impl ResourceSource {
             Storage::Directory(root, _) => {
                 metadata_fingerprint(&fs::metadata(root.join(name)).ok()?).ok()
             }
-            #[cfg(not(target_arch = "wasm32"))]
             Storage::Archive(archive) => {
                 let key = Arc::as_ptr(&self.0) as usize;
                 let fingerprint = match archives.get(&key) {

@@ -148,13 +148,13 @@ fn shared_pack_buffers_must_fit_beside_the_section_page() {
     use horizon_shaders::{GameInputs, Macros, Pack, Properties, load_post};
     let root = tempfile::tempdir().unwrap();
     let shaders = root.path().join("shaders");
-    std::fs::create_dir(&shaders).unwrap();
-    std::fs::write(
+    horizon_files::create_dir(&shaders).unwrap();
+    horizon_files::write(
         shaders.join("gbuffers_terrain.vsh"),
         "#version 430\nvoid main(){ gl_Position = ftransform(); }\n",
     )
     .unwrap();
-    std::fs::write(shaders.join("gbuffers_terrain.fsh"),
+    horizon_files::write(shaders.join("gbuffers_terrain.fsh"),
         "#version 430\nlayout(std430, binding=0) buffer Colors { vec4 value; } colors;\nvoid main(){ gl_FragData[0]=colors.value; }\n").unwrap();
     let pack = Pack::open(root.path()).unwrap();
     let macros = Macros::standard();

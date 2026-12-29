@@ -237,7 +237,7 @@ fn index_on_vanilla_tree() {
         std::env::var_os("HORIZON_TEST_RESOURCES").expect("HORIZON_TEST_RESOURCES"),
     );
     let data = root.join("data");
-    let t = std::time::Instant::now();
+    let t = web_time::Instant::now();
     let tree = Tree::load(&data);
     let load = t.elapsed();
     let tags = data.join("minecraft/tags/item");
@@ -255,7 +255,7 @@ fn index_on_vanilla_tree() {
             Some((name, values.collect()))
         })
         .collect();
-    let t = std::time::Instant::now();
+    let t = web_time::Instant::now();
     let index = InventoryIndex::build(&tree, |tag| {
         tag_items
             .get(tag)
@@ -278,7 +278,7 @@ fn index_on_vanilla_tree() {
         "minecraft:stick",
         "minecraft:coal",
     ];
-    let t = std::time::Instant::now();
+    let t = web_time::Instant::now();
     let mut candidates = 0;
     for _ in 0..1000 {
         candidates = index.candidates(held).len();

@@ -291,6 +291,7 @@ fn fixture(window: Arc<Window>) -> Result<(), Box<dyn std::error::Error>> {
         &client::graphics::Graphics::default(),
         Default::default(),
         Default::default(),
+        false,
     ))?;
     if celestial {
         celestial_sky::check(&mut renderer, out);

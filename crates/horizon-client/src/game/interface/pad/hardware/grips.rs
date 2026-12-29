@@ -2,7 +2,7 @@
 //! feedback, or on Linux the pad's event device itself where gilrs offers none.
 use super::{PadId, describe, play_pulse};
 use horizon_client::gamepad::Pulse;
-use std::time::Instant;
+use web_time::Instant;
 
 /// How a pad vibrates, found at its first vibration.
 enum Path {

@@ -2,7 +2,8 @@
 //! The caller can do each part independently, including after a partial split.
 use std::sync::{Arc, Mutex};
 use std::thread::{Builder, Scope, ScopedJoinHandle};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 const RETRY_DELAY: Duration = Duration::from_secs(5);
 

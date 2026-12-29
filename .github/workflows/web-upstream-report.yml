@@ -1,0 +1,32 @@
+name: web upstream report
+# Measures what merging horizon-rust/horizon into the web port would take (docs/web-upstream.md).
+# It only reads: nothing is pushed and no pull request is opened.
+# To run it daily, uncomment `schedule`.
+on:
+  workflow_dispatch:
+  # schedule:
+  #   - cron: '17 5 * * *'
+permissions:
+  contents: read
+jobs:
+  dry-run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Dry-run the merge
+        run: |
+          set -o pipefail
+          git config user.name "web upstream report"
+          git config user.email "noreply@invalid"
+          python3 tools/web_sync_upstream.py dry-run | tee report.txt
+          { echo '```'; cat report.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Check the list of edits to upstream files
+        run: python3 tools/web_sync_upstream.py inventory --check
+
+# Opening a sync pull request is left out on purpose. It would need `contents: write` and
+# `pull-requests: write`, a merge that resolves without a person (`merge --cargo` exits 3 on a
+# conflict), and the owner's decision to let CI push.

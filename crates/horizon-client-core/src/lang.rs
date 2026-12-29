@@ -191,19 +191,20 @@ impl ResourceSource for horizon_assets::resource_source::ResourceSource {
         self.namespaces("assets")
     }
 }
+/// A resource folder, read through `horizon_files` (the mounted package in the browser).
 impl ResourceSource for std::path::PathBuf {
     fn read(&self, path: &str) -> Option<Vec<u8>> {
-        std::fs::read(self.join(path)).ok()
+        horizon_files::read(self.join(path)).ok()
     }
     fn exists(&self, path: &str) -> bool {
-        self.join(path).is_file()
+        horizon_files::is_file(self.join(path))
     }
     fn namespaces(&self) -> Vec<String> {
-        std::fs::read_dir(self.join("assets"))
+        horizon_files::read_dir(self.join("assets"))
             .into_iter()
             .flatten()
             .flatten()
-            .filter(|e| e.path().is_dir())
+            .filter(|e| horizon_files::is_dir(e.path()))
             .filter_map(|e| e.file_name().to_str().map(str::to_owned))
             .collect()
     }

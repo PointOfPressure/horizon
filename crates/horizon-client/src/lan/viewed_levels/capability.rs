@@ -60,8 +60,8 @@ pub(crate) mod tests {
     };
     use std::{
         sync::Arc,
-        time::{Duration, Instant},
-    };
+        time::Duration};
+    use web_time::Instant;
 
     /// What a client saw and what the server kept.
     #[derive(Debug, PartialEq)]

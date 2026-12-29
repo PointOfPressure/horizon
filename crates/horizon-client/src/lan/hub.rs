@@ -2459,7 +2459,7 @@ impl Hub {
         let Some(transfers) = &self.transfers else {
             return;
         };
-        for uuid in transfers.table().expire(std::time::Instant::now()) {
+        for uuid in transfers.table().expire(web_time::Instant::now()) {
             events.push(HostEvent::Warn(format!(
                 "player {} was expected from another server and never came",
                 horizon_protocol::crypto::uuid_string(uuid)
@@ -2668,7 +2668,7 @@ impl Hub {
             .restart
             .lock()
             .unwrap()
-            .grant(guest.uuid, std::time::Instant::now());
+            .grant(guest.uuid, web_time::Instant::now());
         self.bind_raw_player(&guest, entity_id);
         guest.last_action_tick = self.ticks;
         guest.game_mode = self.config.default_game_mode;
@@ -4492,7 +4492,7 @@ impl Hub {
             })
             .collect();
         let chunks = &columns.chunks;
-        let encoding = std::time::Instant::now();
+        let encoding = web_time::Instant::now();
         self.encoder.warm(chunks);
         // A column one batch takes keeps its own buffer. One that several take is
         // copied into shared storage once, and each batch queues a reference to it. Shared also
@@ -5756,8 +5756,8 @@ impl Hub {
             // ServerPlayer.tick's CriteriaTriggers.TICK, then flushDirty. A
             // player who has been here has had the tick's criteria already.
             if !g.advancements_loaded {
-                let now = std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
+                let now = web_time::SystemTime::now()
+                    .duration_since(web_time::UNIX_EPOCH)
                     .map_or(0, |d| d.as_millis() as i64);
                 let sync = self.sync.clone();
                 self.guests.update(i, |g| {
@@ -6006,8 +6006,8 @@ impl Hub {
     pub fn reload_resources(&mut self, sync: Arc<SyncData>, owners: &mut AdvancementOwners<'_>) {
         self.lan.shared.set_sync(sync.clone());
         self.sync = sync.clone();
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
+        let now = web_time::SystemTime::now()
+            .duration_since(web_time::UNIX_EPOCH)
             .map_or(0, |d| d.as_millis() as i64);
         for i in 0..self.guests.len() {
             // Converted under the old registries, even if advancements are not loaded.
@@ -6384,7 +6384,7 @@ impl Hub {
                     && !matches!(&packet, S::PlayerInput(p) if p.flags == 0)
                     && !matches!(&packet, S::SetCarriedItem(p) if p.slot as usize == guest.selected)
                 {
-                    guest.restart_action(std::time::Instant::now());
+                    guest.restart_action(web_time::Instant::now());
                 }
             }
             if acted {
@@ -6621,7 +6621,7 @@ impl Hub {
                         g.pings
                             .lock()
                             .unwrap_or_else(std::sync::PoisonError::into_inner)
-                            .answered(p.id, std::time::Instant::now())
+                            .answered(p.id, web_time::Instant::now())
                     });
                     if self.pong_listened && answers_a_ping {
                         events.push(HostEvent::Pong { conn, id: p.id });
@@ -9942,7 +9942,7 @@ mod guest_lookup_and_tab_list_tests {
 
         // 1. client_tick_end + flush_progress (512 players x 20 ticks): indexed vs linear scan
         let ticks = 20;
-        let t0 = std::time::Instant::now();
+        let t0 = web_time::Instant::now();
         let mut acc_lin = 0usize;
         for _ in 0..ticks {
             for c in 1..=n {
@@ -9956,7 +9956,7 @@ mod guest_lookup_and_tab_list_tests {
         }
         let dt_conn_lin = t0.elapsed();
 
-        let t1 = std::time::Instant::now();
+        let t1 = web_time::Instant::now();
         let mut acc_idx = 0usize;
         for _ in 0..ticks {
             for c in 1..=n {
@@ -9972,7 +9972,7 @@ mod guest_lookup_and_tab_list_tests {
         assert_eq!(acc_lin, acc_idx);
 
         // 2. holder_guest (512 players x 20 passes): indexed vs linear scan
-        let t2 = std::time::Instant::now();
+        let t2 = web_time::Instant::now();
         let mut h_lin = 0u32;
         for _ in 0..ticks {
             for c in 1..=n {
@@ -9996,7 +9996,7 @@ mod guest_lookup_and_tab_list_tests {
         }
         let dt_holder_lin = t2.elapsed();
 
-        let t3 = std::time::Instant::now();
+        let t3 = web_time::Instant::now();
         let mut h_idx = 0u32;
         for _ in 0..ticks {
             for c in 1..=n {

@@ -7,6 +7,9 @@ rust-version.workspace = true
 description = "Opt-in data collection: the player's consent, the payloads, the local outbox and its upload"
 
 [dependencies]
+horizon-threads = { path = "../horizon-threads" }
+horizon-files = { path = "../horizon-files" }
+web-time = "1.1.0"
 horizon-addresses = { path = "../horizon-addresses" }
 # The machine's description (horizon-system, through the platform's API).
 horizon-platform = { path = "../horizon-platform", features = ["protocol"] }
@@ -14,12 +17,25 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # zstd in pure Rust: batches are compressed before they leave and checked when they arrive.
 ruzstd = "0.9"
-# The random install ID and outbox file names.
-getrandom = "0.3"
 # SHA-256 of the per-install delete secret (`consent::delete_hash`): stored by the server instead of the secret.
 sha2 = "0.10"
-# Sending, for the launcher (and the game's "I'm playing" ping); the ingest server builds without it.
-ureq = { version = "2", default-features = false, features = ["tls"], optional = true }
+# The random install ID and outbox file names. Native targets use their OS;
+# browser WebAssembly uses Web Crypto through wasm-bindgen.
+[target.'cfg(not(all(target_arch = "wasm32", target_os = "unknown")))'.dependencies]
+getrandom = "0.3"
+
+[target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]
+getrandom = { version = "0.3", features = ["wasm_js"] }
+
+# A page's requests fail as with no network (horizon-ureq-web).
+[target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies.horizon-ureq-web]
+path = "../horizon-ureq-web"
+
+[target.'cfg(not(all(target_arch = "wasm32", target_os = "unknown")))'.dependencies.ureq]
+version = "2"
+default-features = false
+features = ["tls"]
+optional = true
 
 [features]
 default = ["upload", "live"]

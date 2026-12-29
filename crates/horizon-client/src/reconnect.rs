@@ -9,7 +9,8 @@
 //! as a file move once its setting can leave too (docs/layers.md, plan M5).
 use horizon_hooks::{Ended, Hooks, Server, seat};
 use std::sync::Mutex;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 /// A planned attempt.
 pub use horizon_hooks::Reconnect as Retry;

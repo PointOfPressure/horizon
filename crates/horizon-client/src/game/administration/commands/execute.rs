@@ -449,7 +449,7 @@ impl Game<'_> {
             std::sync::OnceLock::new();
         EYE_HEIGHTS
             .get_or_init(|| {
-                std::fs::read(self.options.resources.join("entity-types.json"))
+                horizon_files::read(self.options.resources.join("entity-types.json"))
                     .ok()
                     .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
                     .and_then(|v| {
@@ -2308,7 +2308,7 @@ mod terminal_fork_tests {
             None,
             &root,
             &settings,
-            std::time::Instant::now(),
+            web_time::Instant::now(),
             false,
             crate::game::execution_role::ExecutionRole::IntegratedServer,
             &Progress::new(),

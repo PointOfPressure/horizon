@@ -38,7 +38,7 @@ fn dropped_pack(
         return Ok(None);
     };
     let pack = if kind.is_dir() {
-        target.join("pack.mcmeta").is_file()
+        horizon_files::is_file(&target.join("pack.mcmeta"))
     } else {
         kind.is_file()
             && target
@@ -119,7 +119,7 @@ pub fn import_dropped(
 fn copy_tree(from: &Path, to: &Path) -> io::Result<()> {
     let mut directories = vec![(from.to_path_buf(), to.to_path_buf())];
     while let Some((from, to)) = directories.pop() {
-        for entry in fs::read_dir(from)? {
+        for entry in horizon_files::read_dir(from)? {
             let entry = entry?;
             let kind = entry.file_type()?;
             let target = to.join(entry.file_name());
@@ -128,19 +128,19 @@ fn copy_tree(from: &Path, to: &Path) -> io::Result<()> {
                 // follow it and `Files.copy` copies what it points at: a folder
                 // arrives empty, a file whole. Anything else (a FIFO would block the
                 // open) is refused before it is opened.
-                let pointed = fs::metadata(entry.path())?;
+                let pointed = horizon_files::metadata(entry.path())?;
                 if pointed.is_dir() {
-                    fs::create_dir(&target)?;
+                    horizon_files::create_dir(&target)?;
                 } else if pointed.is_file() {
-                    fs::copy(entry.path(), target)?;
+                    horizon_files::copy(entry.path(), target)?;
                 } else {
                     return Err(invalid());
                 }
             } else if kind.is_dir() {
-                fs::create_dir(&target)?;
+                horizon_files::create_dir(&target)?;
                 directories.push((entry.path(), target));
             } else if kind.is_file() {
-                fs::copy(entry.path(), target)?;
+                horizon_files::copy(entry.path(), target)?;
             } else {
                 return Err(invalid());
             }
@@ -153,22 +153,22 @@ fn copy_tree(from: &Path, to: &Path) -> io::Result<()> {
 /// folder copied into `dir`. Existing entries are never overwritten; a failed copy
 /// removes only the destination this call created.
 fn copy_pack(from: &Path, dir: &Path) -> io::Result<()> {
-    let kind = fs::metadata(from)?.file_type();
+    let kind = horizon_files::metadata(from)?.file_type();
     if !kind.is_dir() && !kind.is_file() {
         return Err(invalid());
     }
     let name = from.file_name().ok_or_else(invalid)?;
-    fs::create_dir_all(dir)?;
+    horizon_files::create_dir_all(dir)?;
     // A folder dropped onto its own descendant must not recursively copy itself.
-    if kind.is_dir() && dir.canonicalize()?.starts_with(from.canonicalize()?) {
+    if kind.is_dir() && horizon_files::canonicalize(&dir)?.starts_with(from.canonicalize()?) {
         return Err(invalid());
     }
     let target = dir.join(name);
     let result = if kind.is_dir() {
-        fs::create_dir(&target)?;
+        horizon_files::create_dir(&target)?;
         copy_tree(from, &target)
     } else {
-        let mut source = fs::File::open(from)?;
+        let mut source = horizon_files::File::open(from)?;
         let mut output = fs::OpenOptions::new()
             .write(true)
             .create_new(true)
@@ -177,9 +177,9 @@ fn copy_pack(from: &Path, dir: &Path) -> io::Result<()> {
     };
     if result.is_err() {
         let cleanup = if kind.is_dir() {
-            fs::remove_dir_all(&target)
+            horizon_files::remove_dir_all(&target)
         } else {
-            fs::remove_file(&target)
+            horizon_files::remove_file(&target)
         };
         if let Err(error) = cleanup {
             log::warn!(

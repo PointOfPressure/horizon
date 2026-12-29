@@ -467,7 +467,7 @@ impl SectionCoder {
 
     /// The wire of a section and what it took (µs).
     fn timed_wire(&self, section: &Section) -> (Warmed, u32) {
-        let start = std::time::Instant::now();
+        let start = web_time::Instant::now();
         let wire = self.wire(section);
         (
             wire,
@@ -844,7 +844,7 @@ impl Warm {
             let i = self.next.fetch_add(1, Ordering::Relaxed);
             if let Some((_, sections)) = self.columns.get(i) {
                 if let Some((tables, column_min_y, min_y, height)) = &self.heightmaps {
-                    let start = std::time::Instant::now();
+                    let start = web_time::Instant::now();
                     let maps = crate::save::client_heightmaps_in(
                         sections,
                         *column_min_y,
@@ -1692,7 +1692,7 @@ impl ChunkEncoder {
             return maps;
         }
         let (min_y, height) = self.level();
-        let start = std::time::Instant::now();
+        let start = web_time::Instant::now();
         let maps = Arc::new(crate::save::client_heightmaps_in(
             &chunk.sections,
             chunk.min_y(),

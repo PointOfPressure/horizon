@@ -91,14 +91,14 @@ pub(super) fn read_kept(dir: &Path, owner: &str, key: &str) -> Option<String> {
 /// player's.
 pub(super) fn read_whole(dir: &Path, owner: &str, key: &str) -> Option<String> {
     mod_api::__private::setting(owner, key)?;
-    fs::read_to_string(dir.join(key)).ok()
+    horizon_files::read_to_string(dir.join(key)).ok()
 }
 pub(super) fn store(dir: &Path, owner: &str, key: &str, value: &str) -> bool {
     if mod_api::__private::setting(owner, key).is_none() {
         return false;
     }
-    if fs::create_dir_all(dir)
-        .and_then(|()| fs::write(dir.join(key), value))
+    if horizon_files::create_dir_all(dir)
+        .and_then(|()| horizon_files::write(dir.join(key), value))
         .is_err()
     {
         return false;

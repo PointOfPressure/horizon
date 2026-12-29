@@ -7,10 +7,14 @@
 //! connection stays on one thread, so its bytes keep their order. The
 //! integrated server's own player, over an in-memory pipe, is served the same
 //! way: the pipe tells the thread when bytes arrive.
+//!
+//! The browser has no threads and no sockets: there the pool is one worker
+//! without a thread, serving pipes only, which the page runs with [`pump`].
 #[cfg(feature = "wire-fixture")]
 mod fixture;
 use super::Body;
 use horizon_protocol::connection::{ConnReader, ConnWriter, Pipe, Socket};
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 use mio::{Events, Interest, Poll, Registry, Token, Waker};
 use std::{
     io::{ErrorKind, Read, Write},
@@ -18,8 +22,11 @@ use std::{
         Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError,
         atomic::{AtomicUsize, Ordering},
     },
-    time::{Duration, Instant},
+    time::Duration,
 };
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+use web::{Registry, Waker};
+use web_time::Instant;
 
 /// Packets queued for one network client beyond this many bytes disconnect it.
 pub(super) const MAX_PENDING: usize = 96 << 20;
@@ -39,7 +46,20 @@ const MAX_PACKETS_PER_TURN: usize = 64;
 /// Maximum non-blocking socket reads per [`Conn::read`] turn before yielding,
 /// bounding turns that receive large partial frames or empty frames.
 const MAX_READS_PER_TURN: usize = 16;
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 const WAKER: Token = Token(usize::MAX);
+/// What stands in for mio in the browser: nothing to register or wake, as
+/// [`pump`] looks at every connection.
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+mod web {
+    pub struct Registry;
+    pub struct Waker;
+    impl Waker {
+        pub fn wake(&self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+}
 
 /// Connections told to disconnect whose disconnect is not on the socket yet.
 static DISCONNECTING: (Mutex<usize>, Condvar) = (Mutex::new(0), Condvar::new());
@@ -47,6 +67,22 @@ static DISCONNECTING: (Mutex<usize>, Condvar) = (Mutex::new(0), Condvar::new());
 /// Waits, up to `limit`, until every connection told to disconnect has written
 /// its disconnect to its socket (or closed): a server's stop must not end before
 /// the message is on its way. Returns whether none is left.
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+pub fn wait_for_disconnects(_limit: Duration) -> bool {
+    // No thread to wait for: serve the connections here and look once.
+    pump();
+    horizon_protocol::connection::pump_other_end();
+    *DISCONNECTING
+        .0
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        == 0
+}
+
+/// Waits, up to `limit`, until every connection told to disconnect has written
+/// its disconnect to its socket (or closed): a server's stop must not end before
+/// the message is on its way. Returns whether none is left.
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 pub fn wait_for_disconnects(limit: Duration) -> bool {
     let (count, closed) = &DISCONNECTING;
     let count = count.lock().unwrap_or_else(PoisonError::into_inner);
@@ -480,6 +516,93 @@ fn pool() -> Result<&'static Pool, String> {
         .map_err(Clone::clone)
 }
 
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+fn start(_threads: usize) -> std::io::Result<Pool> {
+    Ok(Pool {
+        workers: vec![Arc::new(Worker {
+            waker: Waker,
+            inbox: Mutex::default(),
+            load: AtomicUsize::new(0),
+        })],
+    })
+}
+
+/// The browser's network "thread": what [`run`] does after each poll, once.
+/// The page calls it around the integrated server's ticks.
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+pub fn pump() {
+    thread_local! {
+        static LOOP: std::cell::RefCell<Loop> = std::cell::RefCell::new(Loop::default());
+    }
+    let Ok(pool) = pool() else {
+        return;
+    };
+    let worker = &pool.workers[0];
+    LOOP.with_borrow_mut(|l| l.turn(&Registry, worker, Instant::now()));
+}
+
+/// A thread's connections between two polls.
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+#[derive(Default)]
+struct Loop {
+    conns: Vec<Option<Conn>>,
+    free: Vec<usize>,
+    touched: Vec<usize>,
+    sweep_at: Option<Instant>,
+}
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+impl Loop {
+    fn turn(&mut self, registry: &Registry, worker: &Arc<Worker>, now: Instant) {
+        let Self {
+            conns,
+            free,
+            touched,
+            sweep_at,
+        } = self;
+        let sweep_at = sweep_at.get_or_insert(now + SWEEP);
+        let inbox =
+            std::mem::take(&mut *worker.inbox.lock().unwrap_or_else(PoisonError::into_inner));
+        for adopted in inbox.adopt {
+            let i = free.pop().unwrap_or(conns.len());
+            if i == conns.len() {
+                conns.push(None);
+            }
+            match Conn::register(adopted, registry, worker, i, now) {
+                Ok(mut c) => {
+                    c.outbox.attach(i);
+                    c.read(now);
+                    c.serve(now);
+                    conns[i] = Some(c);
+                    touched.push(i);
+                }
+                Err(()) => free.push(i),
+            }
+        }
+        // No readiness to wait for: every pipe is read and served each turn.
+        for (i, slot) in conns.iter_mut().enumerate() {
+            if let Some(c) = slot {
+                c.read(now);
+                c.serve(now);
+                touched.push(i);
+            }
+        }
+        if now >= *sweep_at {
+            *sweep_at = now + SWEEP;
+            for slot in conns.iter_mut().flatten() {
+                slot.sweep(now);
+            }
+        }
+        for i in touched.drain(..) {
+            if conns[i].as_ref().is_some_and(|c| c.done(now)) {
+                let c = conns[i].take().expect("checked");
+                c.close(registry, worker);
+                free.push(i);
+            }
+        }
+    }
+}
+
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 fn start(threads: usize) -> std::io::Result<Pool> {
     let mut workers = Vec::new();
     for n in 0..threads {
@@ -531,6 +654,7 @@ pub(super) fn adopt(
     }
 }
 
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 struct WorkerLoop {
     events: Events,
     conns: Vec<Option<Conn>>,
@@ -543,6 +667,7 @@ struct WorkerLoop {
     sweep_at: Instant,
     release_seen: u64,
 }
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 impl WorkerLoop {
     fn new(now: Instant) -> Self {
         Self {
@@ -567,7 +692,7 @@ impl WorkerLoop {
             && e.kind() != ErrorKind::Interrupted
         {
             log::warn!("[lan] network poll: {e}");
-            std::thread::sleep(SWEEP);
+            horizon_threads::sleep(SWEEP);
         }
         let now = Instant::now();
         self.read_scratch.clear();
@@ -679,6 +804,7 @@ impl WorkerLoop {
     }
 }
 
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 fn run(mut poll: Poll, worker: &Arc<Worker>) {
     let mut state = WorkerLoop::new(Instant::now());
     loop {
@@ -688,12 +814,14 @@ fn run(mut poll: Poll, worker: &Arc<Worker>) {
 
 /// A connection's stream, polled.
 enum Io {
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
     Tcp(mio::net::TcpStream),
     Memory(Pipe),
 }
 impl Read for Io {
     fn read(&mut self, out: &mut [u8]) -> std::io::Result<usize> {
         match self {
+            #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
             Self::Tcp(s) => s.read(out),
             Self::Memory(p) => p.read(out),
         }
@@ -702,6 +830,7 @@ impl Read for Io {
 impl Write for Io {
     fn write(&mut self, data: &[u8]) -> std::io::Result<usize> {
         match self {
+            #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
             Self::Tcp(s) => s.write(data),
             Self::Memory(p) => p.write(data),
         }
@@ -764,6 +893,18 @@ impl Conn {
         now: Instant,
     ) -> Result<Self, ()> {
         let io = match a.socket {
+            // The browser has no sockets to serve.
+            #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+            Socket::Tcp(_) => {
+                let mut session = a.session;
+                a.outbox.closed();
+                session.left("no sockets in the browser".to_owned());
+                session.closed();
+                worker.load.fetch_sub(1, Ordering::Relaxed);
+                let _ = (registry, i);
+                return Err(());
+            }
+            #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
             Socket::Tcp(stream) => {
                 let registered = stream.set_nonblocking(true).and_then(|()| {
                     let mut stream = mio::net::TcpStream::from_std(stream);
@@ -1170,7 +1311,10 @@ impl Conn {
     }
 
     fn close(mut self, registry: &Registry, worker: &Worker) {
+        #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+        let _ = registry;
         match &mut self.io {
+            #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
             Io::Tcp(stream) => {
                 let _ = registry.deregister(stream);
                 let _ = stream.shutdown(std::net::Shutdown::Both);

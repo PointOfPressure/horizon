@@ -718,6 +718,7 @@ impl OptionsUi {
                     Page::Accessibility => {
                         Some(("options.accessibility.link", Act::AccessibilityHelp))
                     }
+                    Page::HudBoxes => Some(("controls.resetAll", Act::HudResetAll)),
                     _ => None,
                 };
                 if let Some((label, act)) = folder {

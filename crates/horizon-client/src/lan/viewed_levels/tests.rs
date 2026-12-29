@@ -1491,11 +1491,11 @@ fn a_viewed_level_selects_terrain_by_its_own_dimension() {
         column.set(x + dx, y + dy, z + dz, 1);
     }
     column.set(x, y, z, 2);
-    let until = std::time::Instant::now() + std::time::Duration::from_secs(2);
+    let until = web_time::Instant::now() + std::time::Duration::from_secs(2);
     let mut state = [None; 3];
     while state.iter().any(Option::is_none) {
         assert!(
-            std::time::Instant::now() < until,
+            web_time::Instant::now() < until,
             "viewed columns never arrived"
         );
         for i in 0..hub.guests.len() {

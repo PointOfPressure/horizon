@@ -85,9 +85,10 @@ fn the_validation_error_still_fails_the_load_first() {
     let expected = serde_json::from_slice::<Value>(facts)
         .unwrap_err()
         .to_string();
-    let root = std::env::temp_dir().join(format!("horizon-facts-validate-{}", std::process::id()));
-    std::fs::create_dir_all(&root).unwrap();
-    std::fs::write(root.join("gameplay-facts.json"), facts).unwrap();
+    let root =
+        horizon_files::temp_dir().join(format!("horizon-facts-validate-{}", std::process::id()));
+    horizon_files::create_dir_all(&root).unwrap();
+    horizon_files::write(root.join("gameplay-facts.json"), facts).unwrap();
     let registry = horizon_world::registry::BlockRegistry::from_facts_json(
         &br#"{"states":[["minecraft:air",true,false,"","minecraft:air"]],"defaults":{"minecraft:air":0}}"#[..],
     )
@@ -104,7 +105,7 @@ fn the_validation_error_still_fails_the_load_first() {
         .unwrap();
         assert_eq!(error.to_string(), expected, "parallel: {parallel}");
     }
-    std::fs::remove_dir_all(&root).unwrap();
+    horizon_files::remove_dir_all(&root).unwrap();
 }
 
 #[test]

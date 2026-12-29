@@ -13,8 +13,8 @@ use mod_api::{
 };
 use std::{
     sync::{Arc, Mutex},
-    time::{Duration, Instant},
-};
+    time::Duration};
+use web_time::Instant;
 
 const NAME: &str = "game::payload_transport::disconnect_tests::a_payload_handler_disconnects_once_and_the_poll_logs_out_once";
 const CHANNEL: &str = "disconnect_probe:kick";

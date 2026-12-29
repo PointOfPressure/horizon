@@ -49,7 +49,7 @@ fn content_only_data_applies_on_initial_open_and_reload() {
         None,
         &root,
         &settings,
-        std::time::Instant::now(),
+        web_time::Instant::now(),
         false,
         execution_role::ExecutionRole::IntegratedServer,
         &Progress::new(),

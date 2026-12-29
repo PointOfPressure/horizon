@@ -28,7 +28,7 @@ fn game<'a>(resources: &'a mut Option<std::sync::Arc<crate::game::Resources>>) -
         None,
         &root,
         &settings,
-        std::time::Instant::now(),
+        web_time::Instant::now(),
         false,
         crate::game::execution_role::ExecutionRole::IntegratedServer,
         &Progress::new(),
@@ -553,7 +553,7 @@ fn bodies_cost() {
         let ticks = (2_000_000 / (n * n)).max(3);
         let (mut old_ns, mut new_ns) = (0u128, 0u128);
         for tick in 0..ticks {
-            let start = std::time::Instant::now();
+            let start = web_time::Instant::now();
             for turn in 0..n as usize {
                 // The turn: its guest moves; the cells are checked, then refreshed.
                 guests.update(turn, |g| g.position[0] += 0.05 * f64::from(tick % 3));
@@ -572,7 +572,7 @@ fn bodies_cost() {
                 }
             }
             old_ns += start.elapsed().as_nanos();
-            let start = std::time::Instant::now();
+            let start = web_time::Instant::now();
             for turn in 0..n as usize {
                 guests.update(turn, |g| g.position[0] += 0.05 * f64::from(tick % 3));
                 assert!(std::sync::Arc::ptr_eq(

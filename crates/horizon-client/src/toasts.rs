@@ -2,7 +2,7 @@
 //! screens' system toasts.
 use crate::hud::{HudAtlas, HudBatch};
 use crate::text::Text;
-use std::time::Instant;
+use web_time::Instant;
 
 /// `SystemToast.LINE_SPACING` and `MARGIN`, in GUI px.
 const LINE_SPACING: f32 = 12.0;

@@ -202,8 +202,8 @@ fn an_award_before_scoreboard_load_queues_its_criteria_event() {
         let scratch = std::env::temp_dir().join(format!(
             "horizon-stat-award-load-{}-{}",
             std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
+            web_time::SystemTime::now()
+                .duration_since(web_time::UNIX_EPOCH)
                 .unwrap()
                 .as_nanos()
         ));

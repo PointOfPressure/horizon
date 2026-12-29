@@ -1168,7 +1168,7 @@ impl MeshSectionStore {
                         | wgpu::BufferUsages::COPY_SRC,
                     mapped_at_creation: false,
                 });
-                if pollster::block_on(oom.pop()).is_some() {
+                if crate::gfx::scope_error(oom.pop(), "mesh_shader").is_some() {
                     log::warn!(
                         "Horizon renderer: out of GPU memory allocating mesh buffers for page \
                          {page} ({res_cap} meshlets, {slice_cap} slices); retrying next frame"
@@ -1222,7 +1222,7 @@ impl MeshSectionStore {
                 });
             }
             std::collections::btree_map::Entry::Occupied(mut slot) => {
-                if pollster::block_on(oom.pop()).is_some() {
+                if crate::gfx::scope_error(oom.pop(), "mesh_shader").is_some() {
                     log::warn!(
                         "Horizon renderer: out of GPU memory growing mesh buffers for page \
                          {page} ({res_cap} meshlets, {slice_cap} slices); keeping previous \

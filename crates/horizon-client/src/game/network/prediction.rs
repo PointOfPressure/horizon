@@ -26,7 +26,7 @@ impl Game<'_> {
 
     fn lan_recorder_windows(&mut self, stopping: bool) {
         // The stop's time runs from here: hearing the levels' blocks is part of it.
-        let began = std::time::Instant::now();
+        let began = web_time::Instant::now();
         if !stopping && self.lan.as_ref().is_some_and(|h| h.hub.recorder_active()) {
             let crystals: Vec<horizon_client::lan::prediction::window::CrystalState> = self
                 .crystals

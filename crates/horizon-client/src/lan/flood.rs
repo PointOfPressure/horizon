@@ -7,8 +7,8 @@ use std::{
     collections::{HashMap, VecDeque},
     net::IpAddr,
     sync::atomic::{AtomicU64, Ordering},
-    time::{Duration, Instant},
-};
+    time::Duration};
+use web_time::Instant;
 
 /// Silent first-byte timeouts within [`WINDOW`] that would block an address.
 pub(super) const STRIKES: usize = 8;

@@ -12,8 +12,9 @@ use std::{
     collections::HashMap,
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
-    time::{Duration, Instant},
+    time::Duration,
 };
+use web_time::Instant;
 
 const SERVER_NAME: crate::clipboard::FieldId = ("server.name", 0);
 const SERVER_ADDRESS: crate::clipboard::FieldId = ("server.address", 0);
@@ -268,12 +269,14 @@ impl DisconnectTitle {
 pub fn title_entry() -> Option<Screen> {
     match page::title_page() {
         Some(page) => Some(Screen::Page(Form::open(page))),
-        None => crate::net::joins_friends().then(|| Screen::friend(true)),
+        // The browser's button opens Join a Friend without a resolver ("Join Shared World").
+        None => (cfg!(target_arch = "wasm32") || crate::net::joins_friends())
+            .then(|| Screen::friend(true)),
     }
 }
 /// Whether the title screen's Friends icon opens something ([`title_entry`]).
 pub fn has_title_entry() -> bool {
-    page::title_page().is_some() || crate::net::joins_friends()
+    cfg!(target_arch = "wasm32") || page::title_page().is_some() || crate::net::joins_friends()
 }
 
 /// What a click asks the title screen to do.
@@ -397,6 +400,7 @@ fn favicon_bytes(json: &serde_json::Value) -> Option<Vec<u8>> {
 fn ping_all(servers: &[ServerEntry], pings: &Pings, icons: &Icons, file: &Path) {
     for s in servers {
         let address = s.ip.clone();
+        let address_for_ping = address.clone();
         pings.lock().unwrap().insert(address.clone(), Ping::Pinging);
         let saved = s.icon.clone();
         if let Some(pixels) = saved
@@ -408,10 +412,10 @@ fn ping_all(servers: &[ServerEntry], pings: &Pings, icons: &Icons, file: &Path) 
             icons.lock().unwrap().insert(address.clone(), pixels);
         }
         let (pings, icons, file) = (pings.clone(), icons.clone(), file.to_owned());
-        let _ = std::thread::Builder::new()
-            .name("horizon-ping".into())
-            .spawn(move || {
-                let result = match crate::net::ping(&address, Duration::from_secs(5)) {
+        // What a finished ping does: show it, and keep a new favicon.
+        let finish = move |ping_result: crate::net::PingResult| {
+            {
+                let result = match ping_result {
                     Ok((json, ms)) => {
                         let motd = crate::component::to_text(&json["description"], &mut |s| {
                             Text::literal(s)
@@ -475,9 +479,14 @@ fn ping_all(servers: &[ServerEntry], pings: &Pings, icons: &Icons, file: &Path) 
                     }
                     // ServerStatusPinger.pingServer: an empty resolution calls
                     // onPingFailed and attempts no connection, so no legacy ping.
+                    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
                     Err(e) if e.is_unknown_host() => Ping::Unresolved,
                     // ClientStatusPacketListener.onDisconnect without a
-                    // status: pingLegacyServer.
+                    // status: pingLegacyServer. The browser has no blocking
+                    // socket for the legacy ping, so the failure stands.
+                    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+                    Err(e) => Ping::Failed(e),
+                    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
                     Err(e) => match crate::net::ping_legacy(&address, Duration::from_secs(5)) {
                         Ok(legacy) => Ping::Incompatible {
                             motd: Text::literal(legacy.motd),
@@ -492,7 +501,19 @@ fn ping_all(servers: &[ServerEntry], pings: &Pings, icons: &Icons, file: &Path) 
                     },
                 };
                 pings.lock().unwrap().insert(address, result);
-            });
+            }
+        };
+        let timeout = Duration::from_secs(5);
+        // The browser build has no thread to block on a socket: its pings
+        // finish later, on the page's event loop.
+        #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+        crate::net::start_ping(&address_for_ping, timeout, Box::new(finish));
+        #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+        {
+            let _ = std::thread::Builder::new()
+                .name("horizon-ping".into())
+                .spawn(move || finish(crate::net::ping(&address_for_ping, timeout)));
+        }
     }
 }
 /// Save the list after a move or delete, keeping the icons pings stored in
@@ -1358,8 +1379,8 @@ impl Screen {
                     )
                     .key(crate::widgets::key_of(&"multiplayer/servers"))
                 });
-                let millis = std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
+                let millis = web_time::SystemTime::now()
+                    .duration_since(web_time::UNIX_EPOCH)
                     .map_or(0, |d| d.as_millis());
                 let gray = rgba(128, 128, 128, 255);
                 let start = top + 2.0 - scroll.amount.trunc();
@@ -1734,7 +1755,7 @@ impl Screen {
                     centered(batch, line, l.message + i as f32 * 9.0, u32::MAX);
                 }
                 if let Some(r) = retry {
-                    let now = std::time::Instant::now();
+                    let now = web_time::Instant::now();
                     let text = crate::lang::tr(
                         horizon_hooks::Reconnect::TEXT_KEY,
                         &[&r.seconds_left(now), &r.attempt, &r.attempts],
@@ -2284,7 +2305,7 @@ impl Screen {
         let Self::Disconnected { retry, .. } = self else {
             return None;
         };
-        if !retry.as_ref()?.due(std::time::Instant::now()) {
+        if !retry.as_ref()?.due(web_time::Instant::now()) {
             return None;
         }
         retry.take()
@@ -3060,9 +3081,9 @@ mod tests {
     #[test]
     #[ignore = "daily"]
     fn arrow_keys_select_servers_and_shift_moves_them() {
-        let dir = std::env::temp_dir().join(format!("horizon-mp-keys-{}", std::process::id()));
+        let dir = horizon_files::temp_dir().join(format!("horizon-mp-keys-{}", std::process::id()));
         let saves = dir.join("saves");
-        std::fs::create_dir_all(&saves).unwrap();
+        horizon_files::create_dir_all(&saves).unwrap();
         let file = servers_file(&saves);
         let list: Vec<ServerEntry> = ["a", "b", "c"]
             .iter()
@@ -3104,15 +3125,16 @@ mod tests {
         screen.arrow(true, true, size, &saves);
         assert_eq!(state(&screen).1, Some(0));
         assert_eq!(state(&screen).0[0], "c");
-        let _ = std::fs::remove_dir_all(&dir);
+        let _ = horizon_files::remove_dir_all(&dir);
     }
 
     #[test]
     #[ignore = "daily"]
     fn enter_joins_the_selected_server() {
-        let dir = std::env::temp_dir().join(format!("horizon-mp-enter-{}", std::process::id()));
+        let dir =
+            horizon_files::temp_dir().join(format!("horizon-mp-enter-{}", std::process::id()));
         let saves = dir.join("saves");
-        std::fs::create_dir_all(&saves).unwrap();
+        horizon_files::create_dir_all(&saves).unwrap();
         let file = servers_file(&saves);
         let list = vec![
             ServerEntry::new("a", "127.0.0.1:2"),
@@ -3140,7 +3162,7 @@ mod tests {
             }
             _ => panic!("Enter did not join the second server"),
         }
-        let _ = std::fs::remove_dir_all(&dir);
+        let _ = horizon_files::remove_dir_all(&dir);
     }
 
     #[test]
@@ -3211,9 +3233,10 @@ mod tests {
     #[test]
     #[ignore = "daily"]
     fn icon_arrows_join_and_move_servers() {
-        let dir = std::env::temp_dir().join(format!("horizon-mp-arrows-{}", std::process::id()));
+        let dir =
+            horizon_files::temp_dir().join(format!("horizon-mp-arrows-{}", std::process::id()));
         let saves = dir.join("saves");
-        std::fs::create_dir_all(&saves).unwrap();
+        horizon_files::create_dir_all(&saves).unwrap();
         let file = servers_file(&saves);
         let names = ["a", "b", "c"];
         let list: Vec<ServerEntry> = names
@@ -3279,15 +3302,16 @@ mod tests {
             }
             _ => panic!("the join arrow connects"),
         }
-        let _ = std::fs::remove_dir_all(&dir);
+        let _ = horizon_files::remove_dir_all(&dir);
     }
 
     #[test]
     #[ignore = "daily"]
     fn delete_asks_before_removing_the_server() {
-        let dir = std::env::temp_dir().join(format!("horizon-mp-delete-{}", std::process::id()));
+        let dir =
+            horizon_files::temp_dir().join(format!("horizon-mp-delete-{}", std::process::id()));
         let saves = dir.join("saves");
-        std::fs::create_dir_all(&saves).unwrap();
+        horizon_files::create_dir_all(&saves).unwrap();
         let file = servers_file(&saves);
         let list = vec![
             ServerEntry::new("Keep", "127.0.0.1:2"),
@@ -3349,15 +3373,16 @@ mod tests {
             matches!(&screen, Screen::List { selected: None, servers, .. } if servers.len() == 1)
         );
         assert_eq!(names(), ["Keep"]);
-        let _ = std::fs::remove_dir_all(&dir);
+        let _ = horizon_files::remove_dir_all(&dir);
     }
 
     #[test]
     #[ignore = "daily"]
     fn edit_cycles_and_saves_the_server_resource_pack_setting() {
-        let dir = std::env::temp_dir().join(format!("horizon-mp-packs-{}", std::process::id()));
+        let dir =
+            horizon_files::temp_dir().join(format!("horizon-mp-packs-{}", std::process::id()));
         let saves = dir.join("saves");
-        std::fs::create_dir_all(&saves).unwrap();
+        horizon_files::create_dir_all(&saves).unwrap();
         let file = servers_file(&saves);
         let mut entry = ServerEntry::new("Packs", "127.0.0.1:4");
         entry.accept_textures = Some(false);
@@ -3404,7 +3429,7 @@ mod tests {
         // A new server asks.
         click(&mut screen, Some(42), 0.0, 0.0, size, &saves);
         assert_eq!(cycle(&screen).unwrap().3, "Server Resource Packs: Prompt");
-        let _ = std::fs::remove_dir_all(&dir);
+        let _ = horizon_files::remove_dir_all(&dir);
     }
 
     /// DisconnectedScreen.getNarrationMessage: the reason reads as the player's language

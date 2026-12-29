@@ -17,7 +17,8 @@ use horizon_shader_api::stages::{
 };
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 /// The grid moves in steps of this many blocks, a section's side.
 const STEP: i32 = 16;

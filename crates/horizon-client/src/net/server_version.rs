@@ -9,8 +9,8 @@ use horizon_protocol::adapter::ServerVersion;
 use std::{
     collections::HashMap,
     sync::{LazyLock, Mutex, mpsc},
-    time::{Duration, Instant},
-};
+    time::Duration};
+use web_time::Instant;
 
 /// How long a status answer is trusted. A wrong one costs a second attempt ([`changed`]).
 const REMEMBERED_FOR: Duration = Duration::from_secs(10 * 60);

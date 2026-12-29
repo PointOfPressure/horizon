@@ -160,7 +160,7 @@ fn store_cost() {
     const N: u32 = 20_000_000;
     let names: Vec<String> = (0..150).map(|i| format!("minecraft:mob_{i}")).collect();
     let time = |what: &str, mut f: Box<dyn FnMut(u32)>| {
-        let started = std::time::Instant::now();
+        let started = web_time::Instant::now();
         (0..N).for_each(&mut f);
         eprintln!(
             "{what}: {:.2} ns",

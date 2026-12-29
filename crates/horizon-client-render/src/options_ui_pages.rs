@@ -138,6 +138,16 @@ impl OptionsUi {
                 Some(open("horizon.mods.browse", Page::ModBrowser)),
             ),
             Row::Buttons(agent, Some(self.extra_button(s, crate::extras::Item::NoAi))),
+            Row::Buttons(
+                button(
+                    0.0,
+                    0.0,
+                    150.0,
+                    Text::literal("HUD boxes..."),
+                    Act::Push(Page::HudBoxes),
+                ),
+                None,
+            ),
         ];
         self.added_entries(&mut rows);
         rows

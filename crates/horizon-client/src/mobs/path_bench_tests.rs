@@ -37,7 +37,7 @@ fn finder_bench() {
 }
 
 fn finder_bench_scene(hazards: bool) {
-    use std::time::Instant;
+    use web_time::Instant;
     let ran = crate::mobs::world::with_built_test_world(
         &[],
         |world, registry| {

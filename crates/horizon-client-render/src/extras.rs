@@ -3,8 +3,9 @@
 //! stays exactly vanilla's, and the logic behind them. Every extra is off by
 //! default; see `docs/extras.md`. Horizon's own switches outside the Extras page
 //! (No AI, Agent Control) are kept here too.
+use horizon_files as fs;
 use horizon_optifine::better_grass::Mode as BetterGrassMode;
-use std::{collections::VecDeque, fs, path::Path};
+use std::{collections::VecDeque, path::Path};
 
 pub const FILE: &str = "horizon-extras.txt";
 /// The name the options screen uses while the shader pack toggle key waits for a key.
@@ -365,7 +366,7 @@ impl Extras {
         read(&dir.join(FILE)).map_or_else(Vec::new, |text| Self::moved_settings(&text, mod_id))
     }
     pub fn load(dir: &Path) -> Self {
-        fs::read_to_string(dir.join(FILE))
+        horizon_files::read_to_string(dir.join(FILE))
             .map(|t| Self::parse(&t))
             .unwrap_or_default()
     }
@@ -628,7 +629,7 @@ impl Extras {
         let path = dir.join(FILE);
         let mut text = self.serialize();
         let stores_default = horizon_hooks::settings::engine::append(FILE, &mut text);
-        if *self == Self::default() && stores_default && !path.exists() {
+        if *self == Self::default() && stores_default && !horizon_files::exists(&path) {
             return Ok(());
         }
         horizon_core::settings_file::write(&path, &text)

@@ -12,7 +12,7 @@ use std::fs::File;
 use std::io::Write;
 use std::path::PathBuf;
 use std::sync::mpsc::Sender;
-use std::time::{Instant, SystemTime, UNIX_EPOCH};
+use web_time::{Instant, SystemTime, UNIX_EPOCH};
 
 const MARK_SERVER_STARTED: &str = "server_started";
 
@@ -410,7 +410,7 @@ impl Game<'_> {
                 }
                 Dest::Own { file, path } => {
                     drop(file);
-                    let _ = std::fs::remove_file(path);
+                    let _ = horizon_files::remove_file(path);
                     if let Some(reply) = reply {
                         let _ = reply.send(reply_text(&Failed { error: part_text() }));
                     }

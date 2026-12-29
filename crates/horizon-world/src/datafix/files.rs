@@ -16,7 +16,7 @@ use horizon_core::{
     nbt,
     nbt::{Compound, JavaString, Limits, NamedTag, Tag},
 };
-use std::fs::{self, File, OpenOptions};
+use horizon_files::{self as fs, File, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -202,11 +202,11 @@ fn is_plain_dir(path: &Path) -> bool {
 /// the target exists.
 fn move_file(base: &Path, from: &str, to: &str) -> io::Result<()> {
     let from = resolve(base, from);
-    if !from.exists() {
+    if !horizon_files::exists(&from) {
         return Ok(());
     }
     let to = resolve(base, to);
-    if to.exists() {
+    if horizon_files::exists(&to) {
         return Err(io::Error::new(
             io::ErrorKind::AlreadyExists,
             format!(
@@ -230,11 +230,11 @@ fn delete(base: &Path, relative: &str) -> io::Result<()> {
         if entries.len() == 1 && entries[0].file_name() == ".DS_Store" {
             let _ = fs::remove_file(entries[0].path());
         }
-        if fs::read_dir(&path)?.next().is_some() {
+        if horizon_files::read_dir(&path)?.next().is_some() {
             return Ok(());
         }
         fs::remove_dir(&path)
-    } else if path.exists() {
+    } else if horizon_files::exists(&path) {
         fs::remove_file(&path)
     } else {
         Ok(())
@@ -242,7 +242,7 @@ fn delete(base: &Path, relative: &str) -> io::Result<()> {
 }
 
 pub(super) fn subdirectories(path: &Path) -> Vec<PathBuf> {
-    let mut out: Vec<PathBuf> = fs::read_dir(path)
+    let mut out: Vec<PathBuf> = horizon_files::read_dir(path)
         .map(|r| {
             r.filter_map(Result::ok)
                 .map(|e| e.path())
@@ -416,7 +416,7 @@ fn regex_move(folder: &Path, rename: impl Fn(&str) -> Option<String>) -> io::Res
     if !is_plain_dir(folder) {
         return Ok(());
     }
-    let mut names: Vec<String> = fs::read_dir(folder)?
+    let mut names: Vec<String> = horizon_files::read_dir(folder)?
         .filter_map(Result::ok)
         .map(|e| e.file_name().to_string_lossy().into_owned())
         .collect();
@@ -680,8 +680,8 @@ fn fix_4899(base: &Path) -> io::Result<()> {
 /// `FileFixerUpper.addVersionsToLevelData`.
 fn add_versions(data: &mut Tag) {
     set(data, "DataVersion", Tag::Int(CURRENT));
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
+    let now = web_time::SystemTime::now()
+        .duration_since(web_time::UNIX_EPOCH)
         .map_or(0, |d| d.as_millis() as i64);
     set(data, "LastPlayed", Tag::Long(now));
     set(
@@ -865,6 +865,7 @@ fn adopt_one(from: &Path, root: &Path, file: &str) -> io::Result<()> {
     source_options.read(true);
     let copied = horizon_core::no_follow::open(&source_options, from)
         .and_then(|mut source| {
+            #[cfg(not(target_arch = "wasm32"))]
             let permissions = source.metadata()?.permissions();
             let options = OpenOptions::new();
             #[cfg(unix)]
@@ -875,6 +876,10 @@ fn adopt_one(from: &Path, root: &Path, file: &str) -> io::Result<()> {
             };
             let mut copy = horizon_core::no_follow::create_with(options, &partial, root)?;
             io::copy(&mut source, &mut copy)?;
+            // A page's files have no permissions.
+            #[cfg(target_arch = "wasm32")]
+            return Ok(());
+            #[cfg(not(target_arch = "wasm32"))]
             copy.set_permissions(permissions)
         })
         .and_then(|_| fs::rename(&partial, root.join(file)));
@@ -938,7 +943,7 @@ pub fn generators(base: &Path) -> io::Result<Vec<(String, String)>> {
 }
 
 fn files_with_suffix(folder: &Path, suffix: &str) -> Vec<PathBuf> {
-    let mut out: Vec<PathBuf> = fs::read_dir(folder)
+    let mut out: Vec<PathBuf> = horizon_files::read_dir(folder)
         .map(|r| {
             r.filter_map(Result::ok)
                 .map(|e| e.path())
@@ -1357,7 +1362,7 @@ fn saved_data_files(data: &Path) -> io::Result<Vec<PathBuf>> {
     }
     let mut stack = vec![data.to_path_buf()];
     while let Some(dir) = stack.pop() {
-        for entry in fs::read_dir(&dir)?.filter_map(Result::ok) {
+        for entry in horizon_files::read_dir(&dir)?.filter_map(Result::ok) {
             let p = entry.path();
             if is_plain_dir(&p) {
                 stack.push(p);
@@ -1872,7 +1877,8 @@ mod upgrade_tests {
     /// file fixing does not open the screen.
     #[test]
     fn upgrade_reports_one_operation_per_file() {
-        let base = std::env::temp_dir().join(format!("horizon-progress-{}", std::process::id()));
+        let base =
+            horizon_files::temp_dir().join(format!("horizon-progress-{}", std::process::id()));
         let _ = fs::remove_dir_all(&base);
         let level = Tag::compound([("Data", Tag::compound([("DataVersion", Tag::Int(4899))]))]);
         write_dat(&base.join("level.dat"), &level).unwrap();
@@ -1894,7 +1900,7 @@ mod upgrade_tests {
     /// next file, and the DataVersion stays old so the next open retries.
     #[test]
     fn cancel_stops_the_data_upgrade_and_keeps_the_version() {
-        let base = std::env::temp_dir().join(format!("horizon-cancel-{}", std::process::id()));
+        let base = horizon_files::temp_dir().join(format!("horizon-cancel-{}", std::process::id()));
         let _ = fs::remove_dir_all(&base);
         let level = Tag::compound([("Data", Tag::compound([("DataVersion", Tag::Int(4899))]))]);
         write_dat(&base.join("level.dat"), &level).unwrap();
@@ -1938,7 +1944,8 @@ mod upgrade_tests {
     /// retries, and a later successful run stamps the current one.
     #[test]
     fn failed_upgrade_keeps_old_data_version() {
-        let base = std::env::temp_dir().join(format!("horizon-upgrade-{}", std::process::id()));
+        let base =
+            horizon_files::temp_dir().join(format!("horizon-upgrade-{}", std::process::id()));
         let _ = fs::remove_dir_all(&base);
         let old = 4899;
         let level = Tag::compound([("Data", Tag::compound([("DataVersion", Tag::Int(old))]))]);
@@ -2314,7 +2321,7 @@ mod upgrade_tests {
 
     /// `path`'s modification time set to `seconds` after the epoch.
     fn modified_at(path: &Path, seconds: u64) {
-        let time = std::time::UNIX_EPOCH + std::time::Duration::from_secs(seconds);
+        let time = web_time::UNIX_EPOCH + std::time::Duration::from_secs(seconds);
         File::options()
             .write(true)
             .open(path)

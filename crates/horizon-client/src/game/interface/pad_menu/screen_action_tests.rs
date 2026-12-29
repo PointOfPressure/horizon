@@ -9,8 +9,8 @@ use mod_api::{
 };
 use std::{
     sync::{Arc, Mutex},
-    time::{Duration, Instant},
-};
+    time::Duration};
+use web_time::Instant;
 use winit::{
     dpi::PhysicalSize,
     event_loop::{ControlFlow, EventLoop},

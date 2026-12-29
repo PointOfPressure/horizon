@@ -864,7 +864,9 @@ impl HealthResources {
         conditions: &horizon_world::conditions::LoadConditions,
     ) -> Result<Self> {
         let read = |name: &str| -> Result<serde_json::Value> {
-            Ok(serde_json::from_slice(&fs::read(root.join(name))?)?)
+            Ok(serde_json::from_slice(&horizon_files::read(
+                root.join(name),
+            )?)?)
         };
         let ids = read("player-float-ids.json")?;
         let id = |name: &str| -> Result<u8> {

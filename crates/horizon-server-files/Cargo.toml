@@ -7,6 +7,9 @@ rust-version.workspace = true
 description = "The dedicated server's vanilla files: server.properties, eula.txt, ops, whitelist and bans, and account lookups"
 
 [dependencies]
+horizon-files = { path = "../horizon-files" }
+horizon-threads = { path = "../horizon-threads" }
+web-time = "1.1.0"
 horizon-core = { path = "../horizon-core" }
 # server.properties and eula.txt are Java-properties files; the parser is shared with horizon-mod-wasm.
 horizon-java-properties = { path = "../horizon-java-properties" }
@@ -17,13 +20,15 @@ getrandom = "0.3"
 # Online mode: finding accounts by name (the services' profiles endpoint).
 # Secure chat: the services' public keys arrive base64-encoded.
 base64 = "0.22"
-ureq = { version = "2", default-features = false, features = ["tls"] }
 # Dates in the machine's time zone, as vanilla's SimpleDateFormats and Calendar (local_zone.rs).
-chrono = { version = "0.4.42", default-features = false, features = ["clock", "std"] }
-# Whether that zone is UTC itself, which Java names `UTC` rather than `GMT`.
-iana-time-zone = "0.1"
+chrono = { version = "0.4.42", default-features = false, features = ["clock", "std", "wasmbind"] }
 # `[mod_http]`: a mod's request URL is parsed the way the HTTP client parses it.
 url = "2"
+# Whether that zone is UTC itself, which Java names `UTC` rather than `GMT`.
+iana-time-zone = "0.1"
+[target.'cfg(not(all(target_arch = "wasm32", target_os = "unknown")))'.dependencies]
+# The browser build has no HTTP client yet (profiles.rs `Services`).
+ureq = { version = "2", default-features = false, features = ["tls"] }
 
 [dev-dependencies]
 toml = "1.1"

@@ -4,9 +4,9 @@
 //! same identities/change stamps (or open archive contents) and format version; anything
 //! else (missing, corrupt, stale, unwritable) means the normal decoding path.
 use crate::{mipmap::Strategy, resource_source::ResourceRoot, sprites::MAX_SPRITE_FRAMES};
+use horizon_files as fs;
 use std::{
     collections::HashMap,
-    fs,
     io::{Read, Write},
     path::PathBuf,
     sync::Arc,
@@ -68,6 +68,10 @@ impl SpriteCache {
     /// The cache of `root`: its stored entries when still valid, else empty.
     /// `None` when the textures cannot be fingerprinted (no caching then).
     pub fn open(root: &ResourceRoot) -> Option<Self> {
+        // The browser's resources are a read-only package: no cache to keep.
+        if cfg!(all(target_arch = "wasm32", target_os = "unknown")) {
+            return None;
+        }
         let fingerprint = root
             .block_source()
             .fingerprint_under("assets", &["textures"])?;
@@ -285,8 +289,8 @@ mod tests {
         }
     }
     fn scratch(tag: &str) -> PathBuf {
-        let dir =
-            std::env::temp_dir().join(format!("horizon-sprite-cache-{tag}-{}", std::process::id()));
+        let dir = horizon_files::temp_dir()
+            .join(format!("horizon-sprite-cache-{tag}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(dir.join("assets/minecraft/textures/block")).unwrap();
         dir
@@ -432,7 +436,7 @@ mod tests {
                 .is_some()
         );
         // Same length, new content and time: still stale.
-        std::thread::sleep(std::time::Duration::from_millis(30));
+        horizon_threads::sleep(std::time::Duration::from_millis(30));
         fs::write(&png, b"two").unwrap();
         assert!(
             SpriteCache::open(&ResourceRoot::directory(root.clone()))
@@ -506,7 +510,7 @@ mod tests {
         );
         assert_eq!(fs::read(base.join(name)).unwrap(), b"base");
         let times = fs::FileTimes::new()
-            .set_modified(std::time::SystemTime::now() + std::time::Duration::from_secs(60));
+            .set_modified(web_time::SystemTime::now() + std::time::Duration::from_secs(60));
         fs::OpenOptions::new()
             .write(true)
             .open(&jar)
@@ -593,13 +597,13 @@ mod tests {
         let png = root.join("assets/minecraft/textures/block/x.png");
         write_png(&png, [255, 0, 0, 255]);
         let decoded = sprite_pixels(&root);
-        assert!(root.join(FILE).exists());
+        assert!(horizon_files::exists(root.join(FILE)));
         assert_eq!(
             sprite_pixels(&root),
             decoded,
             "cache hit differs from decoding"
         );
-        std::thread::sleep(std::time::Duration::from_millis(30));
+        horizon_threads::sleep(std::time::Duration::from_millis(30));
         write_png(&png, [0, 255, 0, 255]);
         let fresh = sprite_pixels(&root);
         assert_eq!(&fresh[..4], &[0, 255, 0, 255]);

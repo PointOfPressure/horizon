@@ -9,6 +9,7 @@ description = "The dedicated server's anticheat: its [anticheat] settings, viola
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 toml = "1.1"
+web-time = "1.1.0"
 
 [lints]
 workspace = true

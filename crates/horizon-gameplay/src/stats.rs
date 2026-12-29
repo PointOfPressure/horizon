@@ -435,14 +435,14 @@ fn write_player_json_io(
 /// Read-only lookups (including offline queries) never move a player's files.
 pub fn read_stats_json(path: &Path) -> Option<serde_json::Value> {
     parse_player_json(
-        &std::fs::read(path).ok()?,
+        &horizon_files::read(path).ok()?,
         horizon_world::datafix::files::upgrade_stats_json,
     )
 }
 
 pub fn read_advancements_json(path: &Path) -> Option<serde_json::Value> {
     parse_player_json(
-        &std::fs::read(path).ok()?,
+        &horizon_files::read(path).ok()?,
         horizon_world::datafix::files::upgrade_advancements_json,
     )
 }
@@ -476,13 +476,13 @@ fn load_player_json(
     upgrade: fn(&str) -> Option<String>,
 ) -> std::io::Result<Option<serde_json::Value>> {
     let load = || {
-        match std::fs::symlink_metadata(path) {
+        match horizon_files::symlink_metadata(path) {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
             Err(e) => return Err(e),
             Ok(m) if !m.is_file() => return Err(std::io::Error::other("not a regular file")),
             Ok(_) => {}
         }
-        if let Some(json) = parse_player_json(&std::fs::read(path)?, upgrade) {
+        if let Some(json) = parse_player_json(&horizon_files::read(path)?, upgrade) {
             return Ok(Some(json));
         }
         let backup = horizon_client::save::set_aside_player_json(path)?;
@@ -530,7 +530,7 @@ fn valid_path_segment(segment: &str) -> bool {
 /// that fails leaves the old one in place.
 pub fn locate_player_json(world: &Path, dir: &str, uuid: [i32; 4], name: &str) -> PathBuf {
     let uuid_file = player_json(world, dir, uuid);
-    if uuid_file.exists() {
+    if horizon_files::exists(&uuid_file) {
         return uuid_file;
     }
     let file = format!("{name}.json");
@@ -538,10 +538,10 @@ pub fn locate_player_json(world: &Path, dir: &str, uuid: [i32; 4], name: &str) -
         return uuid_file;
     }
     let named = uuid_file.with_file_name(&file);
-    if !named.is_file() {
+    if !horizon_files::is_file(&named) {
         return uuid_file;
     }
-    match std::fs::rename(&named, &uuid_file) {
+    match horizon_files::rename(&named, &uuid_file) {
         Ok(()) => uuid_file,
         Err(e) => {
             log::warn!(

@@ -22,7 +22,7 @@ fn floored_game<'a>(
         None,
         root,
         &settings,
-        std::time::Instant::now(),
+        web_time::Instant::now(),
         false,
         crate::game::execution_role::ExecutionRole::IntegratedServer,
         &Progress::new(),

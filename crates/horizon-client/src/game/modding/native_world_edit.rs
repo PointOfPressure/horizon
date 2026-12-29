@@ -27,7 +27,7 @@ impl Game<'_> {
         if !self.native_level_open(dimension) {
             return Err(format!("{dimension} is not the level being ticked"));
         }
-        let started = std::time::Instant::now();
+        let started = web_time::Instant::now();
         let changed = horizon_world::level::change_cause::scope(
             super::block_change_cause::mod_cause,
             || self.apply_block_edit(edit),

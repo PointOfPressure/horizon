@@ -252,7 +252,7 @@ impl Default for Settings {
 impl Settings {
     /// Reads `path`; a missing or unreadable file gives the defaults.
     pub fn load(path: &Path) -> Self {
-        let mut settings: Self = std::fs::read(path)
+        let mut settings: Self = horizon_files::read(path)
             .ok()
             .and_then(|bytes| serde_json::from_slice(&bytes).ok())
             .unwrap_or_default();
@@ -263,8 +263,8 @@ impl Settings {
     /// Writes `path` through a temporary file, so a crash never leaves half a layout.
     pub fn save(&self, path: &Path) -> std::io::Result<()> {
         let temp = path.with_extension("json.tmp");
-        std::fs::write(&temp, serde_json::to_vec_pretty(self)?)?;
-        std::fs::rename(temp, path)
+        horizon_files::write(&temp, serde_json::to_vec_pretty(self)?)?;
+        horizon_files::rename(temp, path)
     }
 
     pub fn sanitize(&mut self) {

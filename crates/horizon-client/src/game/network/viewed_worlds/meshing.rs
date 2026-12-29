@@ -10,7 +10,7 @@ use horizon_client::{
     streaming::{MeshSource, ViewedLevel, ViewedMeshing},
     world::World,
 };
-use std::time::Instant;
+use web_time::Instant;
 
 impl ViewedWorlds {
     /// A frame's meshing of the viewed levels. While no level is wanted and none keeps a set it

@@ -188,8 +188,8 @@ fn content_namespace_recipes_have_display_ids() {
     let root = std::env::temp_dir().join(format!(
         "horizon-mod-recipe-index-{}-{}",
         std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
+        web_time::SystemTime::now()
+            .duration_since(web_time::UNIX_EPOCH)
             .unwrap()
             .as_nanos()
     ));

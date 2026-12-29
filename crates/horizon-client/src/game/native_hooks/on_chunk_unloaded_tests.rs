@@ -12,7 +12,8 @@ use mod_api::{
 };
 use std::path::Path;
 use std::sync::Mutex;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 const POT: &str = "unload_probe:pot";
 /// Chunk (100, 100): far from the spawn, so only its ticket keeps it.

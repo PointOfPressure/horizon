@@ -16,8 +16,8 @@ use std::{
         Arc, Mutex, PoisonError,
         atomic::{AtomicU64, Ordering},
     },
-    time::{Duration, Instant},
-};
+    time::Duration};
+use web_time::Instant;
 
 /// A server tick this long is a stall: the timer judges nothing through it, and for
 /// [`AFTER_STALL`] hub ticks after it (2 s at 20 a second), while the backlog it left is heard.
@@ -367,9 +367,9 @@ impl Anticheat {
         if log.is_none() {
             let path = std::path::PathBuf::from(&self.config.log);
             if let Some(dir) = path.parent() {
-                let _ = std::fs::create_dir_all(dir);
+                let _ = horizon_files::create_dir_all(dir);
             }
-            let Ok(file) = std::fs::OpenOptions::new()
+            let Ok(file) = horizon_files::OpenOptions::new()
                 .create(true)
                 .append(true)
                 .open(&path)
@@ -886,7 +886,7 @@ impl Hub {
                         .pings
                         .lock()
                         .unwrap_or_else(std::sync::PoisonError::into_inner)
-                        .place(p.id, std::time::Instant::now());
+                        .place(p.id, web_time::Instant::now());
                     horizon_anticheat::packets::pong(p.id, at, forgot)
                         .into_iter()
                         .collect()
@@ -1578,20 +1578,20 @@ fn rotated_log_path(path: &Path) -> std::path::PathBuf {
 
 fn write_log_loop(
     path: std::path::PathBuf,
-    file: std::fs::File,
+    file: horizon_files::File,
     lines: std::sync::mpsc::Receiver<String>,
     max_bytes: u64,
 ) {
     let mut written = file.metadata().map_or(0, |m| m.len());
     let mut file = std::io::BufWriter::new(file);
-    let rotate_if_needed = |file: &mut std::io::BufWriter<std::fs::File>, written: &mut u64| {
+    let rotate_if_needed = |file: &mut std::io::BufWriter<horizon_files::File>, written: &mut u64| {
         if *written < max_bytes {
             return;
         }
         let _ = file.flush();
         let backup = rotated_log_path(&path);
-        let _ = std::fs::rename(&path, &backup);
-        if let Ok(fresh) = std::fs::OpenOptions::new()
+        let _ = horizon_files::rename(&path, &backup);
+        if let Ok(fresh) = horizon_files::OpenOptions::new()
             .create(true)
             .write(true)
             .truncate(true)

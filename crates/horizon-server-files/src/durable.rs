@@ -14,8 +14,9 @@
 //! because it is the one place both the client and the server depend on
 //! that does not forbid `unsafe`, which the direct Windows call needs.
 
+use horizon_files as fs;
 use std::{
-    fs, io,
+    io,
     path::{Path, PathBuf},
 };
 
@@ -118,6 +119,9 @@ fn parent_dir(path: &Path) -> &Path {
 /// cannot keep them is not replaced, and the error says so. A failed
 /// publication removes the temporary.
 pub fn write(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    // The browser's files are the page's own: one write replaces one whole.
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    return fs::write(path, bytes);
     use std::io::Write;
     // Through a link to the file it names, so the link is not replaced by a plain file. A link to
     // nothing is replaced itself.
@@ -147,6 +151,7 @@ pub fn write(path: &Path, bytes: &[u8]) -> io::Result<()> {
         if let Some(old) = &old {
             keep_owner(&file, old, path)?;
             // The file keeps the permissions it had, as an in-place write would.
+            #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
             file.set_permissions(old.permissions())?;
         }
         file.sync_all()
@@ -267,6 +272,8 @@ pub(crate) fn lock(path: &Path) -> io::Result<ListLock> {
 /// while the file is rewritten so leaves exactly one copy, its own, for [`kept_copies`]. Without the
 /// lock (see [`ListLock`]) the file is rewritten as before, and no copy is made or removed.
 pub fn write_in_place(path: &Path, bytes: &[u8], valid: impl Fn(&[u8]) -> bool) -> io::Result<()> {
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    return fs::write(path, bytes);
     let lock = lock(path)?;
     let file = match fs::OpenOptions::new().write(true).open(path) {
         Ok(file) => file,

@@ -8,10 +8,12 @@ pub mod anvil_cost;
 pub mod attachment_sync;
 pub mod buf;
 pub mod chunk;
+#[cfg(feature = "native-transport")]
 pub mod chunk_batch;
 pub mod chunk_ref;
 pub mod connection;
 pub mod crypto;
+pub mod eagler;
 pub mod custom_book;
 pub mod entity_data;
 pub mod exhaustion_sync;
@@ -37,7 +39,8 @@ pub mod places;
 pub mod player_displacement;
 pub mod quiet;
 pub mod registry;
-mod resolver;
+#[cfg(feature = "native-transport")]
+pub mod resolver;
 pub use resolver::server_redirect;
 
 /// Resolves a Minecraft server host to socket addresses, including named or numeric IPv6 scopes.

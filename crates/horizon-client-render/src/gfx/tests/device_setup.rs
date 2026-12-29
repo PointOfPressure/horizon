@@ -407,7 +407,8 @@ fn translucent_quads_stay_in_the_section_arena_while_a_pack_can_draw_flat() {
 #[test]
 fn shrinking_starts_once_terrain_has_settled() {
     use super::{COMPACT_BUDGET, SHRINK_RETRY, SHRINK_SETTLE, ShrinkGate};
-    use std::time::{Duration, Instant};
+    use std::time::Duration;
+    use web_time::Instant;
     let (now, ms) = (Instant::now(), Duration::from_millis(1));
     let mut gate = ShrinkGate::default();
     assert!(gate.may_start(now, COMPACT_BUDGET));
@@ -424,7 +425,8 @@ fn shrinking_starts_once_terrain_has_settled() {
 #[test]
 fn new_section_meshes_wait_but_remeshes_do_not_extend_the_gate() {
     use super::{COMPACT_BUDGET, SHRINK_SETTLE, ShrinkGate};
-    use std::time::{Duration, Instant};
+    use std::time::Duration;
+    use web_time::Instant;
     let (now, ms) = (Instant::now(), Duration::from_millis(1));
     let mut gate = ShrinkGate::default();
 

@@ -296,8 +296,8 @@ fn try_texture(device: &wgpu::Device, label: &str, size: [u32; 2]) -> Option<wgp
     let validation = device.push_error_scope(wgpu::ErrorFilter::Validation);
     let oom = device.push_error_scope(wgpu::ErrorFilter::OutOfMemory);
     let tex = texture(device, label, size);
-    let oom_err = pollster::block_on(oom.pop());
-    let validation_err = pollster::block_on(validation.pop());
+    let oom_err = crate::gfx::scope_error(oom.pop(), "core_models");
+    let validation_err = crate::gfx::scope_error(validation.pop(), "core_models");
     if oom_err.is_some() || validation_err.is_some() {
         return None;
     }
@@ -529,7 +529,7 @@ impl Resources {
             wgpu::ShaderSource::Naga(std::borrow::Cow::Owned(fragment_module.clone())),
             coverage,
         );
-        if let Some(error) = pollster::block_on(scope.pop()) {
+        if let Some(error) = crate::gfx::scope_error(scope.pop(), "core_models") {
             log::warn!("resource pack model pipeline is not used: {error}");
             return None;
         }
@@ -804,7 +804,7 @@ impl World {
                 continue;
             }
             let Some(t) = try_texture(device, "Core entity material", [w, h]) else {
-                let _ = pollster::block_on(oom.pop());
+                let _ = crate::gfx::scope_error(oom.pop(), "core_models");
                 return None;
             };
             copy_sprite(&mut encoder, source, rect, &t, [0, 0]);
@@ -822,7 +822,7 @@ impl World {
             materials.insert(key([rect.u0, rect.v0]), Material { groups, slot });
         }
         queue.submit([encoder.finish()]);
-        if pollster::block_on(oom.pop()).is_some() {
+        if crate::gfx::scope_error(oom.pop(), "core_models").is_some() {
             return None;
         }
         Some(Self {
@@ -1073,7 +1073,7 @@ impl Gui {
             accepted.insert(name.clone(), to);
         }
         queue.submit([encoder.finish()]);
-        if pollster::block_on(oom.pop()).is_some() {
+        if crate::gfx::scope_error(oom.pop(), "core_models").is_some() {
             return None;
         }
         Some((

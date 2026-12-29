@@ -54,8 +54,8 @@ impl Game<'_> {
             // `write_dat` moves the old file to its backup before the new one goes in: a write
             // that failed in between must not leave the player with no file.
             let backup = path.with_extension("dat_old");
-            if !path.exists() && backup.exists() {
-                let _ = std::fs::rename(backup, &path);
+            if !horizon_files::exists(&path) && backup.exists() {
+                let _ = horizon_files::rename(backup, &path);
             }
         }
         written.map_err(|_| OfflinePlayerDataRefusal::Write)
@@ -98,7 +98,7 @@ impl Game<'_> {
             return Err(OfflinePlayerDataRefusal::Online);
         }
         let path = playerdata::path(&self.world_root, uuid);
-        if path.exists() || path.with_extension("dat_old").exists() {
+        if horizon_files::exists(&path) || horizon_files::exists(&path.with_extension("dat_old")) {
             return Err(OfflinePlayerDataRefusal::Exists);
         }
         let tag = self.fresh_player_tag(uuid, name);

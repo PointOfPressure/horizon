@@ -2061,7 +2061,8 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn the_count_is_published_before_any_thread_moves() {
-        use std::time::{Duration, Instant};
+        use std::time::Duration;
+        use web_time::Instant;
         let _test = RESERVATION_TEST.lock().unwrap();
         // The count is kept from its first ask: make that before this test narrows any thread.
         let _ = crate::worker_count();

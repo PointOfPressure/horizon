@@ -137,7 +137,7 @@ impl Game<'_> {
                     self.pending_sign_edit = Some((
                         [key.0, key.1, key.2],
                         reply.clone(),
-                        std::time::Instant::now(),
+                        web_time::Instant::now(),
                     ));
                     return Ok(None);
                 } else {

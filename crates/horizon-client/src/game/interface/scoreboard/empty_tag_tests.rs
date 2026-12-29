@@ -14,7 +14,7 @@ fn empty_tag_selectors_follow_actual_tag_edits() {
         None,
         &root,
         &settings,
-        std::time::Instant::now(),
+        web_time::Instant::now(),
         false,
         crate::game::execution_role::ExecutionRole::IntegratedServer,
         &Progress::new(),
@@ -39,8 +39,8 @@ fn empty_tag_selectors_follow_actual_tag_edits() {
     let scratch = std::env::temp_dir().join(format!(
         "horizon-empty-tags-{}-{}",
         std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
+        web_time::SystemTime::now()
+            .duration_since(web_time::UNIX_EPOCH)
             .unwrap()
             .as_nanos()
     ));

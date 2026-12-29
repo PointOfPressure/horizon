@@ -228,7 +228,7 @@ impl Game<'_> {
             // while the pad holds it (or its release waits for a tick), not when the keyboard says.
             // Nor does the modifier say anything of a mod's (`set_mapping_down`) or agent's
             // (`--sneak`, `--sprint`) hold.
-            if !held && !toggle_held_by_other_source(slot, self.input_holds(mapping), &self.keys) {
+            if !held && !self.touch.holds(slot) && !toggle_held_by_other_source(slot, self.input_holds(mapping), &self.keys) {
                 self.toggles.0[slot].set_down(false, needs_toggle);
                 self.sync_toggle(slot);
             }

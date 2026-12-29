@@ -879,7 +879,7 @@ impl PostEffects {
                 }
             }
         }
-        match pollster::block_on(scope.pop()) {
+        match crate::gfx::scope_error(scope.pop(), "post_chain") {
             Some(e) => Err(e.to_string()),
             None => chain,
         }
@@ -2120,11 +2120,11 @@ mod tests {
     }
 
     fn scratch(name: &str, json: &str) -> PathBuf {
-        let root =
-            std::env::temp_dir().join(format!("horizon-post-chain-{}-{name}", std::process::id()));
+        let root = horizon_files::temp_dir()
+            .join(format!("horizon-post-chain-{}-{name}", std::process::id()));
         let dir = root.join("assets/minecraft/post_effect");
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join(format!("{name}.json")), json).unwrap();
+        horizon_files::create_dir_all(&dir).unwrap();
+        horizon_files::write(dir.join(format!("{name}.json")), json).unwrap();
         root
     }
 
@@ -2202,7 +2202,7 @@ mod tests {
         );
         let buffer = crate::gfx::copy_frame(device, &mut encoder, &frame, [8, 4]);
         queue.submit([encoder.finish()]);
-        if let Some(error) = pollster::block_on(scope.pop()) {
+        if let Some(error) = crate::gfx::scope_error(scope.pop(), "gpu") {
             panic!("{error}");
         }
         buffer.map_async(wgpu::MapMode::Read, .., |r| r.unwrap());
@@ -2247,7 +2247,7 @@ mod tests {
             near(px[0], 51) && near(px[1], 102) && near(px[2], 153),
             "{px:?}"
         );
-        std::fs::remove_dir_all(root).unwrap();
+        horizon_files::remove_dir_all(root).unwrap();
     }
 
     #[test]
@@ -2266,7 +2266,7 @@ mod tests {
         let names = ["minecraft:unknown".to_owned()];
         assert!(!run(&device, &queue, &mut effects, &source, &names).0);
         assert!(effects.failed.contains("minecraft:unknown"));
-        std::fs::remove_dir_all(root).unwrap();
+        horizon_files::remove_dir_all(root).unwrap();
     }
 
     /// The chains the prepared vanilla resources hold all load (skipped without
@@ -2339,7 +2339,7 @@ mod tests {
         ));
         let buffer = crate::gfx::copy_frame(device, &mut encoder, &frame, [8, 4]);
         queue.submit([encoder.finish()]);
-        if let Some(error) = pollster::block_on(scope.pop()) {
+        if let Some(error) = crate::gfx::scope_error(scope.pop(), "gpu") {
             panic!("{error}");
         }
         buffer.map_async(wgpu::MapMode::Read, .., |r| r.unwrap());
@@ -2380,7 +2380,7 @@ mod tests {
         );
         assert_eq!(top, [255, 0, 0, 255]);
         assert_eq!(bottom, [0, 255, 0, 255]);
-        std::fs::remove_dir_all(root).unwrap();
+        horizon_files::remove_dir_all(root).unwrap();
     }
 
     /// A chain with its own GLSL, a target read twice, a depth input and a
@@ -2423,7 +2423,7 @@ mod tests {
         // Green stays below it: 0.5 * 1 * 1.
         assert!(bottom[0] == 0 && near(bottom[1], 128), "{bottom:?}");
         assert!(effects.failed.is_empty());
-        std::fs::remove_dir_all(root).unwrap();
+        horizon_files::remove_dir_all(root).unwrap();
     }
 
     /// The frame's depth reaches a pass as 26.3 keeps it, reverse-Z (the sky 0, a near pixel
@@ -2524,14 +2524,14 @@ mod tests {
     /// `core/quad.vsh`, `post/mine.fsh` and the `tint` image of `a_chain_runs_its_own_glsl`.
     fn own_glsl(root: &Path) {
         let shaders = root.join("assets/minecraft/shaders");
-        std::fs::create_dir_all(shaders.join("core")).unwrap();
-        std::fs::create_dir_all(shaders.join("post")).unwrap();
-        std::fs::write(
+        horizon_files::create_dir_all(shaders.join("core")).unwrap();
+        horizon_files::create_dir_all(shaders.join("post")).unwrap();
+        horizon_files::write(
             shaders.join("core/quad.vsh"),
             "#version 330\nlayout(location = 0) out vec2 texCoord;\nvoid main() {\n  vec2 uv = vec2((gl_VertexIndex << 1) & 2, gl_VertexIndex & 2);\n  gl_Position = vec4(uv * 2.0 - 1.0, 0.0, 1.0);\n  texCoord = uv;\n}\n",
         )
         .unwrap();
-        std::fs::write(
+        horizon_files::write(
             shaders.join("post/mine.fsh"),
             "#version 330\nuniform sampler2D InSampler;\nuniform sampler2D DepthSampler;\nuniform sampler2D TintSampler;\n\
              layout(std140) uniform SamplerInfo { vec2 OutSize; vec2 InSize; };\n\
@@ -2543,7 +2543,7 @@ mod tests {
         .unwrap();
         // A 1x1 image, (0.5, 1, 1).
         let effect = root.join("assets/minecraft/textures/effect");
-        std::fs::create_dir_all(&effect).unwrap();
+        horizon_files::create_dir_all(&effect).unwrap();
         let mut png_bytes = Vec::new();
         {
             let mut encoder = png::Encoder::new(&mut png_bytes, 1, 1);
@@ -2552,7 +2552,7 @@ mod tests {
             let mut writer = encoder.write_header().unwrap();
             writer.write_image_data(&[128, 255, 255, 255]).unwrap();
         }
-        std::fs::write(effect.join("tint.png"), png_bytes).unwrap();
+        horizon_files::write(effect.join("tint.png"), png_bytes).unwrap();
     }
 
     /// Two instances of the same shader use separate parameters and see the
@@ -2653,10 +2653,10 @@ mod tests {
         let format = wgpu::TextureFormat::Rgba8Unorm;
         effects.preload(&device, &queue, &source, ["minecraft:preloaded"], format);
         assert!(effects.pending.contains("minecraft:preloaded"));
-        let started = std::time::Instant::now();
+        let started = web_time::Instant::now();
         while !effects.pending.is_empty() {
             assert!(started.elapsed().as_secs() < 60, "the chain never arrived");
-            std::thread::sleep(std::time::Duration::from_millis(1));
+            horizon_threads::sleep(std::time::Duration::from_millis(1));
             effects.collect_preloaded();
         }
         let chain = effects.chains["minecraft:preloaded"]

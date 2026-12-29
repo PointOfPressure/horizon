@@ -9,16 +9,15 @@
 
 use std::{
     collections::HashMap,
-    fs,
     io::{Read, Write},
     path::{Path, PathBuf},
     sync::{
         Arc, LazyLock, Mutex, OnceLock,
         atomic::{AtomicU64, AtomicUsize, Ordering},
         mpsc,
-    },
-    time::SystemTime,
-};
+    }};
+use horizon_files as fs;
+use web_time::SystemTime;
 
 use xxhash_rust::xxh3::{Xxh3, xxh3_64, xxh3_64_with_seed};
 
@@ -349,7 +348,7 @@ fn drop_other_versions(root: &Path, keep: &Path) {
             .file_name()
             .to_str()
             .is_some_and(|n| n.starts_with('v'));
-        if ours && path != keep && path.is_dir() {
+        if ours && path != keep && horizon_files::is_dir(&path) {
             let _ = fs::remove_dir_all(path);
         }
     }
@@ -359,7 +358,7 @@ fn drop_other_versions(root: &Path, keep: &Path) {
 pub fn root() -> Option<&'static Path> {
     static ROOT: OnceLock<Option<PathBuf>> = OnceLock::new();
     ROOT.get_or_init(|| {
-        std::env::current_dir().ok().map(|d| {
+        horizon_files::current_dir().ok().map(|d| {
             // Unit tests of several processes may share a folder.
             #[cfg(test)]
             return d.join(format!("chunk-cache-{}", std::process::id()));

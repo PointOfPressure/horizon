@@ -516,8 +516,8 @@ impl Recorder {
             writer: Some(writer),
             path: path.display().to_string(),
             started_stream_frame,
-            started_unix_ms: std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
+            started_unix_ms: web_time::SystemTime::now()
+                .duration_since(web_time::UNIX_EPOCH)
                 .map_or(0, |d| d.as_millis() as i64),
             started_tick: tick,
             closing: false,
@@ -833,9 +833,9 @@ mod tests {
         assert!(recv.try_recv().is_err());
         assert!(!producer.push(&[1.0]));
         unblock.send(()).unwrap();
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        let deadline = web_time::Instant::now() + std::time::Duration::from_secs(5);
         while !recorder.writer_finished() {
-            assert!(std::time::Instant::now() < deadline);
+            assert!(web_time::Instant::now() < deadline);
             std::thread::yield_now();
         }
         recorder.collect();

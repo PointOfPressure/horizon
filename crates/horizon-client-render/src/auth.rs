@@ -6,8 +6,9 @@
 use std::{
     path::Path,
     sync::{Arc, Mutex, OnceLock, TryLockError},
-    time::{Duration, Instant, SystemTime},
+    time::Duration,
 };
+use web_time::{Instant, SystemTime};
 
 /// MinecraftServicesEnvironment.PROD.
 pub const DEFAULT_DISCOVERY: &str = "https://discovery.minecraftservices.com/minecraft/client";
@@ -81,9 +82,9 @@ impl AuthSession {
     /// Read the session file the launcher wrote and delete it at once. It
     /// must be fresh and, on Unix, readable by its owner only.
     pub fn load(path: &Path) -> Result<Self, String> {
-        let meta = std::fs::metadata(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let meta = horizon_files::metadata(path).map_err(|e| format!("{}: {e}", path.display()))?;
         let refuse = |why: &str| {
-            let _ = std::fs::remove_file(path);
+            let _ = horizon_files::remove_file(path);
             Err(format!("{}: {why}", path.display()))
         };
         #[cfg(unix)]
@@ -101,8 +102,8 @@ impl AuthSession {
         if age > MAX_SESSION_FILE_AGE {
             return refuse("it is too old (start the game from the launcher)");
         }
-        let text = std::fs::read_to_string(path);
-        let _ = std::fs::remove_file(path);
+        let text = horizon_files::read_to_string(path);
+        let _ = horizon_files::remove_file(path);
         Self::parse(&text.map_err(|e| format!("{}: {e}", path.display()))?)
     }
     /// The access token's expiry (its JWT `exp`) has passed, or is a minute away: the session
@@ -435,7 +436,7 @@ fn with_one_retry(
 ) -> Result<(), JoinError> {
     match join() {
         Err(JoinError::Unavailable) => {
-            std::thread::sleep(pause);
+            horizon_threads::sleep(pause);
             join()
         }
         result => result,
@@ -609,7 +610,7 @@ const KEY_RETRY: Duration = Duration::from_secs(60 * 60);
 struct ChatKeys {
     current: Option<Arc<ChatKeyPair>>,
     fetching: bool,
-    next_try: Option<std::time::Instant>,
+    next_try: Option<web_time::Instant>,
 }
 static CHAT_KEYS: std::sync::LazyLock<Mutex<std::collections::HashMap<u128, ChatKeys>>> =
     std::sync::LazyLock::new(|| Mutex::new(std::collections::HashMap::new()));
@@ -629,7 +630,7 @@ pub fn prepare_chat_keys_for(session: Arc<AuthSession>, now: bool) {
     let uuid = session.uuid;
     let mut accounts = CHAT_KEYS.lock().unwrap();
     let keys = accounts.entry(uuid).or_default();
-    let instant = std::time::Instant::now();
+    let instant = web_time::Instant::now();
     if keys.fetching || !now && keys.next_try.is_some_and(|t| instant < t) {
         return;
     }
@@ -897,11 +898,12 @@ mod tests {
 
     fn write(dir: &Path, text: &str, mode: u32) -> std::path::PathBuf {
         let path = dir.join("session.json");
-        std::fs::write(&path, text).unwrap();
+        horizon_files::write(&path, text).unwrap();
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode)).unwrap();
+            horizon_files::set_permissions(&path, horizon_files::Permissions::from_mode(mode))
+                .unwrap();
         }
         let _ = mode;
         path
@@ -923,13 +925,14 @@ mod tests {
 
     #[test]
     fn session_files_are_read_once_and_must_be_private() {
-        let dir = std::env::temp_dir().join(format!("horizon-auth-test-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir =
+            horizon_files::temp_dir().join(format!("horizon-auth-test-{}", std::process::id()));
+        horizon_files::create_dir_all(&dir).unwrap();
         let text = r#"{"name":"Notch","uuid":"069a79f4-44e9-4726-a5be-fca90e38aaf5","access_token":"mock-token","user_type":"msa"}"#;
         let path = write(&dir, text, 0o600);
         let s = AuthSession::load(&path).unwrap();
         assert_eq!((s.name.as_str(), s.uuid), ("Notch", UUID));
-        assert!(!path.exists(), "deleted after reading");
+        assert!(!horizon_files::exists(&path), "deleted after reading");
         assert!(!format!("{s:?}").contains("mock-token"));
         #[cfg(unix)]
         {
@@ -939,9 +942,9 @@ mod tests {
                     .unwrap_err()
                     .contains("other users")
             );
-            assert!(!path.exists());
+            assert!(!horizon_files::exists(&path));
         }
-        let _ = std::fs::remove_dir_all(&dir);
+        let _ = horizon_files::remove_dir_all(&dir);
     }
 
     #[test]

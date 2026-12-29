@@ -7,7 +7,8 @@
 //! refused with "You logged in from another location". The generated name is
 //! kept in `horizon-player.txt` next to `options.txt` so the same player gets
 //! the same offline UUID (and inventory on a friend's world) every time.
-use std::{fs, path::Path};
+use horizon_files as fs;
+use std::path::Path;
 
 pub const FILE: &str = "horizon-player.txt";
 const KEY: &str = "name:";
@@ -34,11 +35,14 @@ pub fn kept(dir: &Path) -> Option<String> {
 /// still yields a name for this run.
 pub fn load_or_create(dir: &Path) -> String {
     let path = dir.join(FILE);
-    if let Some(name) = fs::read_to_string(&path).ok().and_then(|text| parse(&text)) {
+    if let Some(name) = horizon_files::read_to_string(&path)
+        .ok()
+        .and_then(|text| parse(&text))
+    {
         return name;
     }
     let name = generate(seed());
-    if let Err(e) = fs::write(&path, format!("{KEY}{name}\n")) {
+    if let Err(e) = horizon_files::write(&path, format!("{KEY}{name}\n")) {
         log::warn!(
             "Horizon: could not keep the player name in {}: {e}",
             path.display()
@@ -55,11 +59,14 @@ fn parse(text: &str) -> Option<String> {
 }
 
 fn seed() -> u64 {
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
+    let nanos = web_time::SystemTime::now()
+        .duration_since(web_time::UNIX_EPOCH)
         .map_or(0, |d| d.as_nanos() as u64);
     // Two players starting the game in the same millisecond still differ.
-    let mut x = nanos ^ u64::from(std::process::id()).rotate_left(32);
+    // (A page has no process id: its nanoseconds are all there is.)
+    #[cfg(not(target_arch = "wasm32"))]
+    let nanos = nanos ^ u64::from(std::process::id()).rotate_left(32);
+    let mut x = nanos;
     x ^= x >> 33;
     x = x.wrapping_mul(0xff51_afd7_ed55_8ccd);
     x ^ (x >> 33)
@@ -70,7 +77,7 @@ mod tests {
     use super::*;
 
     fn dir(name: &str) -> std::path::PathBuf {
-        let d = std::env::temp_dir().join(format!(
+        let d = horizon_files::temp_dir().join(format!(
             "horizon-offline-name-{name}-{}",
             std::process::id()
         ));
@@ -96,7 +103,7 @@ mod tests {
         let d = dir("kept");
         let first = load_or_create(&d);
         assert_eq!(
-            fs::read_to_string(d.join(FILE)).unwrap(),
+            horizon_files::read_to_string(d.join(FILE)).unwrap(),
             format!("name:{first}\n")
         );
         assert_eq!(load_or_create(&d), first);

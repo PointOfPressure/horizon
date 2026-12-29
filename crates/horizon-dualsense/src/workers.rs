@@ -2,7 +2,8 @@
 //! leaves it to end by itself: a write the system holds up must not hold up the game.
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 /// The threads of one kind of output, each with the pad it writes to and its stop flag.
 pub(crate) struct Workers<T: 'static> {

@@ -158,9 +158,9 @@ fn asked(f: &mut Fixture) -> (WorldEntry, PathBuf) {
 
 fn finish_backup(f: &mut Fixture) {
     f.title.backup_shown.set(true);
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    let deadline = web_time::Instant::now() + std::time::Duration::from_secs(10);
     while matches!(f.title.mode, Mode::Backup { .. }) {
-        assert!(std::time::Instant::now() < deadline);
+        assert!(web_time::Instant::now() < deadline);
         std::thread::sleep(std::time::Duration::from_millis(10));
         f.title.poll_backup();
     }

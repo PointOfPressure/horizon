@@ -483,7 +483,7 @@ impl SaveDir {
         if needs_prune {
             prune_lod_decoded(&mut decoded);
         }
-        let fresh = (std::time::Instant::now(), columns.clone());
+        let fresh = (web_time::Instant::now(), columns.clone());
         if decoded.chunks.insert((x, z), fresh).is_none() {
             decoded.order.push_back((x, z));
             while decoded.order.len() > LOD_DECODED {
@@ -1065,10 +1065,10 @@ mod tests {
         let save = SaveDir::new(dir.clone(), LevelShape::OVERWORLD);
 
         let empty: LodSurfaces = Arc::new(std::array::from_fn(|_| Default::default()));
-        let expired_at = std::time::Instant::now()
+        let expired_at = web_time::Instant::now()
             .checked_sub(LOD_DECODED_TTL + std::time::Duration::from_secs(5))
             .expect("system uptime exceeds LOD_DECODED_TTL + 5s");
-        let fresh_at = std::time::Instant::now();
+        let fresh_at = web_time::Instant::now();
 
         let (chunks_cap_before, order_cap_before) = {
             let mut decoded = save.lod_decoded.lock().unwrap();
@@ -1719,7 +1719,7 @@ mod tests {
             let mut decoded = save.lod_decoded.lock().unwrap();
             decoded.chunks.insert(
                 sentinel,
-                (std::time::Instant::now(), SavedFar::Columns(empty)),
+                (web_time::Instant::now(), SavedFar::Columns(empty)),
             );
             decoded.order.push_back(sentinel);
         }

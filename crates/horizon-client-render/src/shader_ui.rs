@@ -60,6 +60,8 @@ const PACK_HEADING: &str = "%s settings";
 /// What the strip says of a pack's own screens: they are the pack's, not Horizon's.
 const PACK_SETTINGS: &str = "Settings made by the pack's author: they change only this pack.";
 const NO_PACKS: &str = "No shader packs yet: open the pack folder and put some in it.";
+/// The web port: WebGL 2 runs no shader packs.
+const NEEDS_WEBGPU: &str = "Shader packs need WebGPU";
 const PICK_A_PACK: &str = "Pick a shader pack. Picking the one in use turns shaders off.";
 const PENDING: &str = "Changed options apply with Apply, or when you leave.";
 const APPLYING: &str = "Applying shader pack...";
@@ -420,7 +422,9 @@ fn row(item: Item, s: &Settings, screens: &[PackScreen]) -> Row<Item> {
 fn pack_sheet(s: &Settings) -> Sheet<Tab, Item> {
     let packs = (0..s.shader_packs.len()).map(|i| Item::Pack(i as u16));
     let installed = packs.chain([Item::Folder]);
-    let about = lang::get(if s.shader_packs.is_empty() {
+    let about = lang::get(if !crate::graphics::shader_packs_available() {
+        NEEDS_WEBGPU
+    } else if s.shader_packs.is_empty() {
         NO_PACKS
     } else {
         PICK_A_PACK

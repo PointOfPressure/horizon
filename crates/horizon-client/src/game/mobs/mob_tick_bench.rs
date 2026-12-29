@@ -29,9 +29,8 @@ use std::{
     collections::BTreeMap,
     hash::{DefaultHasher, Hash, Hasher},
     path::PathBuf,
-    sync::Arc,
-    time::Instant,
-};
+    sync::Arc};
+use web_time::Instant;
 
 /// What one `mob_tick_bench` run measures.
 #[doc(hidden)]

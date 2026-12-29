@@ -116,14 +116,14 @@ fn refused_id(path: &Path) -> Option<String> {
 
     let limit = crate::manifest::MAX_MANIFEST + 1;
     let mut text = String::new();
-    if path.is_dir() {
+    if horizon_files::is_dir(&path) {
         std::fs::File::open(path.join(crate::manifest::MANIFEST))
             .ok()?
             .take(limit)
             .read_to_string(&mut text)
             .ok()?;
     } else {
-        let mut zip = zip::ZipArchive::new(std::fs::File::open(path).ok()?).ok()?;
+        let mut zip = zip::ZipArchive::new(horizon_files::File::open(path).ok()?).ok()?;
         zip.by_name(crate::manifest::MANIFEST)
             .ok()?
             .take(limit)

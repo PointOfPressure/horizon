@@ -7,7 +7,8 @@
 //! pages over to whichever thread allocates next.
 use std::collections::VecDeque;
 use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 type Job = Box<dyn FnOnce() + Send>;
 

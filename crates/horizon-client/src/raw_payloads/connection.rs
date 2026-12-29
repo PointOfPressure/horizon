@@ -11,7 +11,8 @@ use std::sync::{
     Arc, Condvar, Mutex,
     atomic::{AtomicBool, Ordering},
 };
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 /// A frozen phase of one connection. Work carries this identity, not just a reused player id.
 pub struct Epoch {

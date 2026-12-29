@@ -48,7 +48,13 @@ impl Game<'_> {
                 let result = result.map(|saved| saved.size);
                 self.finish_screenshot(&result, message);
             } else if let Err(error) = result {
-                log::warn!("Horizon: couldn't save the world icon: {error}");
+                // Once: a page can never take the screenshot, and the try is
+                // repeated every second.
+                static SAID: std::sync::atomic::AtomicBool =
+                    std::sync::atomic::AtomicBool::new(false);
+                if !SAID.swap(true, std::sync::atomic::Ordering::Relaxed) {
+                    log::warn!("Horizon: couldn't save the world icon: {error}");
+                }
             }
         }
     }

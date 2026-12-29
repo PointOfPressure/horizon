@@ -4,7 +4,8 @@ use super::*;
 /// are hiccups.
 #[test]
 fn a_run_of_stream_errors_is_a_dead_stream() {
-    use std::time::{Duration, Instant};
+    use std::time::Duration;
+    use web_time::Instant;
     let start = Instant::now();
     let at = |ms: u64| start + Duration::from_millis(ms);
     let mut errors = StreamErrors::default();
@@ -23,7 +24,8 @@ fn a_run_of_stream_errors_is_a_dead_stream() {
 /// the output, and wins over a stopped stream whichever came first.
 #[test]
 fn a_stopped_stream_keeps_its_sounds_and_a_lost_device_does_not() {
-    use std::time::{Duration, Instant};
+    use std::time::Duration;
+    use web_time::Instant;
     let start = Instant::now();
     let at = |ms: u64| start + Duration::from_millis(ms);
     let mut m = Mixer::default();
@@ -72,7 +74,7 @@ fn a_stopped_stream_keeps_its_sounds_and_a_lost_device_does_not() {
 /// frames to 4096; a lost device doesn't.
 #[test]
 fn a_stream_stopped_on_underruns_reopens_with_a_longer_buffer() {
-    use std::time::Instant;
+    use web_time::Instant;
     assert_eq!(buffer_frames(0), SHORT_BUFFER);
     assert_eq!(buffer_frames(1), 2048);
     assert_eq!(buffer_frames(2), LONGEST_BUFFER);
@@ -149,8 +151,8 @@ fn archive_sound_decodes_like_the_original_without_unpacking() {
     let folder = std::env::temp_dir().join(format!(
         "horizon-archive-sound-{}-{}",
         std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
+        web_time::SystemTime::now()
+            .duration_since(web_time::UNIX_EPOCH)
             .unwrap()
             .as_nanos()
     ));
@@ -1758,7 +1760,7 @@ fn unpitched_stereo_fast_path_and_inaudible_loop_advance_match_reference() {
 
 #[test]
 fn late_device_loss_during_stream_recovery_is_caught_after_retiring_stream() {
-    use std::time::Instant;
+    use web_time::Instant;
     let mut audio = live_audio();
     let now = Instant::now();
     {
@@ -1978,14 +1980,14 @@ fn await_capture_stop(audio: &mut Audio) -> Result<CaptureSnapshot> {
     audio.stop_capture(move |snapshot| {
         let _ = send.send(snapshot);
     })?;
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    let deadline = web_time::Instant::now() + std::time::Duration::from_secs(5);
     loop {
         audio.poll_capture();
         if let Ok(snapshot) = recv.try_recv() {
             return Ok(snapshot);
         }
         assert!(
-            std::time::Instant::now() < deadline,
+            web_time::Instant::now() < deadline,
             "capture did not finalize"
         );
         std::thread::sleep(std::time::Duration::from_millis(1));
@@ -2166,7 +2168,7 @@ fn shared_and_lost_outputs_refuse_capture_before_creating_a_file() {
         .mixer
         .lock()
         .unwrap()
-        .stream_error(true, std::time::Instant::now());
+        .stream_error(true, web_time::Instant::now());
     assert!(primary.audio_status().output.is_none());
     assert!(primary.start_capture(&path, 1).is_err());
     assert!(!path.exists());

@@ -1,19 +1,27 @@
 //! One checked implementation for config, game bulk data and world bulk data.
 use super::Game;
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 use cap_fs_ext::{DirExt, FollowSymlinks, OpenOptionsFollowExt};
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 use cap_std::fs::{Dir, Metadata, OpenOptions, ReadDir};
 use mod_api::{
     CONFIG_FILE_MAX, CONFIG_LIST_MAX, ConfigEntry, ConfigEntryKind, ConfigFileError, ConfigFiles,
     ConfigPath, ConfigStat, DATA_FILE_MAX,
 };
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 use std::collections::BTreeMap;
 #[cfg(test)]
 use std::fs;
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 use std::io::{ErrorKind, Read, Write};
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+use std::io::ErrorKind;
 use std::path::PathBuf;
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, PoisonError};
-use std::time::UNIX_EPOCH;
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+use web_time::UNIX_EPOCH;
 
 struct GameConfigFiles {
     bulk: bool,
@@ -78,10 +86,12 @@ impl FileRoot {
         }
     }
 
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
     fn open(&self) -> Result<Dir, ConfigFileError> {
         Dir::open_ambient_dir(&self.path, cap_std::ambient_authority()).map_err(io)
     }
 
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
     fn open_storage(&self) -> Result<Option<Dir>, ConfigFileError> {
         if self.bulk {
             return open_child(&self.open()?, self.storage());
@@ -114,6 +124,7 @@ impl FileRoot {
         }
     }
 
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
     fn create_storage(&self) -> Result<Dir, ConfigFileError> {
         if self.direct_storage && !self.bulk {
             if self.unlinked {
@@ -160,6 +171,7 @@ fn io(error: std::io::Error) -> ConfigFileError {
     }
 }
 
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 fn calling_mod(root: &FileRoot, path: &ConfigPath) -> Result<&'static str, ConfigFileError> {
     let mod_id =
         mod_api::content::crash::current_native_mod().ok_or(ConfigFileError::NoCallingMod)?;
@@ -167,6 +179,7 @@ fn calling_mod(root: &FileRoot, path: &ConfigPath) -> Result<&'static str, Confi
     Ok(mod_id)
 }
 
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 fn check_ownership(
     root: &FileRoot,
     path: &ConfigPath,
@@ -178,6 +191,7 @@ fn check_ownership(
     Ok(())
 }
 
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 fn components<'a>(
     bulk: bool,
     mod_id: &'a str,
@@ -188,6 +202,7 @@ fn components<'a>(
         .chain(path.split('/').filter(|part| !part.is_empty()))
 }
 
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 fn checked_metadata(dir: &Dir, name: &str) -> Result<Option<Metadata>, ConfigFileError> {
     match dir.symlink_metadata(name) {
         Ok(meta) if meta.file_type().is_symlink() => Err(ConfigFileError::Symlink),
@@ -197,6 +212,7 @@ fn checked_metadata(dir: &Dir, name: &str) -> Result<Option<Metadata>, ConfigFil
     }
 }
 
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 fn open_child(dir: &Dir, name: &str) -> Result<Option<Dir>, ConfigFileError> {
     let Some(meta) = checked_metadata(dir, name)? else {
         return Ok(None);
@@ -214,6 +230,7 @@ fn open_child(dir: &Dir, name: &str) -> Result<Option<Dir>, ConfigFileError> {
     })
 }
 
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 fn make_child(dir: &Dir, name: &str) -> Result<Dir, ConfigFileError> {
     match dir.create_dir(name) {
         Ok(()) => {}
@@ -223,6 +240,7 @@ fn make_child(dir: &Dir, name: &str) -> Result<Dir, ConfigFileError> {
     open_child(dir, name)?.ok_or(ConfigFileError::NotFound)
 }
 
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 /// Open the configured storage root, then walk mod-chosen names without
 /// following links. Keeping the parent handle also survives a rename.
 fn resolve<'a>(
@@ -233,6 +251,7 @@ fn resolve<'a>(
     resolve_for(root, path, mod_id)
 }
 
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 /// [`resolve`] for `mod_id`, named by the game rather than taken from the
 /// running hook: a registered config's owner.
 fn resolve_for<'a>(
@@ -253,6 +272,7 @@ fn resolve_for<'a>(
     Err(ConfigFileError::NotOwned)
 }
 
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 fn stat_of(meta: &Metadata) -> ConfigStat {
     let modified_millis = meta
         .modified()
@@ -274,12 +294,14 @@ fn stat_of(meta: &Metadata) -> ConfigStat {
     })
 }
 
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 fn read(root: &FileRoot, file: &ConfigPath) -> Result<Vec<u8>, ConfigFileError> {
     let mod_id =
         mod_api::content::crash::current_native_mod().ok_or(ConfigFileError::NoCallingMod)?;
     read_for(root, file, mod_id)
 }
 
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 fn read_for(root: &FileRoot, file: &ConfigPath, mod_id: &str) -> Result<Vec<u8>, ConfigFileError> {
     let (directory, name, meta) = resolve_for(root, file, mod_id)?;
     if !meta.is_file() {
@@ -306,6 +328,7 @@ fn read_for(root: &FileRoot, file: &ConfigPath, mod_id: &str) -> Result<Vec<u8>,
     Ok(bytes)
 }
 
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 /// Whether `name` is the temporary file of a write, `<name>.<pid>-<n>.tmp`.
 fn is_write_temp(name: &str) -> bool {
     let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
@@ -315,6 +338,7 @@ fn is_write_temp(name: &str) -> bool {
         .is_some_and(|(pid, n)| digits(pid) && digits(n))
 }
 
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 impl Quota {
     fn charge(&mut self, bytes: u128, entries: usize) -> Result<(), ConfigFileError> {
         self.bytes = self
@@ -403,10 +427,12 @@ impl Quota {
     }
 }
 
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 fn write(root: &FileRoot, file: &ConfigPath, bytes: &[u8]) -> Result<(), ConfigFileError> {
     write_with_quota(root, file, bytes, root.quota())
 }
 
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 /// A registered config's write ([`write_config`]): the game writing a
 /// missing default, not a file-service write, so the aggregate quota does
 /// not apply (the per-file cap in `write_for_with_quota` still does).
@@ -419,6 +445,7 @@ fn write_for(
     write_for_with_quota(root, file, bytes, mod_id, None)
 }
 
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 fn write_with_quota(
     root: &FileRoot,
     file: &ConfigPath,
@@ -430,6 +457,7 @@ fn write_with_quota(
     write_for_with_quota(root, file, bytes, mod_id, Some(quota))
 }
 
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 fn write_for_with_quota(
     root: &FileRoot,
     file: &ConfigPath,
@@ -507,6 +535,7 @@ fn write_for_with_quota(
     replace(&directory, name, bytes)
 }
 
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 /// Written beside the file, then renamed over it. The temporary name starts
 /// with the file's own and is hidden by `list`, but not by quota accounting.
 fn replace(directory: &Dir, name: &str, bytes: &[u8]) -> Result<(), ConfigFileError> {
@@ -531,6 +560,7 @@ fn replace(directory: &Dir, name: &str, bytes: &[u8]) -> Result<(), ConfigFileEr
     written.map_err(io)
 }
 
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 fn list(
     root: &FileRoot,
     folder: &ConfigPath,
@@ -582,6 +612,7 @@ fn list(
         .collect())
 }
 
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 fn stat(root: &FileRoot, path: &ConfigPath) -> Result<Option<ConfigStat>, ConfigFileError> {
     match resolve(root, path) {
         Ok((_, _, meta)) => Ok(Some(stat_of(&meta))),
@@ -590,12 +621,44 @@ fn stat(root: &FileRoot, path: &ConfigPath) -> Result<Option<ConfigStat>, Config
     }
 }
 
+/// The browser build has no config or mod data files: `cap-std` does not build for a page.
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+mod unavailable {
+    use super::*;
+    fn error() -> ConfigFileError {
+        ConfigFileError::Io("mod files are not available in the browser".to_owned())
+    }
+    pub(super) fn read(_: &FileRoot, _: &ConfigPath) -> Result<Vec<u8>, ConfigFileError> {
+        Err(error())
+    }
+    pub(super) fn write(_: &FileRoot, _: &ConfigPath, _: &[u8]) -> Result<(), ConfigFileError> {
+        Err(error())
+    }
+    pub(super) fn list(
+        _: &FileRoot,
+        _: &ConfigPath,
+        _: Option<&str>,
+        _: u32,
+    ) -> Result<Vec<ConfigEntry>, ConfigFileError> {
+        Err(error())
+    }
+    pub(super) fn stat(_: &FileRoot, _: &ConfigPath) -> Result<Option<ConfigStat>, ConfigFileError> {
+        Err(error())
+    }
+    pub(super) fn delete(_: &FileRoot, _: &ConfigPath) -> Result<(), ConfigFileError> {
+        Err(error())
+    }
+}
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+use unavailable::{delete, list, read, stat, write};
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 fn delete(root: &FileRoot, file: &ConfigPath) -> Result<(), ConfigFileError> {
     let mod_id =
         mod_api::content::crash::current_native_mod().ok_or(ConfigFileError::NoCallingMod)?;
     delete_for(root, file, mod_id)
 }
 
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 fn delete_for(root: &FileRoot, file: &ConfigPath, mod_id: &str) -> Result<(), ConfigFileError> {
     // Neither the implicit bulk root nor a config mod folder can be deleted as a file.
     if file.as_str().is_empty() || (!root.bulk && file.as_str() == mod_id) {
@@ -607,6 +670,28 @@ fn delete_for(root: &FileRoot, file: &ConfigPath, mod_id: &str) -> Result<(), Co
         return Err(ConfigFileError::NotAFile);
     }
     directory.remove_file(name).map_err(io)
+}
+
+// The page's config files (`config/`, a world's `serverconfig/`) are in its own
+// memory tree: there are no links to check there.
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+pub(super) fn read_config(
+    dir: &std::path::Path,
+    _in_world: bool,
+    _mod_id: &str,
+    file: &ConfigPath,
+) -> Result<Vec<u8>, ConfigFileError> {
+    horizon_files::read(dir.join(file.as_str())).map_err(io)
+}
+
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+pub(super) fn write_config(
+    dir: &std::path::Path,
+    _mod_id: &str,
+    file: &ConfigPath,
+    bytes: &[u8],
+) -> Result<(), ConfigFileError> {
+    horizon_files::write(dir.join(file.as_str()), bytes).map_err(io)
 }
 
 impl GameConfigFiles {
@@ -672,6 +757,7 @@ files!(Game<'_>, world_root);
 /// reads it: no symbolic link on the path, at most `CONFIG_FILE_MAX` bytes.
 /// A world's `serverconfig/` may not be a link itself either; the player's
 /// own `config/` may.
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 pub(super) fn read_config(
     dir: &std::path::Path,
     in_world: bool,
@@ -689,6 +775,7 @@ pub(super) fn read_config(
 
 /// Writes a registered config's file in `dir` as `mod_id`'s own, as
 /// [`read_config`] reads it.
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 pub(super) fn write_config(
     dir: &std::path::Path,
     mod_id: &str,

@@ -1,0 +1,16 @@
+# A small native mod for the web build (docs/web-native-mods.md): on the first tick it says so in the
+# browser's console. It names the game function it runs before; its
+# .hnmod sets `hooks`, so it is not tied to a commit.
+[mod]
+id = "hello_web"
+version = "0.1.0"
+
+[compatibility]
+horizon_revision = "ca8a7a49434730aa415fd53a9a1a641f9b097689"
+
+[[injection]]
+id = "first_frame"
+target = "horizon_client::game::Game<'_>::tick"
+kind = "HEAD"
+helper = "first_frame.rs"
+bindings = [{ name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" }]

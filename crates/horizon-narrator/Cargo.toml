@@ -7,6 +7,7 @@ rust-version.workspace = true
 description = "The narrator: vanilla's text-to-speech (GameNarrator, com.mojang.text2speech) and screen narration state"
 
 [dependencies]
+web-time = "1.1.0"
 log = "0.4"
 
 # NarratorWindows: SAPI's SpVoice over COM, the voice the Windows narrator settings pick.
@@ -22,6 +23,10 @@ libloading = "0.8.9"
 objc2 = { version = "0.6.5", default-features = false, features = ["std"] }
 objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSSpeechSynthesizer"] }
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSDate", "NSObjCRuntime", "NSRunLoop", "NSString"] }
+
+# The browser's speechSynthesis (speech_web.rs): the page has one thread, so no speech thread.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+web-sys = { version = "0.3.106", features = ["Window", "SpeechSynthesis", "SpeechSynthesisUtterance"] }
 
 [lints]
 workspace = true

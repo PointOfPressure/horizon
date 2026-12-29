@@ -2,7 +2,8 @@
 //! (`gfx::api_trial`), and the notice after one was taken back. Both close by themselves, so an
 //! unattended start goes on; a question that closed unanswered counts as not confirmed.
 use super::*;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 /// How long either screen stays.
 const SHOWN: Duration = Duration::from_secs(30);

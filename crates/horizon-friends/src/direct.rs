@@ -2,17 +2,21 @@
 //! offers, and the race that dials all of the other's at once from the port
 //! it also listens on (so two NATs that map a port the same way for every
 //! destination let the two SYNs cross: TCP simultaneous open).
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 use socket2::{Domain, Protocol, SockAddr, Socket, Type};
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::{
     io::{self, Read, Write},
-    net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpListener, TcpStream},
+    net::{SocketAddr, TcpListener, TcpStream},
     sync::{
         Arc,
         atomic::{AtomicBool, AtomicUsize, Ordering},
         mpsc::Sender,
     },
-    time::{Duration, Instant},
+    time::Duration,
 };
+use web_time::Instant;
 
 /// How long the ends try to reach each other directly.
 pub const RACE: Duration = Duration::from_millis(3000);
@@ -21,6 +25,7 @@ const MAGIC: &[u8; 4] = b"HZF1";
 /// A guest dialling an endpoint from an invite code (no relay involved).
 pub const CODE_MAGIC: &[u8; 4] = b"HZF2";
 
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 fn socket_for(addr: &SocketAddr) -> io::Result<Socket> {
     let s = Socket::new(
         Domain::for_address(*addr),
@@ -36,6 +41,7 @@ fn socket_for(addr: &SocketAddr) -> io::Result<Socket> {
     Ok(s)
 }
 
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 fn unspecified(v6: bool, port: u16) -> SocketAddr {
     if v6 {
         SocketAddr::new(IpAddr::V6(Ipv6Addr::UNSPECIFIED), port)
@@ -46,6 +52,7 @@ fn unspecified(v6: bool, port: u16) -> SocketAddr {
 
 /// The direct socket's listeners: IPv4 on `port` (0 picks one), and IPv6 on
 /// the same port when the system has it.
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 pub fn listen(port: u16) -> io::Result<(Vec<TcpListener>, u16)> {
     let bind = |addr: SocketAddr| -> io::Result<TcpListener> {
         let s = socket_for(&addr)?;
@@ -64,8 +71,26 @@ pub fn listen(port: u16) -> io::Result<(Vec<TcpListener>, u16)> {
     Ok((out, port))
 }
 
+/// A browser has no sockets to listen on: friend play is unavailable there.
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+pub fn listen(_port: u16) -> io::Result<(Vec<TcpListener>, u16)> {
+    Err(io::Error::new(
+        io::ErrorKind::Unsupported,
+        "friend play needs network sockets, which a browser does not have",
+    ))
+}
+/// A browser has no raw sockets; std's connect fails there as unsupported.
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+pub fn connect_from(
+    _port: Option<u16>,
+    to: SocketAddr,
+    timeout: Duration,
+) -> io::Result<TcpStream> {
+    TcpStream::connect_timeout(&to, timeout)
+}
 /// Connect to `to` from local `port` (shared with the listener), or from any
 /// port when that one can't be used (the same pair already connected).
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 pub fn connect_from(port: Option<u16>, to: SocketAddr, timeout: Duration) -> io::Result<TcpStream> {
     if let Some(port) = port {
         let s = socket_for(&to)?;
@@ -227,7 +252,7 @@ pub fn dial(
                     }
                     let spent = tried.elapsed();
                     if spent < RETRY {
-                        std::thread::sleep(RETRY - spent);
+                        horizon_threads::sleep(RETRY - spent);
                     }
                 }
             });
@@ -311,7 +336,7 @@ pub fn accept(
                     }
                 }
                 if idle {
-                    std::thread::sleep(Duration::from_millis(20));
+                    horizon_threads::sleep(Duration::from_millis(20));
                 }
             }
         });

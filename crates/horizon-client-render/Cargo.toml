@@ -23,6 +23,7 @@ horizon-controllers = { path = "../horizon-controllers" }
 horizon-splitscreen = { path = "../horizon-splitscreen" }
 horizon-command = { path = "../horizon-command" }
 horizon-core = { path = "../horizon-core" }
+horizon-files = { path = "../horizon-files" }
 horizon-hdr = { path = "../horizon-hdr" }
 horizon-items = { path = "../horizon-items" }
 horizon-mod-package = { path = "../horizon-mod-package" }
@@ -38,6 +39,7 @@ horizon-protocol = { path = "../horizon-protocol" }
 horizon-pvp-hud = { path = "../horizon-pvp-hud" }
 horizon-shader-api = { path = "../horizon-shader-api" }
 horizon-shaders = { path = "../horizon-shaders" }
+horizon-telemetry = { path = "../horizon-telemetry", default-features = false }
 horizon-simd = { path = "../horizon-simd" }
 horizon-system = { path = "../horizon-system" }
 horizon-threads = { path = "../horizon-threads" }
@@ -67,10 +69,30 @@ sha2 = "0.10.9"
 smallvec = { version = "1", features = ["const_new"] }
 symphonia = { version = "0.5", default-features = false, features = ["ogg", "vorbis"] }
 unicode-bidi = "0.3.18"
-ureq = { version = "2", default-features = false, features = ["tls"] }
-wgpu = { version = "31.0.1", default-features = false, features = ["std", "vulkan", "metal", "wgsl", "naga-ir"] }
+# std's clocks natively; `performance.now()` and `Date.now()` in the browser,
+# where std's `Instant::now` and `SystemTime::now` panic.
+web-time = "1.1.0"
 winit = "0.30.13"
 zip = { version = "9.1.3", default-features = false, features = ["deflate"] }
+
+[target.'cfg(not(all(target_arch = "wasm32", target_os = "unknown")))'.dependencies]
+# Native HTTPS and live telemetry are replaced by browser platform adapters on WebAssembly.
+ureq = { version = "2", default-features = false, features = ["tls"] }
+horizon-telemetry = { path = "../horizon-telemetry", default-features = false, features = ["live"] }
+wgpu = { version = "31.0.1", default-features = false, features = ["std", "vulkan", "metal", "wgsl", "naga-ir"] }
+
+[target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]
+# No HTTP client in a page: ureq's API whose every request fails (no network),
+# named `ureq` in lib.rs.
+horizon-ureq-web = { path = "../horizon-ureq-web" }
+# Local and UTC times from the browser's Date (std's clock panics there).
+chrono = { version = "0.4.42", default-features = false, features = ["clock", "std", "wasmbind"] }
+# The browser build uses navigator.gpu only; desktop backends and wgpu-hal stay native.
+wgpu = { version = "31.0.1", default-features = false, features = ["std", "wgsl", "naga-ir", "webgpu", "webgl", "fragile-send-sync-non-atomic-wasm"] }
+# Sound through the browser's Web Audio.
+cpal = { version = "0.16", optional = true, features = ["wasm-bindgen"] }
+# WebGPU error scopes resolve on the browser's event loop (`gfx::scope_error`).
+wasm-bindgen-futures = "0.4.79"
 
 [target.'cfg(unix)'.dependencies]
 rustix = { version = "1.1.6", default-features = false, features = ["std", "time"] }
@@ -78,7 +100,7 @@ rustix = { version = "1.1.6", default-features = false, features = ["std", "time
 [target.'cfg(windows)'.dependencies]
 wgpu = { version = "31.0.1", default-features = false, features = ["dx12"] }
 
-[target.'cfg(not(target_os = "macos"))'.dependencies]
+[target.'cfg(all(not(target_os = "macos"), not(all(target_arch = "wasm32", target_os = "unknown"))))'.dependencies]
 wgpu = { version = "31.0.1", default-features = false, features = ["gles"] }
 
 [features]

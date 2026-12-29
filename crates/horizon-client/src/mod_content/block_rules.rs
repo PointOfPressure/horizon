@@ -27,7 +27,7 @@ pub(super) fn read_template_rules(base: &Path) -> Result<TemplateRules> {
     let mut custom_dampening = BTreeSet::new();
     let mut liquid_blocks = BTreeSet::new();
     let mut state_is_water = Vec::new();
-    if base.join("block-behaviours.json").exists() {
+    if horizon_files::exists(&base.join("block-behaviours.json")) {
         let behaviors = super::read_json(&base.join("block-behaviours.json"))?;
         let Some(J::Arr(blocks)) = behaviors.get("blocks") else {
             return Err("block-behaviours.json has no blocks".into());
@@ -91,8 +91,8 @@ pub(super) fn read_template_rules(base: &Path) -> Result<TemplateRules> {
     }
     let mut solid_flags = BTreeMap::new();
     let props_path = base.join("worldgen/blocks/block-properties.nbt");
-    if props_path.exists() {
-        let (named, _) = nbt::read_named(&fs::read(&props_path)?, Limits::tables())
+    if horizon_files::exists(&props_path) {
+        let (named, _) = nbt::read_named(&horizon_files::read(&props_path)?, Limits::tables())
             .map_err(|e| format!("worldgen/blocks/block-properties.nbt: {e}"))?;
         if let Some(Tag::Compound(entries)) = named.tag.get("blocks") {
             for (name, flags) in entries {

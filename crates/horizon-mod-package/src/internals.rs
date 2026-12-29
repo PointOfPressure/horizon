@@ -73,7 +73,7 @@ impl std::error::Error for Error {}
 
 /// Read a catalog without compiling or executing game code.
 pub fn read(path: &Path) -> Result<Vec<ListedInternal>, String> {
-    let text = fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let text = horizon_files::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
     parse(&text).map_err(|e| format!("{}: {e}", path.display()))
 }
 

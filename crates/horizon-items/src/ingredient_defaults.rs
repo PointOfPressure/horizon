@@ -114,7 +114,7 @@ pub(super) fn load_component_damage_registry(
     overlay: &PackOverlay,
     items: &mut Items,
 ) -> Result<()> {
-    if root.join("damage-catalog.json").exists() {
+    if horizon_files::exists(root.join("damage-catalog.json")) {
         let catalog = horizon_world::damage_source::Catalog::load(root, overlay)?;
         items.bind_component_damage_catalog(&catalog);
     }
@@ -204,11 +204,11 @@ pub(super) fn component_registry(
 ) -> Result<Arc<horizon_client_core::registries::Registries>> {
     let mut registry = horizon_client_core::registries::Registries::default();
     let path = root.join("command-registries.json");
-    if path.exists() {
+    if horizon_files::exists(&path) {
         registry.fill_from_export(&serde_json::from_slice(&fs::read(path)?)?);
     }
     let path = root.join("registries.json");
-    if path.exists() {
+    if horizon_files::exists(&path) {
         let json: Value = serde_json::from_slice(&fs::read(path)?)?;
         if let Some(entries) = json["minecraft:data_component_type"]["entries"].as_object() {
             registry

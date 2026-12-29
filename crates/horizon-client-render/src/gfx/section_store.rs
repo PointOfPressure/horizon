@@ -17,7 +17,7 @@ impl Renderer {
         let key = (pos[0] >> 4, sy as i32, pos[2] >> 4);
         let compiled = self.has_mesh(key);
         let fade_ms = self.chunk_fade_millis(fade_seconds);
-        let now = std::time::Instant::now();
+        let now = web_time::Instant::now();
         section_fade::section_compiled_and_visible(
             compiled,
             self.section_uploaded.get(&key),
@@ -693,7 +693,7 @@ impl Renderer {
         fade_seconds: f32,
     ) -> impl Iterator<Item = &([i32; 3], u32)> {
         let fade = self.chunk_fade_millis(fade_seconds);
-        let now = std::time::Instant::now();
+        let now = web_time::Instant::now();
         let all = !self.sections_fading_in(fade, now);
         self.block_entities
             .iter()
@@ -714,7 +714,7 @@ impl Renderer {
     }
     /// Whether a section may still be fading in over `fade_ms` (vanilla's chunk fade): one was
     /// uploaded more recently than that. Otherwise every section is whole.
-    pub(super) fn sections_fading_in(&self, fade_ms: u64, now: std::time::Instant) -> bool {
+    pub(super) fn sections_fading_in(&self, fade_ms: u64, now: web_time::Instant) -> bool {
         fade_ms > 0
             && self
                 .newest_upload
@@ -722,7 +722,7 @@ impl Renderer {
     }
     /// Whether a section may be fading in or out over far terrain (`SectionGpu::fade`):
     /// otherwise every section's code is 0.
-    pub(super) fn sections_fading_over_lods(&self, now: std::time::Instant) -> bool {
+    pub(super) fn sections_fading_over_lods(&self, now: web_time::Instant) -> bool {
         !self.lod_retiring.is_empty()
             || !self.lod_leaving.is_empty()
             || self
@@ -825,7 +825,7 @@ impl Renderer {
         self.shadow_visible.iter().any(|v| v.key == key)
     }
     /// Milliseconds since `key` was uploaded; a section not in `section_uploaded` is old.
-    fn section_elapsed_ms(&self, key: SectionKey, now: std::time::Instant) -> u64 {
+    fn section_elapsed_ms(&self, key: SectionKey, now: web_time::Instant) -> u64 {
         self.section_uploaded.get(&key).map_or(u64::MAX, |t| {
             now.saturating_duration_since(*t).as_millis() as u64
         })
@@ -1325,7 +1325,7 @@ impl Renderer {
     /// away at once, the column's detail dropped to the far terrain's in one
     /// frame.
     pub(super) fn leave_section(&mut self, key: SectionKey) {
-        let now = std::time::Instant::now();
+        let now = web_time::Instant::now();
         if let Some(section) = self.sections.find_mut(key)
             && section.leaving.is_none()
         {
@@ -1337,7 +1337,7 @@ impl Renderer {
         }
     }
     /// Releases the sections that have faded out (`leave_section`).
-    pub(super) fn release_left(&mut self, now: std::time::Instant) {
+    pub(super) fn release_left(&mut self, now: web_time::Instant) {
         let mut done = Vec::new();
         self.lod_leaving.retain(|&(key, since)| {
             let left = now.saturating_duration_since(since) >= lod::FADE;

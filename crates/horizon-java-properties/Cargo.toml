@@ -10,5 +10,9 @@ description = "java.util.Properties load and store, and the JDK's date text, wit
 # Java-properties files, and the wasm runtime must not pull the engine's world, protocol or thread crates in for it.
 [dependencies]
 
+# The browser only: std's clock panics there. The one dependency the test allows.
+[target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]
+web-time = "1.1.0"
+
 [lints]
 workspace = true

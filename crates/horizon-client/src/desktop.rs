@@ -36,7 +36,7 @@ pub fn opener(path: &Path) -> io::Result<Opener> {
         } else {
             "xdg-open"
         };
-        Ok(Opener::Program(program, std::fs::canonicalize(path)?))
+        Ok(Opener::Program(program, horizon_files::canonicalize(path)?))
     }
 }
 

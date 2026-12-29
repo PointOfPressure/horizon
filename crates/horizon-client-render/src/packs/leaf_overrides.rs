@@ -100,10 +100,10 @@ fn filter_blocks_leaves(filters: &[Filter]) -> bool {
 
 fn verify_dir_readable(root: &Path, overlays: &[String]) -> io::Result<()> {
     // Ensure the pack root itself exists and is listable.
-    fs::read_dir(root)?;
+    horizon_files::read_dir(root)?;
     for base in std::iter::once(root.to_path_buf()).chain(overlays.iter().map(|o| root.join(o))) {
         let assets = base.join("assets");
-        match fs::symlink_metadata(&assets) {
+        match horizon_files::symlink_metadata(&assets) {
             Ok(_) => {
                 let mut active = BTreeSet::new();
                 verify_walk(&assets, &mut active)?;
@@ -116,17 +116,17 @@ fn verify_dir_readable(root: &Path, overlays: &[String]) -> io::Result<()> {
 }
 
 fn verify_walk(dir: &Path, active: &mut BTreeSet<PathBuf>) -> io::Result<()> {
-    let canonical = fs::canonicalize(dir)?;
+    let canonical = horizon_files::canonicalize(dir)?;
     if !active.insert(canonical.clone()) {
         return Ok(());
     }
-    let entries = fs::read_dir(dir)?;
+    let entries = horizon_files::read_dir(dir)?;
     for entry in entries {
         let entry = entry?;
         let path = entry.path();
         let is_dir = match entry.file_type() {
             Ok(kind) if !kind.is_symlink() => kind.is_dir(),
-            _ => path.is_dir(),
+            _ => horizon_files::is_dir(&path),
         };
         if is_dir {
             verify_walk(&path, active)?;

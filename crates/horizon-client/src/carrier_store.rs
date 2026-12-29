@@ -572,7 +572,7 @@ impl Store {
     /// refused, never inferred into ownership.
     pub fn cleanup(&mut self) -> Result<Cleanup, StoreIoError> {
         let mut report = Cleanup::default();
-        let names = fs::read_dir(&self.data)
+        let names = horizon_files::read_dir(&self.data)
             .map_err(|e| StoreIoError(e.to_string()))?
             .filter_map(|entry| entry.ok())
             .filter_map(|entry| entry.file_name().into_string().ok())
@@ -1510,10 +1510,10 @@ fn read_slots(data: &Path) -> Result<Option<[SlotRecord; 2]>, Refusal> {
 /// reading its bytes.
 fn read_slot_file(data: &Path, slot: usize) -> Result<Option<Vec<u8>>, Refusal> {
     let path = data.join(SLOTS[slot]);
-    if fs::metadata(&path).is_ok_and(|meta| meta.len() as usize > MAX_SLOT_FILE) {
+    if horizon_files::metadata(&path).is_ok_and(|meta| meta.len() as usize > MAX_SLOT_FILE) {
         return Ok(Some(Vec::new()));
     }
-    match fs::read(path) {
+    match horizon_files::read(path) {
         Ok(bytes) => Ok(Some(bytes)),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(Refusal::Io(error.to_string())),
@@ -1731,7 +1731,7 @@ fn tombstones_without_files(data: &Path, journal: &Journal) -> Result<Vec<(u128,
     if journal.tombstones.is_empty() {
         return Ok(Vec::new());
     }
-    let present = fs::read_dir(data)
+    let present = horizon_files::read_dir(data)
         .map_err(|e| Refusal::Io(e.to_string()))?
         .flatten()
         .filter_map(|entry| entry.file_name().into_string().ok())
@@ -1748,7 +1748,7 @@ fn tombstones_without_files(data: &Path, journal: &Journal) -> Result<Vec<(u128,
 /// Whether `data/` holds any carrier file (operation or carrier), which
 /// without a journal is a missing store whatever the flag says.
 fn residual_files(data: &Path) -> Result<bool, Refusal> {
-    let entries = match fs::read_dir(data) {
+    let entries = match horizon_files::read_dir(data) {
         Ok(entries) => entries,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
         Err(error) => return Err(Refusal::Io(error.to_string())),
@@ -2276,7 +2276,7 @@ fn leak_key(key: &str) -> &'static str {
 pub fn read_bounded(path: &Path, limit: usize) -> std::io::Result<Vec<u8>> {
     use std::io::Read;
     let mut bytes = Vec::new();
-    fs::File::open(path)?
+    horizon_files::File::open(path)?
         .take(limit as u64 + 1)
         .read_to_end(&mut bytes)?;
     if bytes.len() > limit {

@@ -287,6 +287,27 @@ pub fn add_official(home: &Path, address: &str, previous: &[String]) -> Result<(
     fs::write(marker, format!("{address}\n")).map_err(|e| e.to_string())
 }
 
+/// Adds the NullsWorld server first in the list in `home`, once: not again after the player
+/// removes it, and not when the list already has its address. A list that can't be read is left alone.
+pub fn add_nulls_world(home: &Path) -> Result<(), String> {
+    let marker = home.join("nullsworld_marker.txt");
+    if marker.exists() {
+        return Ok(());
+    }
+    let name = "NullsWorld";
+    let address = "wss://mc.nullsworld.net";
+    let mut list = List::read(home).ok_or("The server list can't be read.")?;
+    if !list
+        .servers()
+        .iter()
+        .any(|s| s.ip.eq_ignore_ascii_case(address))
+    {
+        list.entries.insert(0, entry(name, address));
+        list.save(home)?;
+    }
+    fs::write(marker, format!("{address}\n")).map_err(|e| e.to_string())
+}
+
 /// A shown entry as a [`Server`], its picture made small.
 fn server(e: &Compound) -> Server {
     Server {

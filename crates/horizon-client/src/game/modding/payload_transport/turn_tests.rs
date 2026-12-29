@@ -6,7 +6,8 @@ use mod_api::{
     Hooks, IPayloadContext, IPayloadHandler, ModEntry, PayloadBytes, PayloadId, Registrar, Text,
 };
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 const NAME: &str = "game::payload_transport::turn_tests::a_client_message_runs_in_the_senders_turn";
 const CHANNEL: &str = "turn_probe:warp";

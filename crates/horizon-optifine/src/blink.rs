@@ -152,7 +152,7 @@ mod tests {
 
     fn pack(name: &str, files: &[(&str, &str)]) -> (std::path::PathBuf, Blinks) {
         let root =
-            std::env::temp_dir().join(format!("horizon-blink-{name}-{}", std::process::id()));
+            horizon_files::temp_dir().join(format!("horizon-blink-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         for (path, text) in files {
             let path = root.join(path);

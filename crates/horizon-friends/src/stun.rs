@@ -109,9 +109,9 @@ pub fn query(server: &str, timeout: Duration) -> io::Result<SocketAddr> {
         socket.send_to(&request(&id), target)?;
         // One deadline an attempt: the read timeout alone restarts with every datagram, and a
         // socket kept fed would hold the query (and the host's setup waiting on it) for good.
-        let until = std::time::Instant::now() + timeout / 3;
+        let until = web_time::Instant::now() + timeout / 3;
         loop {
-            let left = until.saturating_duration_since(std::time::Instant::now());
+            let left = until.saturating_duration_since(web_time::Instant::now());
             if left.is_zero() {
                 break;
             }
@@ -157,7 +157,7 @@ pub(crate) mod tests {
                 }
             }
         });
-        let started = std::time::Instant::now();
+        let started = web_time::Instant::now();
         assert!(query(&server.to_string(), Duration::from_millis(300)).is_err());
         assert!(
             started.elapsed() < Duration::from_secs(2),

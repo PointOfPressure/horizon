@@ -217,9 +217,14 @@ impl Drop for PhaseGuard<'_> {
 }
 
 /// The current owning phase, or the initial phase before the platform installs its reader.
+/// The browser's client has no mod platform and no load phases (no code mods, only the
+/// plugin bridge), so everything there is the running game.
 pub fn current_phase() -> ModPhase {
     crate::dispatch_scope::backend().map_or(
-        if cfg!(test) {
+        if cfg!(any(
+            test,
+            all(target_arch = "wasm32", target_os = "unknown")
+        )) {
             ModPhase::World
         } else {
             ModPhase::Packages

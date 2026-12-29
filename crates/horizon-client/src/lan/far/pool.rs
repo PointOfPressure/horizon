@@ -22,8 +22,8 @@ use std::{
         Arc, Condvar, Mutex, MutexGuard, PoisonError,
         atomic::{AtomicBool, AtomicUsize, Ordering},
     },
-    time::{Duration, Instant},
-};
+    time::Duration};
+use web_time::Instant;
 
 /// Readers that stay at work however busy the server is: as many as one ring had.
 pub const MIN_READERS: usize = 2;
@@ -678,7 +678,7 @@ fn cpu_times() -> Option<(u64, u64, usize)> {
     if !cfg!(any(target_os = "linux", target_os = "android")) {
         return None;
     }
-    parse_cpu_times(&std::fs::read_to_string("/proc/stat").ok()?)
+    parse_cpu_times(&horizon_files::read_to_string("/proc/stat").ok()?)
 }
 
 fn parse_cpu_times(stat: &str) -> Option<(u64, u64, usize)> {

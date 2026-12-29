@@ -109,7 +109,7 @@ impl Options {
     /// next to options.txt (created on first use).
     pub(super) fn player_name(&self) -> String {
         let name = self.player_name.clone().unwrap_or_else(|| {
-            std::env::current_dir().map_or_else(
+            horizon_files::current_dir().map_or_else(
                 |_| horizon_client::offline_name::generate(0),
                 |_| {
                     horizon_client::offline_name::load_or_create(
@@ -165,15 +165,15 @@ impl Options {
             split::launcher::read_now();
         }
         if let Some(dir) = o.game_dir.take() {
-            std::fs::create_dir_all(&dir)
+            horizon_files::create_dir_all(&dir)
                 .and_then(|()| std::env::set_current_dir(&dir))
                 .map_err(|e| format!("game folder {}: {e}", dir.display()))?;
         }
         // Vanilla's quick play (Main, QuickPlay.joinSingleplayerWorld): only a
         // world that exists opens; else the title screen. --world also creates one.
         if let Some(world) = o.quick_play.take() {
-            let path = std::env::current_dir()?.join("saves").join(&world);
-            if horizon_client::save::level_dat_path(&path).is_file() {
+            let path = horizon_files::current_dir()?.join("saves").join(&world);
+            if horizon_files::is_file(horizon_client::save::level_dat_path(&path)) {
                 o.world = Some(world);
             } else {
                 eprintln!("Quick play: there is no world {world} in saves/");
@@ -206,7 +206,7 @@ impl Options {
             .ok_or("missing executable directory")?
             .join("resources");
         let mut o = Self {
-            resources: if sibling.join("horizon-resources.json").exists() {
+            resources: if horizon_files::exists(sibling.join("horizon-resources.json")) {
                 sibling
             } else {
                 std::path::Path::new(".local/horizon-client").join(horizon_core::VANILLA_VERSION)

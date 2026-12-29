@@ -36,8 +36,9 @@ use std::{
         mpsc::{Receiver, RecvTimeoutError, Sender, TryRecvError, channel, sync_channel},
     },
     thread::JoinHandle,
-    time::{Duration, Instant},
+    time::Duration,
 };
+use web_time::Instant;
 
 #[path = "integrated/capture.rs"]
 pub(super) mod capture;
@@ -114,6 +115,13 @@ struct Flags {
     entity_distance: AtomicU32,
     /// `MinecraftServer.isCurrentlySaving`: the server is autosaving.
     saving: AtomicBool,
+    /// The page's server is settling the world spawn one slice a frame: the
+    /// window holds `LevelLoadingScreen` until it clears.
+    #[cfg_attr(
+        not(all(target_arch = "wasm32", target_os = "unknown")),
+        allow(dead_code)
+    )]
+    settling: AtomicBool,
     /// Splitscreen players joined through memory (offline uuids): let in although the world is
     /// not open to the LAN, and the game no longer pauses while they play.
     split_players: Mutex<Vec<u128>>,
@@ -293,6 +301,9 @@ impl LodRequest {
 pub(super) struct Integrated {
     flags: Arc<Flags>,
     thread: Option<JoinHandle<()>>,
+    /// The browser's server, run in the page's frames instead of a thread.
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    inline: std::cell::RefCell<Option<Box<Inline>>>,
     emergency_save: Option<horizon_client::crash::EmergencySave>,
     tasks: Sender<Task>,
     /// The world's name (`level.dat`'s `LevelName`), for the pause menu.
@@ -402,6 +413,11 @@ impl Integrated {
     pub fn is_saving(&self) -> bool {
         self.flags.saving.load(Ordering::Relaxed)
     }
+    /// The page's server is still settling the world spawn.
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    pub fn settling(&self) -> bool {
+        self.flags.settling.load(Ordering::Relaxed)
+    }
     /// `IntegratedServer.tickServer` skips the world while the game is paused.
     pub fn set_paused(&self, paused: bool) {
         let split = !self.flags.split_players.lock().unwrap().is_empty();
@@ -483,6 +499,17 @@ impl Integrated {
                 let _ = tx.send(f(g));
             }))
             .ok()?;
+        // The page's server answers now, between its ticks.
+        #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+        {
+            if let Ok(mut inline) = self.inline.try_borrow_mut()
+                && let Some(inline) = inline.as_mut()
+            {
+                inline.server.run_tasks(&inline.flags);
+            }
+            return rx.try_recv().ok();
+        }
+        #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
         match rx.recv_timeout(CALL_TIMEOUT) {
             Ok(answer) => Some(answer),
             Err(RecvTimeoutError::Timeout) => {
@@ -539,13 +566,38 @@ impl Integrated {
         self.flags.request_stop();
     }
     pub fn stopped(&self) -> bool {
+        #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+        return self.inline.borrow().as_ref().is_none_or(|i| i.finished);
+        #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
         self.thread
             .as_ref()
             .is_none_or(|thread| thread.is_finished())
     }
+    /// Run the page's server: the ticks due by now, then its chunk work for
+    /// a few milliseconds. The memory connection's two ends and the network
+    /// pool run around them, as their threads would.
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    pub(super) fn step(&self) {
+        let Ok(mut inline) = self.inline.try_borrow_mut() else {
+            return;
+        };
+        pump_connections();
+        if let Some(inline) = inline.as_mut() {
+            inline.step();
+        }
+        pump_connections();
+    }
     fn halt(&mut self) -> Result<()> {
         self.request_stop();
         self.emergency_save.take();
+        // The page's server saves and stops now.
+        #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+        if let Some(mut inline) = self.inline.get_mut().take() {
+            while !inline.finished {
+                inline.step();
+            }
+            pump_connections();
+        }
         if let Some(thread) = self.thread.take() {
             thread
                 .join()
@@ -761,7 +813,7 @@ impl Game<'_> {
         let owner = auth
             .as_ref()
             .map_or_else(|| offline_uuid(&player), |a| a.uuid);
-        let world = std::env::current_dir()?.join("saves").join(folder);
+        let world = horizon_files::current_dir()?.join("saves").join(folder);
         // Before anything reads the world's selection, on either side.
         let safe = self
             .title
@@ -868,6 +920,33 @@ impl Game<'_> {
         let (ready_tx, ready) = channel();
         let (tasks, server_tasks) = channel();
         let server_flags = flags.clone();
+        // The page has no thread for it: the server opens now (the page waits,
+        // as it does while loading) and then runs in the page's frames.
+        #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+        let (thread, inline) = {
+            // The server's Game borrows the resources for as long as it runs;
+            // the page keeps them for its whole life anyway.
+            let res: &'static Arc<Resources> = Box::leak(Box::new(res));
+            match open_inline(
+                res,
+                pack,
+                options,
+                settings,
+                launch,
+                server_flags.clone(),
+                server_tasks,
+                &ready_tx,
+            ) {
+                Ok(inline) => (None, Some(Box::new(inline))),
+                Err(e) => {
+                    log::error!("Horizon: integrated server: {e}");
+                    *server_flags.failure.lock().unwrap() = Some(e.to_string());
+                    let _ = ready_tx.send(Err(super::world_loading::OpenFailure::classify(e)));
+                    (None, None)
+                }
+            }
+        };
+                #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
         let run_server = move |_: &()| {
             let _finished = Finished(server_flags.clone());
             // MinecraftServer.spin's Thread.setPriority(8).
@@ -893,21 +972,33 @@ impl Game<'_> {
         };
         // Production installations are process-wide. A test installation is scoped
         // to its owning thread; the real server thread must inherit that snapshot.
-        #[cfg(test)]
+        #[cfg(all(test, not(all(target_arch = "wasm32", target_os = "unknown"))))]
         let run_server = mod_api::testing::inherit_mods(run_server);
+        #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
         let thread = std::thread::Builder::new()
             .name(horizon_client::crash::INTEGRATED_SERVER_THREAD.into())
             .stack_size(server_thread_stack())
             .spawn(move || run_server(&()))?;
-        let emergency_flags = flags.clone();
-        let server_id = thread.thread().id();
-        let emergency_save = horizon_client::crash::on_emergency_save(move || {
-            emergency_flags.emergency_save(server_id, Duration::from_secs(30));
-        });
+        // A page has no server thread to wait for when it crashes.
+        #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+        let emergency_save = None;
+        #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+        let emergency_save = {
+            let emergency_flags = flags.clone();
+            let server_id = thread.thread().id();
+            Some(horizon_client::crash::on_emergency_save(move || {
+                emergency_flags.emergency_save(server_id, Duration::from_secs(30));
+            }))
+        };
         let handle = Integrated {
-            emergency_save: Some(emergency_save),
+            emergency_save,
             flags,
+            #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
             thread: Some(thread),
+            #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+            thread,
+            #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+            inline: std::cell::RefCell::new(inline),
             tasks,
             world_name: String::new(),
             save_folder: folder.to_owned(),
@@ -925,9 +1016,15 @@ impl Game<'_> {
         // Harnesses, control scripts and runs without a window go on with the world open.
         if self.window.is_none() || super::synchronous_startup(&self.options) {
             while self.integrated_starting.is_some() {
+                // The page's server settles the spawn in its own steps; with no
+                // frames here, serve them from this loop.
+                #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+                if let Some(starting) = self.integrated_starting.as_ref() {
+                    starting.handle.step();
+                }
                 self.poll_integrated_start()?;
                 if self.integrated_starting.is_some() {
-                    std::thread::sleep(Duration::from_millis(5));
+                    horizon_threads::sleep(Duration::from_millis(5));
                 }
             }
         }
@@ -943,6 +1040,12 @@ impl Game<'_> {
         let Some(starting) = &self.integrated_starting else {
             return Ok(());
         };
+        // The page's server settles the world spawn over frames; until it has,
+        // the loading screen stays up and the ready answer waits in the channel.
+        #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+        if starting.handle.settling() {
+            return Ok(());
+        }
         let (pipe, world_name) = match starting.ready.try_recv() {
             Ok(Ok(ready)) => ready,
             Err(std::sync::mpsc::TryRecvError::Empty) => return Ok(()),
@@ -990,7 +1093,7 @@ impl Game<'_> {
         // IntegratedServer.getWorldScreenshotFile: the client grabs the frame
         // the Select World list shows, and needs the save folder for it.
         self.world_icon = Some(WorldIcon {
-            path: std::env::current_dir()?
+            path: horizon_files::current_dir()?
                 .join("saves")
                 .join(&folder)
                 .join("icon.png"),
@@ -1027,7 +1130,7 @@ impl Game<'_> {
         );
         self.perf.cancel_world_opening();
         if self.title.is_none() {
-            let saves = std::env::current_dir()?.join("saves");
+            let saves = horizon_files::current_dir()?.join("saves");
             let title = self
                 .new_title(saves)
                 .with_user(|| self.options.player_name());
@@ -1314,7 +1417,7 @@ impl Game<'_> {
         opening: Opening,
     ) -> Result<()> {
         // The mods' server configs, read before the server starts.
-        if let Ok(dir) = std::env::current_dir() {
+        if let Ok(dir) = horizon_files::current_dir() {
             self.native_configs_server_start(&dir.join("saves").join(&launch.folder), false);
             // Services.create(gameDirectory): the integrated server's and
             // its LAN guests' nameToIdCache, which their joins fill.
@@ -1457,7 +1560,8 @@ impl Game<'_> {
         };
         // A retry can still fail while finding spawn. Keep the failure screen
         // reachable until then, before handing the window its connection.
-        let retry = launch.safe_mode.is_some();
+        // A page cannot block while the spawn settles: its retry takes the sliced path.
+        let retry = launch.safe_mode.is_some() && !cfg!(target_arch = "wasm32");
         if retry {
             settle(self)?;
             #[cfg(test)]
@@ -1474,11 +1578,28 @@ impl Game<'_> {
             .hub
             .lan
             .connect_local()?;
-        let _ = ready.send(Ok((pipe, self.level.name.clone())));
-        if !retry {
-            settle(self)?;
+        // The page has no server thread: the spawn settles in slices from its
+        // frames (`settle_spawn_step`), so `ready` goes out only once it has and
+        // the loading screen keeps drawing meanwhile (`poll_integrated_start`
+        // holds the answer back while `flags.settling` is set).
+        #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+        {
+            if self.level.spawn.is_none() {
+                view.start(Stage::PrepareGlobalSpawn, 0);
+            }
+            flags.settling.store(true, Ordering::Relaxed);
+            self.settle_since = Some(web_time::Instant::now());
+            let _ = ready.send(Ok((pipe, self.level.name.clone())));
+            Ok(())
         }
-        Ok(())
+        #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+        {
+            let _ = ready.send(Ok((pipe, self.level.name.clone())));
+            if !retry {
+                settle(self)?;
+            }
+            Ok(())
+        }
     }
 
     /// `MinecraftServer.stopServer`: the players are saved and sent away,
@@ -1498,7 +1619,7 @@ impl Game<'_> {
         // saved before the world, and no player's file after it.
         let has_remote_guests = self.remove_all_players(true);
         if has_remote_guests {
-            std::thread::sleep(Duration::from_millis(50));
+            horizon_threads::sleep(Duration::from_millis(50));
         }
         self.finish_server_save(crashed)
     }
@@ -1931,6 +2052,199 @@ fn serve(
     // server has its own Game on this thread. Carry the test-only scheduled-tick bound across.
     server.command_harness_scheduled_tick_range = command_harness_scheduled_tick_range;
     server.run_integrated(launch, flags, tasks, ready, opening)
+}
+
+/// The page's integrated server (`Integrated::step`): its Game, opened, and
+/// where its tick loop (`run_integrated_inner`) stands.
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+pub(super) struct Inline {
+    server: Game<'static>,
+    flags: Arc<Flags>,
+    next: Instant,
+    was_paused: bool,
+    /// The server stopped (saved), or failed (`Flags::failure`).
+    finished: bool,
+}
+
+/// The memory connection's client end (the page's task), the logins waiting
+/// for it, and the network pool: what their threads do natively.
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+fn pump_connections() {
+    horizon_protocol::connection::pump_other_end();
+    horizon_client::lan::pump_local_logins();
+    horizon_client::lan::pump_network();
+    horizon_protocol::connection::pump_other_end();
+}
+
+/// `serve` up to the tick loop, for the page.
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+#[allow(clippy::too_many_arguments)]
+fn open_inline(
+    res: &'static Arc<Resources>,
+    pack: PackResources,
+    options: Options,
+    settings: Settings,
+    launch: Launch,
+    flags: Arc<Flags>,
+    tasks: Receiver<Task>,
+    ready: &Sender<Ready>,
+) -> Result<Inline> {
+    let world = WorldRequest::new(
+        &launch.folder,
+        launch.name.as_deref(),
+        launch.seed,
+        launch.creative,
+        launch.create.as_ref(),
+        launch.rule_registry.clone(),
+    )
+    .map(|request| request.owned_by(&launch.player, launch.owner))
+    .and_then(|request| {
+        WorldLoader::start(
+            request,
+            res.clone(),
+            pack.clone(),
+            options.clone(),
+            settings.clone(),
+            flags.upgrade.clone(),
+        )
+    });
+    let opening = Opening {
+        world,
+        sync: preload_sync_data(&res.core.item_data),
+    };
+    let mut server = match server_game(res, pack, options, settings) {
+        Ok(server) => server,
+        Err(e) => {
+            if let Ok(world) = opening.world {
+                drop(world.finish());
+            }
+            return Err(e);
+        }
+    };
+    if let Err(e) = server.integrated_open(&launch, &flags, tasks, ready, opening) {
+        let _ = server.shutdown_started_server(false, false, Some(&e.to_string()));
+        return Err(e);
+    }
+    server.native_lifecycle_world_ready();
+    Ok(Inline {
+        server,
+        flags,
+        next: Instant::now(),
+        was_paused: false,
+        finished: false,
+    })
+}
+
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+impl Inline {
+    /// The ticks due by now (a few at most, so a slow frame does not snowball),
+    /// as `run_integrated_inner`'s loop runs them; then the chunk work.
+    fn step(&mut self) {
+        if self.finished {
+            return;
+        }
+        if let Err(e) = self.run() {
+            log::error!("Horizon: integrated server: {e}");
+            if let Err(stop) = self
+                .server
+                .shutdown_started_server(false, false, Some(&e.to_string()))
+            {
+                log::error!("Horizon: integrated server shutdown: {stop}");
+            }
+            *self.flags.failure.lock().unwrap() = Some(e.to_string());
+            self.finished = true;
+        }
+    }
+    fn run(&mut self) -> Result<()> {
+        let flags = self.flags.clone();
+        let server = &mut self.server;
+        if flags.stop.load(Ordering::Relaxed) {
+            self.finished = true;
+            return server.shutdown_started_server(false, false, None);
+        }
+        // The world spawn settles one slice a frame, before the tick loop: the
+        // browser keeps painting the loading screen between slices.
+        if flags.settling.load(Ordering::Relaxed) {
+            let slice = web_time::Instant::now();
+            let done = server.settle_spawn_step()?;
+            let ms = slice.elapsed().as_secs_f64() * 1000.0;
+            if ms >= 25.0 {
+                log::debug!("Horizon: settle slice took {ms:.1} ms");
+            }
+            if done {
+                flags.settling.store(false, Ordering::Relaxed);
+            } else if server
+                .settle_since
+                .is_some_and(|since| since.elapsed() > std::time::Duration::from_secs(600))
+            {
+                return Err("the spawn area did not load".into());
+            }
+            return Ok(());
+        }
+        server.run_tasks(&flags);
+        let mut paused = flags.paused.load(Ordering::Relaxed);
+        // One tick a frame: the page draws between ticks. A frame that took long
+        // leaves the ticks due and `wait_for_next_server_tick` keeps them in
+        // `next`, so the simulation runs late instead of the browser freezing to
+        // catch up on three ticks at once (25-134 ms measured, every frame).
+        let step_started = web_time::Instant::now();
+        let mut ticks = 0u32;
+        for _ in 0..1 {
+            if Instant::now() < self.next {
+                break;
+            }
+            if server.agent.hold_server {
+                self.next = Instant::now() + server.clock.tick_duration();
+                break;
+            }
+            let tick_started = web_time::Instant::now();
+            server.server_tick_deadline = Some(self.next + server.clock.tick_duration());
+            paused = flags.paused.load(Ordering::Relaxed);
+            if paused && !self.was_paused {
+                log::info!("Saving and pausing game...");
+                server.save_game_with(false)?;
+            }
+            self.was_paused = paused;
+            if paused {
+                server.tick_server_measured(true)?;
+            } else {
+                server.follow_distances(&flags);
+                let started = Instant::now();
+                server.tick_server_measured(false)?;
+                server.clock.record(started.elapsed());
+                server.debug_charts.log_tick(started, started.elapsed());
+                flags.smoothed_tick_ms.store(
+                    server.debug_charts.smoothed_tick_ms.to_bits(),
+                    Ordering::Relaxed,
+                );
+                if let (Some(terrain), Ok(mut terrains)) =
+                    (server.end.locator(), flags.terrain.lock())
+                {
+                    terrains.insert(server.dim.id(), terrain);
+                }
+            }
+            server.apply_publish();
+            server.publish_load_view();
+            server.run_tasks(&flags);
+            server.wait_for_next_server_tick(&mut self.next, paused);
+            ticks += 1;
+            let tick_ms = tick_started.elapsed().as_secs_f64() * 1000.0;
+            if tick_ms >= 25.0 {
+                log::debug!("Horizon: server tick took {tick_ms:.1} ms");
+            }
+        }
+        // The chunks loading, between the ticks (`wait_for_next_server_tick`'s pump).
+        let pump_started = web_time::Instant::now();
+        server.pump_chunks(Instant::now() + Duration::from_millis(4), paused);
+        let pump_ms = pump_started.elapsed().as_secs_f64() * 1000.0;
+        let step_ms = step_started.elapsed().as_secs_f64() * 1000.0;
+        if step_ms >= 25.0 {
+            log::debug!(
+                "Horizon: server step took {step_ms:.1} ms ({ticks} ticks, chunk pump {pump_ms:.1} ms)"
+            );
+        }
+        Ok(())
+    }
 }
 
 /// What `serve` starts beside the server's own Game.
@@ -2562,8 +2876,8 @@ pub(super) mod tests {
             let root = std::env::temp_dir().join(format!(
                 "horizon-integrated-crash-{}-{}",
                 std::process::id(),
-                std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
+                web_time::SystemTime::now()
+                    .duration_since(web_time::UNIX_EPOCH)
                     .unwrap()
                     .as_nanos()
             ));

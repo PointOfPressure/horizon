@@ -1551,6 +1551,55 @@ pub trait GameplayStateSource {
     fn sound_id(&self, name: &str) -> &str;
 }
 
+/// A gameplay state source behind a pointer, so tables can be handed over as
+/// one list without naming the client's concrete projection type here.
+impl<T: GameplayStateSource + ?Sized> GameplayStateSource for Box<T> {
+    fn flag(&self, name: &str) -> bool {
+        (**self).flag(name)
+    }
+    fn unsigned(&self, name: &str) -> u64 {
+        (**self).unsigned(name)
+    }
+    fn number(&self, name: &str) -> f64 {
+        (**self).number(name)
+    }
+    fn text(&self, name: &str) -> &str {
+        (**self).text(name)
+    }
+    fn sound_number(&self, name: &str) -> f64 {
+        (**self).sound_number(name)
+    }
+    fn sound_id(&self, name: &str) -> &str {
+        (**self).sound_id(name)
+    }
+}
+
+/// The states the browser's client decoded at startup, for its second reader:
+/// world generation runs in the same thread there, so it builds its tables from
+/// them instead of parsing `gameplay-facts.json` again (`data::load_reusing_client`).
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+mod installed {
+    use super::GameplayStateSource;
+    use std::sync::{Arc, Mutex, OnceLock};
+
+    /// In registry order, as `BlockFacts` read them.
+    type States = Arc<Vec<Box<dyn GameplayStateSource + Send + Sync>>>;
+    static STATES: OnceLock<Mutex<Option<States>>> = OnceLock::new();
+
+    pub(super) fn install(states: Vec<Box<dyn GameplayStateSource + Send + Sync>>) {
+        let slot = STATES.get_or_init(Default::default);
+        *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(Arc::new(states));
+    }
+
+    pub(super) fn get() -> Option<States> {
+        STATES
+            .get()?
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+    }
+}
+
 /// Named hot-path tags, resolved from `all_tags` on either load path.
 /// Missing tags stay absent rather than being replaced with empty sets.
 struct HotTags {
@@ -1617,6 +1666,24 @@ impl Behaviours {
     /// Load from a prepared client resource directory (`.local/horizon-client/<version>`).
     pub fn load(registry: &BlockRegistry, resources_dir: &Path) -> io::Result<Self> {
         data::load(registry, resources_dir)
+    }
+
+    /// The browser's client installs the states it decoded at startup, so that
+    /// world generation does not parse the same 53 MB file again in the one
+    /// thread: see [`Self::load_reusing_client`].
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    pub fn install_gameplay_states(states: Vec<Box<dyn GameplayStateSource + Send + Sync>>) {
+        installed::install(states);
+    }
+
+    /// [`Self::load`] from the client's installed states: `None` when the client
+    /// has not installed any, or they do not match this registry.
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    pub fn load_reusing_client(
+        registry: &BlockRegistry,
+        resources_dir: &Path,
+    ) -> io::Result<Option<Self>> {
+        data::load_reusing_client(registry, resources_dir)
     }
     /// Reuse the client's typed gameplay projection while it is borrowed from the JSON bytes.
     pub fn load_with_gameplay<G: GameplayStateSource>(

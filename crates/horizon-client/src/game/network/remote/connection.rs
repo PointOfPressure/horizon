@@ -148,7 +148,7 @@ impl Game<'_> {
                 }
                 None => {
                     let mut title = self
-                        .new_title(std::env::current_dir()?.join("saves"))
+                        .new_title(horizon_files::current_dir()?.join("saves"))
                         .with_user(|| self.options.player_name());
                     title.skip_multiplayer_warning = skip;
                     title.failed(error);
@@ -269,7 +269,7 @@ impl Game<'_> {
         self.streaming = streaming;
         self.world = Game::world_for_mods(self.res.facts().air, 0);
         self.save = Arc::new(SaveDir::new(
-            std::env::temp_dir().join("horizon-remote-unused"),
+            horizon_files::temp_dir().join("horizon-remote-unused"),
             horizon_client::save::LevelShape::OVERWORLD,
         ));
         self.inventory = vec![None; 36];
@@ -595,7 +595,7 @@ impl Game<'_> {
         self.streaming = streaming;
         self.world = Game::world_for_mods(self.res.facts().air, 0);
         self.save = Arc::new(SaveDir::new(
-            std::env::temp_dir().join("horizon-replay-unused"),
+            horizon_files::temp_dir().join("horizon-replay-unused"),
             horizon_client::save::LevelShape::OVERWORLD,
         ));
         self.inventory = vec![None; 36];
@@ -1040,7 +1040,7 @@ impl Game<'_> {
         // the next connection follows at once and would only commit them again.)
         // The peak's pages, the worldgen bundle and the loot tables go here (#19332).
         self.give_back_memory_after_world_close();
-        let saves = std::env::current_dir()?.join("saves");
+        let saves = horizon_files::current_dir()?.join("saves");
         let mut title = self
             .new_title(saves.clone())
             .with_user(|| self.options.player_name());

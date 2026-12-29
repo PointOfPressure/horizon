@@ -150,7 +150,7 @@ pub trait ExternalPipeline: Send + std::any::Any {
     /// Before a frame that draws its terrain and can be timed: picks whether the solid layers
     /// take their depth pre-pass. Returns the mark `prepass_sample` gets this frame's GPU time
     /// with, while the two ways are being compared.
-    fn tune_prepass(&mut self, _key: Key, _now: std::time::Instant) -> Option<u32> {
+    fn tune_prepass(&mut self, _key: Key, _now: web_time::Instant) -> Option<u32> {
         None
     }
     /// The GPU milliseconds of the frame `tune_prepass` marked.

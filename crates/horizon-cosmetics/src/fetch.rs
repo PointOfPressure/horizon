@@ -19,7 +19,8 @@ use crate::Item;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 /// Players per request.
 pub const BATCH: usize = 64;
@@ -238,19 +239,20 @@ impl Saved {
     fn load(cache: &Option<PathBuf>) -> Self {
         cache
             .as_ref()
-            .and_then(|d| std::fs::read(d.join(Self::FILE)).ok())
+            .and_then(|d| horizon_files::read(d.join(Self::FILE)).ok())
             .and_then(|b| serde_json::from_slice(&b).ok())
             .unwrap_or_default()
     }
 
     fn save(&self, cache: &Option<PathBuf>) {
         let Some(dir) = cache else { return };
-        let (Ok(text), Ok(())) = (serde_json::to_vec(self), std::fs::create_dir_all(dir)) else {
+        let (Ok(text), Ok(())) = (serde_json::to_vec(self), horizon_files::create_dir_all(dir))
+        else {
             return;
         };
         let part = dir.join("worn.part");
-        if std::fs::write(&part, text).is_ok() {
-            let _ = std::fs::rename(&part, dir.join(Self::FILE));
+        if horizon_files::write(&part, text).is_ok() {
+            let _ = horizon_files::rename(&part, dir.join(Self::FILE));
         }
     }
 }
@@ -455,7 +457,7 @@ fn item(
     let file = cache
         .as_ref()
         .map(|d| d.join(format!("{}-{}.json", r.id, r.hash)));
-    let from_disk = file.as_ref().and_then(|f| std::fs::read(f).ok());
+    let from_disk = file.as_ref().and_then(|f| horizon_files::read(f).ok());
     let bytes = match from_disk {
         Some(b) => Some(b),
         None => {
@@ -465,11 +467,11 @@ fn item(
             if let Some(f) = &file
                 && Item::parse(&fetched).is_ok()
                 && let Some(dir) = f.parent()
-                && std::fs::create_dir_all(dir).is_ok()
+                && horizon_files::create_dir_all(dir).is_ok()
             {
                 let part = f.with_extension("part");
-                if std::fs::write(&part, &fetched).is_ok() {
-                    let _ = std::fs::rename(&part, f);
+                if horizon_files::write(&part, &fetched).is_ok() {
+                    let _ = horizon_files::rename(&part, f);
                 }
             }
             Some(fetched)
@@ -488,19 +490,26 @@ fn item(
     Ok(parsed)
 }
 
-/// The service over HTTPS.
+/// The service over HTTPS. The browser build has no HTTP client of its own
+/// yet: there every request fails, as when the service doesn't answer.
 pub struct Http {
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
     agent: ureq::Agent,
     base: String,
 }
-
 /// Answers are small; anything longer is refused.
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 const MAX_ANSWER: u64 = 1 << 20;
-
+/// What every request answers in the browser build.
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+pub(crate) const NO_HTTP: &str = "no HTTP client in the browser";
 impl Http {
     /// `base` without a trailing slash, e.g. `https://cosmetics.example`.
     pub fn new(base: &str, user_agent: &str) -> Self {
+        #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+        let _ = user_agent;
         Self {
+            #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
             agent: ureq::AgentBuilder::new()
                 .timeout(Duration::from_secs(10))
                 .user_agent(user_agent)
@@ -508,15 +517,14 @@ impl Http {
             base: base.trim_end_matches('/').to_owned(),
         }
     }
-
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
     pub(crate) fn agent(&self) -> &ureq::Agent {
         &self.agent
     }
-
     pub(crate) fn base(&self) -> &str {
         &self.base
     }
-
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
     pub(crate) fn read(answer: Result<ureq::Response, ureq::Error>) -> Result<Vec<u8>, String> {
         use std::io::Read;
         let answer = answer.map_err(|e| match e {
@@ -535,7 +543,7 @@ impl Http {
         Ok(bytes)
     }
 }
-
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 impl Transport for Http {
     fn post(&self, path: &str, body: &[u8]) -> Result<Vec<u8>, String> {
         let url = format!("{}{path}", self.base);
@@ -546,12 +554,19 @@ impl Transport for Http {
                 .send_bytes(body),
         )
     }
-
     fn get(&self, path: &str) -> Result<Vec<u8>, String> {
         Self::read(self.agent.get(&format!("{}{path}", self.base)).call())
     }
 }
-
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+impl Transport for Http {
+    fn post(&self, _: &str, _: &[u8]) -> Result<Vec<u8>, String> {
+        Err(NO_HTTP.into())
+    }
+    fn get(&self, _: &str) -> Result<Vec<u8>, String> {
+        Err(NO_HTTP.into())
+    }
+}
 /// Item files in a folder instead of the service (`HORIZON_COSMETICS_LOCAL`): every player asked
 /// for wears the first item of each slot found there, by file name, and plays Horizon. For artists
 /// and the bench.
@@ -566,7 +581,7 @@ impl Local {
 
     /// The first item file of each slot, by file name.
     fn worn(&self) -> Vec<String> {
-        let mut files: Vec<PathBuf> = std::fs::read_dir(&self.dir)
+        let mut files: Vec<PathBuf> = horizon_files::read_dir(&self.dir)
             .into_iter()
             .flatten()
             .flatten()
@@ -577,7 +592,9 @@ impl Local {
         let mut slots = Vec::new();
         let mut ids = Vec::new();
         for file in files {
-            if let Some(item) = std::fs::read(&file).ok().and_then(|b| Item::parse(&b).ok())
+            if let Some(item) = horizon_files::read(&file)
+                .ok()
+                .and_then(|b| Item::parse(&b).ok())
                 && !slots.contains(&item.slot)
                 && item.slot != crate::Slot::Emote
                 && file.file_stem().is_some_and(|s| *s == *item.id)
@@ -621,7 +638,7 @@ impl Transport for Local {
             .split('?')
             .next()
             .unwrap_or_default();
-        std::fs::read(self.dir.join(format!("{id}.json"))).map_err(|e| e.to_string())
+        horizon_files::read(self.dir.join(format!("{id}.json"))).map_err(|e| e.to_string())
     }
 }
 

@@ -7,7 +7,8 @@ use crate::{
 };
 use horizon_client_render::gfx::pack_timing::{Counters, DetailSupport, PartsMode, PassCounters};
 use horizon_core::java_number;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 /// How long the painted overlay is reused: 20 times a second, the tick rate most of its lines
 /// change at or below (fps once a second, memory twice).
@@ -489,8 +490,8 @@ impl ProcessMemory {
     /// counters on Windows; `None` elsewhere.
     pub fn read() -> Option<Self> {
         if cfg!(target_os = "linux") {
-            let status = std::fs::read_to_string("/proc/self/status").ok()?;
-            let meminfo = std::fs::read_to_string("/proc/meminfo").ok()?;
+            let status = horizon_files::read_to_string("/proc/self/status").ok()?;
+            let meminfo = horizon_files::read_to_string("/proc/meminfo").ok()?;
             return Self::parse(&status, &meminfo);
         }
         let [used, allocated, max] = horizon_threads::process_memory::usage()?;
@@ -518,13 +519,13 @@ impl ProcessMemory {
 /// displayed by F3.
 #[derive(Debug, Default)]
 pub struct MemoryMeter {
-    last: Option<(std::time::Instant, ProcessMemory)>,
+    last: Option<(web_time::Instant, ProcessMemory)>,
     rate: i64,
 }
 
 impl MemoryMeter {
     pub fn report(&mut self, d: &mut Displayer) {
-        let now = std::time::Instant::now();
+        let now = web_time::Instant::now();
         let memory = match self.last {
             Some((at, memory)) if now.duration_since(at).as_millis() < 500 => memory,
             last => {

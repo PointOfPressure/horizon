@@ -211,6 +211,7 @@ impl StateFacts {
 }
 /// Compact, owned behaviour inputs retained until the normal behaviour startup stage.
 /// No borrowed gameplay JSON or process-wide cache survives the fact loader.
+#[derive(Clone)]
 pub struct GameplayProjection {
     flags: u32,
     emission: u64,

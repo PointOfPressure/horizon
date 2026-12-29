@@ -25,7 +25,6 @@ use mod_api::{SpawnCheck, SpawnFlags, SpawnLimits};
 use serde_json::Value;
 use std::{
     borrow::{Borrow, Cow},
-    fs,
     path::Path,
 };
 
@@ -754,7 +753,7 @@ impl StructureSpawns {
             overrides.insert(id, map);
         }
         let mut overrides = FxHashMap::default();
-        if let Some(Value::Object(entries)) = fs::read(root.join("worldgen/structures.json"))
+        if let Some(Value::Object(entries)) = horizon_files::read(root.join("worldgen/structures.json"))
             .ok()
             .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
         {
@@ -767,7 +766,7 @@ impl StructureSpawns {
                 }
             }
         }
-        for ns in fs::read_dir(root.join("data"))
+        for ns in horizon_files::read_dir(root.join("data"))
             .into_iter()
             .flatten()
             .flatten()
@@ -777,7 +776,7 @@ impl StructureSpawns {
                 continue;
             };
             for (name, path) in files {
-                let Some(v) = fs::read(path)
+                let Some(v) = horizon_files::read(path)
                     .ok()
                     .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
                 else {

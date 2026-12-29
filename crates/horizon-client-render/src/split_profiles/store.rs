@@ -1,5 +1,6 @@
 //! Instance-local picker entries. Hiding an entry never removes settings or world saves.
-use std::{fs, io, path::Path};
+use horizon_files as fs;
+use std::{io, path::Path};
 
 const HIDDEN: &str = ".hidden";
 
@@ -17,7 +18,7 @@ pub fn names(root: &Path) -> io::Result<Vec<String>> {
         };
         if entry.file_type()?.is_dir()
             && super::valid_name(&name)
-            && !entry.path().join(HIDDEN).exists()
+            && !horizon_files::exists(entry.path().join(HIDDEN))
         {
             names.push(name);
         }
@@ -71,7 +72,8 @@ mod tests {
 
     #[test]
     fn hide_and_restore_preserve_settings_and_stay_in_one_instance() {
-        let root = std::env::temp_dir().join(format!("hz-profile-store-{}", std::process::id()));
+        let root =
+            horizon_files::temp_dir().join(format!("hz-profile-store-{}", std::process::id()));
         let (a, b) = (root.join("a"), root.join("b"));
         restore(&a, "jordank").unwrap();
         let options = a.join("jordank/options.txt");

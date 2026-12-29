@@ -29,7 +29,7 @@ pub(super) fn game(
         None,
         &root,
         &settings,
-        std::time::Instant::now(),
+        web_time::Instant::now(),
         false,
         execution_role::ExecutionRole::IntegratedServer,
         &Progress::new(),

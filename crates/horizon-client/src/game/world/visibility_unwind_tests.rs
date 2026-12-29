@@ -64,8 +64,8 @@ impl Hooks for PanicPickup {
 #[test]
 #[ignore = "daily"]
 fn visibility_listener_unwind_does_not_block_an_outside_save() {
-    let nonce = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
+    let nonce = web_time::SystemTime::now()
+        .duration_since(web_time::UNIX_EPOCH)
         .unwrap()
         .as_nanos();
     let root = PathBuf::from(std::env::var_os("HORIZON_HOME").unwrap())

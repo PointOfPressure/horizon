@@ -1,23 +1,23 @@
 //! The pad over hidapi, and the thread that writes to it: writes block (a Bluetooth report can
 //! take milliseconds), so the game only hands over what the pad should do.
-#[cfg(not(target_os = "ios"))]
+#[cfg(not(any(target_os = "ios", target_arch = "wasm32")))]
 use crate::retry::{RETRY_INTERVAL, RetryBudget};
-#[cfg(not(target_os = "ios"))]
+#[cfg(not(any(target_os = "ios", target_arch = "wasm32")))]
 use crate::workers::{RUMBLE_WAIT, Workers};
-#[cfg(not(target_os = "ios"))]
+#[cfg(not(any(target_os = "ios", target_arch = "wasm32")))]
 use crate::{DEFAULT_LIGHTBAR, Output, PLAYER_1, Vibration, is_dualsense};
 use crate::{TRIGGER_OFF, TriggerEffect};
-#[cfg(not(target_os = "ios"))]
+#[cfg(not(any(target_os = "ios", target_arch = "wasm32")))]
 use hidapi::{BusType, HidApi, HidDevice, HidResult};
 use std::sync::Arc;
-#[cfg(not(target_os = "ios"))]
+#[cfg(not(any(target_os = "ios", target_arch = "wasm32")))]
 use std::sync::atomic::AtomicBool;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::mpsc::Sender;
-#[cfg(not(target_os = "ios"))]
+#[cfg(not(any(target_os = "ios", target_arch = "wasm32")))]
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::Duration;
-use std::time::Instant;
+use web_time::Instant;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Transport {
@@ -26,7 +26,7 @@ pub enum Transport {
 }
 
 /// An open DualSense.
-#[cfg(not(target_os = "ios"))]
+#[cfg(not(any(target_os = "ios", target_arch = "wasm32")))]
 pub struct DualSense {
     device: HidDevice,
     transport: Transport,
@@ -44,7 +44,7 @@ pub fn bluetooth_allowed() -> bool {
     cfg!(target_os = "linux") || std::env::var_os("HORIZON_DUALSENSE_BT").is_some_and(|v| v == "1")
 }
 
-#[cfg(not(target_os = "ios"))]
+#[cfg(not(any(target_os = "ios", target_arch = "wasm32")))]
 impl DualSense {
     /// The first DualSense hidapi lists, USB before Bluetooth (as SDL); `None` when there is
     /// none, an error when it can't be opened (Linux without access to its hidraw node).
@@ -132,7 +132,7 @@ pub type Rumble = Vec<([u8; 2], Duration)>;
 
 // On iOS no thread reads the queue (the Link never opens); the variants stay so the
 // Link's API is the same everywhere.
-#[cfg_attr(target_os = "ios", allow(dead_code))]
+#[cfg_attr(any(target_os = "ios", target_arch = "wasm32"), allow(dead_code))]
 enum Message {
     State(State),
     /// And when the game sent it.
@@ -141,24 +141,24 @@ enum Message {
 }
 
 /// The writer opens whichever DualSense it finds, so any two may have the same one.
-#[cfg(not(target_os = "ios"))]
+#[cfg(not(any(target_os = "ios", target_arch = "wasm32")))]
 pub(crate) static WORKERS: Workers<()> = Workers::new(|(), ()| true);
 
 /// The output thread. Dropping it doesn't wait: the thread frees the triggers, stops the motors
-/// and ends by itself, and the next one starts after it. On iOS there is none (no hidapi backend)
+/// and ends by itself, and the next one starts after it. On iOS and the web there is none (no hidapi backend)
 /// and the Link stays closed.
 pub struct Link {
     tx: Option<Sender<Message>>,
     /// 0: no pad open, else 1 + the transport.
     open: Arc<AtomicU8>,
-    #[cfg(not(target_os = "ios"))]
+    #[cfg(not(any(target_os = "ios", target_arch = "wasm32")))]
     stop: Arc<AtomicBool>,
 }
 
 impl Link {
     /// Start the thread and look for a DualSense. Where the output is turned off
     /// ([`crate::output_allowed`]) no thread starts and the Link stays closed.
-    #[cfg(not(target_os = "ios"))]
+    #[cfg(not(any(target_os = "ios", target_arch = "wasm32")))]
     pub fn start() -> Link {
         if !crate::output_allowed() {
             return Link::closed();
@@ -167,7 +167,7 @@ impl Link {
     }
 
     /// Run `writer` on a thread of its own, once no worker told to stop still has the pad.
-    #[cfg(not(target_os = "ios"))]
+    #[cfg(not(any(target_os = "ios", target_arch = "wasm32")))]
     fn spawn(
         writer: impl FnOnce(Arc<AtomicU8>, Arc<AtomicBool>, mpsc::Receiver<Message>) + Send + 'static,
     ) -> Link {
@@ -192,8 +192,8 @@ impl Link {
         }
     }
 
-    /// No output on iOS: hidapi has no backend there. The Link never opens.
-    #[cfg(target_os = "ios")]
+    /// No output on iOS or the web: hidapi has no backend there. The Link never opens.
+    #[cfg(any(target_os = "ios", target_arch = "wasm32"))]
     pub fn start() -> Link {
         Link::closed()
     }
@@ -203,7 +203,7 @@ impl Link {
         Link {
             tx: None,
             open: Arc::new(AtomicU8::new(0)),
-            #[cfg(not(target_os = "ios"))]
+            #[cfg(not(any(target_os = "ios", target_arch = "wasm32")))]
             stop: Arc::default(),
         }
     }
@@ -239,7 +239,7 @@ impl Link {
     }
 }
 
-#[cfg(not(target_os = "ios"))]
+#[cfg(not(any(target_os = "ios", target_arch = "wasm32")))]
 impl Drop for Link {
     fn drop(&mut self) {
         // The channel closes after this, which wakes the thread.
@@ -249,10 +249,10 @@ impl Drop for Link {
 
 /// Looks for the pad this many more times, a second apart, after a scan finds nothing (its
 /// hidraw node may appear after the controller does).
-#[cfg(not(target_os = "ios"))]
+#[cfg(not(any(target_os = "ios", target_arch = "wasm32")))]
 const SCAN_TRIES: u32 = 5;
 
-#[cfg(not(target_os = "ios"))]
+#[cfg(not(any(target_os = "ios", target_arch = "wasm32")))]
 struct Writer {
     api: Option<HidApi>,
     pad: Option<Box<dyn Handle>>,
@@ -273,7 +273,7 @@ struct Writer {
     next_scan: Instant,
 }
 
-#[cfg(not(target_os = "ios"))]
+#[cfg(not(any(target_os = "ios", target_arch = "wasm32")))]
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Lights {
     /// Over Bluetooth, until the pad's clock says its animation is over (or this long after
@@ -286,13 +286,13 @@ enum Lights {
 
 /// The pad's sensor clock once its Bluetooth connection animation is over (SDL_hidapi_ps5.c's
 /// `HIDAPI_DriverPS5_CheckPendingLEDReset`).
-#[cfg(not(target_os = "ios"))]
+#[cfg(not(any(target_os = "ios", target_arch = "wasm32")))]
 const ANIMATION_OVER: u32 = 10_200_000;
 
 /// The sensor clock of a Bluetooth input report 0x31: its state block starts at byte 2 and
 /// holds the clock at 27..31, little-endian (SDL's `PS5StatePacketCommon_t`, the kernel's
 /// `dualsense_input_report`).
-#[cfg(not(target_os = "ios"))]
+#[cfg(not(any(target_os = "ios", target_arch = "wasm32")))]
 fn bluetooth_clock(report: &[u8]) -> Option<u32> {
     match report {
         [0x31, _, state @ ..] if state.len() >= 31 => {
@@ -305,13 +305,13 @@ fn bluetooth_clock(report: &[u8]) -> Option<u32> {
 /// What the writer needs from an open pad. It is a trait so the state machine can be tested
 /// without hardware: hidapi's Windows back end can crash inside `hid_write` once the device is
 /// gone, so every failure has to drop the handle.
-#[cfg(not(target_os = "ios"))]
+#[cfg(not(any(target_os = "ios", target_arch = "wasm32")))]
 trait Handle: Send {
     fn write(&mut self, out: &Output) -> HidResult<()>;
     fn read(&self, buf: &mut [u8], millis: i32) -> HidResult<usize>;
 }
 
-#[cfg(not(target_os = "ios"))]
+#[cfg(not(any(target_os = "ios", target_arch = "wasm32")))]
 impl Handle for DualSense {
     fn write(&mut self, out: &Output) -> HidResult<()> {
         DualSense::write(self, out)
@@ -322,7 +322,7 @@ impl Handle for DualSense {
     }
 }
 
-#[cfg(not(target_os = "ios"))]
+#[cfg(not(any(target_os = "ios", target_arch = "wasm32")))]
 impl Writer {
     fn new(open: Arc<AtomicU8>, stop: Arc<AtomicBool>) -> Self {
         Writer {
@@ -610,7 +610,7 @@ impl Writer {
     }
 }
 
-#[cfg(all(test, not(target_os = "ios")))]
+#[cfg(all(test, not(any(target_os = "ios", target_arch = "wasm32"))))]
 mod tests {
     use super::*;
     use std::sync::atomic::AtomicUsize;

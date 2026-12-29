@@ -2613,7 +2613,7 @@ pub(crate) mod tests {
     }
     use super::*;
     use crate::banner::BannerLayer;
-    use std::fs;
+    use horizon_files as fs;
 
     pub(crate) fn registry(names: &[&str]) -> Items {
         let mut items = Items::empty();
@@ -2849,8 +2849,8 @@ pub(crate) mod tests {
     /// used to drop the file whole.
     #[test]
     fn a_neoforge_ingredient_recipe_loads() {
-        let root =
-            std::env::temp_dir().join(format!("horizon-neo-ingredient-{}", std::process::id()));
+        let root = horizon_files::temp_dir()
+            .join(format!("horizon-neo-ingredient-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(root.join("data/minecraft/recipe")).unwrap();
         fs::create_dir_all(root.join("data/mymod/recipe")).unwrap();
@@ -3626,7 +3626,8 @@ pub(crate) mod tests {
     }
     #[test]
     fn a_shapeless_recipe_makes_the_item_its_bare_result_names() {
-        let root = std::env::temp_dir().join(format!("horizon-bare-result-{}", std::process::id()));
+        let root =
+            horizon_files::temp_dir().join(format!("horizon-bare-result-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(root.join("data/minecraft/recipe")).unwrap();
         fs::write(
@@ -3871,14 +3872,14 @@ pub(crate) mod tests {
         let stacks: Vec<ItemStack> = (0..1000)
             .map(|n| ItemStack::new(&format!("minecraft:item_{}", n % 400), 1))
             .collect();
-        let t = std::time::Instant::now();
+        let t = web_time::Instant::now();
         let a = stacks
             .iter()
             .filter(|s| recipes.cook_scan(lc(), "smelting", s).cloned().is_some())
             .count();
         let before = t.elapsed().as_secs_f64() * 1e3;
         recipes.cook(lc(), "smelting", &stacks[0]);
-        let t = std::time::Instant::now();
+        let t = web_time::Instant::now();
         let b = stacks
             .iter()
             .filter(|s| recipes.cook(lc(), "smelting", s).is_some())

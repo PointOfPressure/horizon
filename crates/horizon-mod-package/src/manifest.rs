@@ -407,7 +407,7 @@ impl Manifest {
 
     /// Reads a bounded manifest from `path` using the rules appropriate to its build.
     pub fn read_file_with(path: &Path, rules: Rules) -> Result<Self, String> {
-        let file = std::fs::File::open(path).map_err(|e| format!("{MANIFEST}: {e}"))?;
+        let file = horizon_files::File::open(path).map_err(|e| format!("{MANIFEST}: {e}"))?;
         let text = read_manifest_text(file)?;
         Self::parse_with(&text, rules)
     }
@@ -893,17 +893,14 @@ impl Package {
             .ok_or(WasmError::Undeclared.to_string())?;
         // Read at most one byte past the cap, so an oversized file is refused unread.
         let mut bytes = Vec::new();
-        let read = if path.is_dir() {
-            std::fs::File::open(path.join(WASM))
+        let read = if horizon_files::is_dir(path) {
+            horizon_files::File::open(path.join(WASM))
                 .map_err(|e| format!("{WASM}: {e}"))?
                 .take(MAX_WASM + 1)
                 .read_to_end(&mut bytes)
         } else {
-            #[cfg(target_arch = "wasm32")]
-            return Err("archive I/O is unavailable on wasm32".into());
-            #[cfg(not(target_arch = "wasm32"))]
             {
-                let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
+                let file = horizon_files::File::open(path).map_err(|e| e.to_string())?;
                 let mut zip = zip::ZipArchive::new(file).map_err(|e| e.to_string())?;
                 zip.by_name(WASM)
                     .map_err(|_| WasmError::Missing.to_string())?
@@ -920,8 +917,8 @@ impl Package {
     /// no list this build reads.
     pub fn used_calls(path: &Path) -> Option<UsedCalls> {
         let mut bytes = Vec::new();
-        if path.is_dir() {
-            std::fs::File::open(path.join(USES_FILE))
+        if horizon_files::is_dir(&path) {
+            horizon_files::File::open(path.join(USES_FILE))
                 .ok()?
                 .take(MAX_USES + 1)
                 .read_to_end(&mut bytes)
@@ -964,36 +961,36 @@ impl Package {
     }
 
     fn read_path(path: &Path, rules: Rules, unbuilt: bool) -> Result<Self, String> {
-        let metadata = std::fs::symlink_metadata(path).map_err(|e| e.to_string())?;
+        let metadata = horizon_files::symlink_metadata(path).map_err(|e| e.to_string())?;
         let mut icon = None;
         let mut has_cargo = false;
         let mut has_source = false;
         let has_wasm;
         let toml = if metadata.is_dir() {
             for old in LEGACY_PATHS {
-                if std::fs::symlink_metadata(path.join(old)).is_ok() {
+                if horizon_files::symlink_metadata(path.join(old)).is_ok() {
                     return Err(format!("{old}: unsupported package path"));
                 }
             }
-            if std::fs::symlink_metadata(path.join("Cargo.toml")).is_ok() {
+            if horizon_files::symlink_metadata(path.join("Cargo.toml")).is_ok() {
                 check_folder_file(path, "Cargo.toml")?;
                 has_cargo = true;
             }
-            if let Ok(source) = std::fs::symlink_metadata(path.join("src")) {
+            if let Ok(source) = horizon_files::symlink_metadata(path.join("src")) {
                 if !source.is_dir() {
                     return Err("src: unsupported package path".into());
                 }
                 has_source = true;
             }
             let icon_path = path.join("icon.png");
-            match std::fs::symlink_metadata(&icon_path) {
+            match horizon_files::symlink_metadata(&icon_path) {
                 Ok(metadata) => {
                     check_folder_file(path, "icon.png")?;
                     if metadata.len() > crate::icon::MAX_ICON as u64 {
                         return Err("icon.png exceeds 256 KiB".into());
                     }
                     let mut bytes = Vec::new();
-                    std::fs::File::open(&icon_path)
+                    horizon_files::File::open(&icon_path)
                         .map_err(|e| format!("icon.png: {e}"))?
                         .take(crate::icon::MAX_ICON as u64 + 1)
                         .read_to_end(&mut bytes)
@@ -1004,12 +1001,12 @@ impl Package {
                 Err(e) => return Err(format!("icon.png: {e}")),
             }
             check_folder_file(path, MANIFEST)?;
-            has_wasm = std::fs::symlink_metadata(path.join(WASM)).is_ok();
+            has_wasm = horizon_files::symlink_metadata(path.join(WASM)).is_ok();
             for (name, _) in crate::content::folder_files(path)? {
                 check_folder_file(path, &name)?;
             }
             read_manifest_text(
-                std::fs::File::open(path.join(MANIFEST)).map_err(|e| format!("{MANIFEST}: {e}"))?,
+                horizon_files::File::open(path.join(MANIFEST)).map_err(|e| format!("{MANIFEST}: {e}"))?,
             )?
         } else {
             if !metadata.is_file() {
@@ -1018,18 +1015,15 @@ impl Package {
                     path.display()
                 ));
             }
-            #[cfg(target_arch = "wasm32")]
-            return Err("archive I/O is unavailable on wasm32".into());
-            #[cfg(not(target_arch = "wasm32"))]
             {
-                let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
+                let file = horizon_files::File::open(path).map_err(|e| e.to_string())?;
                 let mut zip = zip::ZipArchive::new(file).map_err(|e| e.to_string())?;
                 return Self::read_zip_with(&mut zip, rules);
             }
         };
         let mut package =
             Self::from_parts(&toml, rules, icon, has_cargo, has_source, has_wasm, unbuilt)?;
-        match std::fs::File::open(path.join(crate::layouts::FILE)) {
+        match horizon_files::File::open(path.join(crate::layouts::FILE)) {
             Ok(file) => {
                 check_folder_file(path, crate::layouts::FILE)?;
                 package.layouts = crate::layouts::Layouts::read(file)?;
@@ -1038,7 +1032,7 @@ impl Package {
             Err(e) => return Err(format!("layouts.json: {e}")),
         }
         if let Some(wasm) = &package.manifest.wasm {
-            let bytes = std::fs::read(path.join(WASM)).map_err(|e| format!("{WASM}: {e}"))?;
+            let bytes = horizon_files::read(path.join(WASM)).map_err(|e| format!("{WASM}: {e}"))?;
             wasm.check(&bytes).map_err(|e| e.to_string())?;
         }
         Ok(package)
@@ -1048,26 +1042,17 @@ impl Package {
     /// [`read_zip`](Self::read_zip) applies, so what a caller mounts is what these checks read
     /// rather than a pathname that may hold another package by the time it is opened again.
     pub fn read_stream<R: Read + std::io::Seek>(reader: R) -> Result<Self, String> {
-        #[cfg(target_arch = "wasm32")]
-        {
-            let _ = reader;
-            Err("archive I/O is unavailable on wasm32".into())
-        }
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            let mut zip = zip::ZipArchive::new(reader).map_err(|e| e.to_string())?;
-            Self::read_zip(&mut zip)
-        }
+        // Not behind upstream's wasm32 gate: the page reads mod archives too.
+        let mut zip = zip::ZipArchive::new(reader).map_err(|e| e.to_string())?;
+        Self::read_zip(&mut zip)
     }
 
     /// Read and validate an archive, including all selected source and resource entries.
-    #[cfg(not(target_arch = "wasm32"))]
     pub fn read_zip<R: Read + std::io::Seek>(zip: &mut zip::ZipArchive<R>) -> Result<Self, String> {
         Self::read_zip_with(zip, Rules::Current)
     }
 
     /// [`Self::read_zip`] under `rules`.
-    #[cfg(not(target_arch = "wasm32"))]
     pub fn read_zip_with<R: Read + std::io::Seek>(
         zip: &mut zip::ZipArchive<R>,
         rules: Rules,
@@ -1252,18 +1237,13 @@ impl Package {
     }
     /// Whether the mod at `path` (a `.hmod` or a folder) has a [`MANIFEST`].
     pub fn has_manifest(path: &Path) -> bool {
-        if path.is_dir() {
-            return path.join(MANIFEST).is_file();
+        if horizon_files::is_dir(path) {
+            return horizon_files::is_file(path.join(MANIFEST));
         }
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            std::fs::File::open(path)
-                .ok()
-                .and_then(|f| zip::ZipArchive::new(f).ok())
-                .is_some_and(|mut zip| zip.by_name(MANIFEST).is_ok())
-        }
-        #[cfg(target_arch = "wasm32")]
-        false
+        horizon_files::File::open(path)
+            .ok()
+            .and_then(|f| zip::ZipArchive::new(f).ok())
+            .is_some_and(|mut zip| zip.by_name(MANIFEST).is_ok())
     }
     /// Select and validate a flat project's source and resource files deterministically.
     pub fn directory_files(
@@ -1284,7 +1264,7 @@ impl Package {
         for name in &content.files {
             files.insert(name.clone(), reader.read(name)?);
         }
-        if let Ok(file) = std::fs::File::open(root.join(crate::layouts::FILE)) {
+        if let Ok(file) = horizon_files::File::open(root.join(crate::layouts::FILE)) {
             let mut bytes = Vec::new();
             file.take((1 << 20) + 1)
                 .read_to_end(&mut bytes)
@@ -1296,7 +1276,7 @@ impl Package {
             files.insert("icon.png".to_string(), icon.bytes().to_vec());
         }
         if let Some(wasm) = &self.manifest.wasm {
-            let bytes = std::fs::read(root.join(WASM)).map_err(|e| format!("{WASM}: {e}"))?;
+            let bytes = horizon_files::read(root.join(WASM)).map_err(|e| format!("{WASM}: {e}"))?;
             wasm.check(&bytes).map_err(|e| e.to_string())?;
             files.insert(WASM.to_owned(), bytes);
         }
@@ -1308,7 +1288,7 @@ impl Package {
                 source_bytes: &mut u64,
                 source_count: &mut usize,
             ) -> Result<(), String> {
-                for entry in std::fs::read_dir(dir).map_err(|e| e.to_string())? {
+                for entry in horizon_files::read_dir(dir).map_err(|e| e.to_string())? {
                     let entry = entry.map_err(|e| e.to_string())?;
                     let path = entry.path();
                     let relative = path.strip_prefix(root).map_err(|e| e.to_string())?;
@@ -1337,7 +1317,7 @@ impl Package {
                         if *source_bytes > MAX_SOURCE_BYTES || *source_count > MAX_SOURCE_FILES {
                             return Err("native package exceeds its entry or size limit".into());
                         }
-                        files.insert(name, std::fs::read(path).map_err(|e| e.to_string())?);
+                        files.insert(name, horizon_files::read(path).map_err(|e| e.to_string())?);
                     } else if name.ends_with(".rs") || (name.ends_with(".toml") && name != MANIFEST)
                     {
                         return Err(format!("unexpected package path: {name}"));
@@ -1350,7 +1330,7 @@ impl Package {
         }
         files.insert(
             MANIFEST.to_owned(),
-            std::fs::read(root.join(MANIFEST)).map_err(|e| e.to_string())?,
+            horizon_files::read(root.join(MANIFEST)).map_err(|e| e.to_string())?,
         );
         Ok(files)
     }
@@ -1363,9 +1343,8 @@ impl Package {
 
     /// The bytes of entry `name` in the `.hmod` at `path`, refused past `most` bytes; `None` when
     /// it has no such entry.
-    #[cfg(not(target_arch = "wasm32"))]
     pub fn entry(path: &Path, name: &str, most: u64) -> Result<Option<Vec<u8>>, String> {
-        let file = std::fs::File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let file = horizon_files::File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
         let mut zip = zip::ZipArchive::new(file).map_err(|e| format!("{}: {e}", path.display()))?;
         let entry = match zip.by_name(name) {
             Ok(entry) => entry,
@@ -1541,7 +1520,7 @@ pub(crate) fn check_file<R: Read>(
 /// Refuses the project folder's file `name` unless it is a regular file a package may carry.
 pub fn check_folder_file(root: &Path, name: &str) -> Result<(), String> {
     let path = root.join(name);
-    let metadata = std::fs::symlink_metadata(&path).map_err(|e| format!("{name}: {e}"))?;
+    let metadata = horizon_files::symlink_metadata(&path).map_err(|e| format!("{name}: {e}"))?;
     let mode = if metadata.is_file() {
         #[cfg(unix)]
         {
@@ -1555,18 +1534,20 @@ pub fn check_folder_file(root: &Path, name: &str) -> Result<(), String> {
     } else {
         0o120000
     };
-    check_file(name, mode, || std::fs::File::open(&path)).map_err(|e| e.to_string())
+    check_file(name, mode, || horizon_files::File::open(&path)).map_err(|e| e.to_string())
 }
 
 /// The `.hmod` files and mod folders in `dir`, by name.
 pub fn find(dir: &Path) -> Vec<PathBuf> {
-    let Ok(read) = std::fs::read_dir(dir) else {
+    let Ok(read) = horizon_files::read_dir(dir) else {
         return Vec::new();
     };
     let mut found: Vec<PathBuf> = read
         .flatten()
         .map(|e| e.path())
-        .filter(|p| p.extension().is_some_and(|e| e == "hmod") || p.join(MANIFEST).is_file())
+        .filter(|p| {
+            p.extension().is_some_and(|e| e == "hmod") || horizon_files::is_file(p.join(MANIFEST))
+        })
         .collect();
     found.sort();
     found

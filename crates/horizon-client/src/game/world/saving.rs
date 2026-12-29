@@ -5,8 +5,9 @@ use horizon_client::{Result, fast_hash::FxHashSet, hud::HudBatch, text::Text};
 use mod_api::{ClosingSaveOperation, ClosingSaveStage};
 use std::{
     collections::{HashSet, VecDeque},
-    time::{Duration, Instant},
+    time::Duration,
 };
+use web_time::Instant;
 
 pub(super) struct ClosingSave {
     pub quit: bool,
@@ -702,6 +703,10 @@ impl Game<'_> {
     /// saved icon is on the screen, grab the rendered frame once a second until
     /// the save has one. The Select World list shows it as the world's preview.
     pub(super) fn tick_world_icon(&mut self) {
+        // A page takes no screenshots: the world list keeps its placeholder.
+        if cfg!(all(target_arch = "wasm32", target_os = "unknown")) {
+            self.world_icon = None;
+        }
         // Its grab would take a sequence's frame.
         if self.screenshot_sequence.is_some() || self.export.is_some() {
             return;
@@ -715,7 +720,7 @@ impl Game<'_> {
         {
             return;
         }
-        if icon.path.is_file() {
+        if horizon_files::is_file(&icon.path) {
             // tryTakeScreenshotIfNeeded's hasWorldScreenshot: it has one, stop asking.
             self.world_icon = None;
             return;

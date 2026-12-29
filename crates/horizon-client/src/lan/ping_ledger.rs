@@ -2,7 +2,8 @@
 //! only for an answer to one of them, once: a client that sends pongs nobody asked for, or the
 //! same one over and over, would otherwise make the server swap its state in for each.
 use std::collections::VecDeque;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 /// Most pings kept per guest; the oldest goes when a new one comes. The server's own ping at the
 /// end of each tick (20 a second) shares the ledger with a mod's, and a slow client has a second

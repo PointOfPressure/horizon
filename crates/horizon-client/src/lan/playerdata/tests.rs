@@ -1081,7 +1081,8 @@ fn opening_under_the_account_moves_an_offline_owners_files() {
 
 #[test]
 fn migration_compares_the_recovered_inventory_timestamp() {
-    use std::time::{Duration, SystemTime};
+    use std::time::Duration;
+    use web_time::SystemTime;
     let dir = tempfile::tempdir().unwrap();
     let world = dir.path();
     let (old, new) = (48, 49);

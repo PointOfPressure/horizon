@@ -6,8 +6,8 @@ use horizon_client::net::EXPORT_FENCE;
 use horizon_protocol::packets::play::Serverbound;
 use std::{
     sync::atomic::{AtomicU64, Ordering},
-    time::{Duration, Instant},
-};
+    time::Duration};
+use web_time::Instant;
 
 const TICK_TIMEOUT: Duration = Duration::from_secs(5);
 

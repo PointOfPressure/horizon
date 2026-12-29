@@ -1431,7 +1431,7 @@ impl Guest {
             self.pings
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .sent(p.id, std::time::Instant::now());
+                .sent(p.id, web_time::Instant::now());
         }
         match packet.try_encode() {
             Ok(body) => self.sender.send(body),
@@ -3946,7 +3946,7 @@ mod tests {
             }
             .encode()
         };
-        let now = std::time::Instant::now();
+        let now = web_time::Instant::now();
         seat.settle([0.0; 3], "minecraft:overworld", None, None);
         seat.request(&far_off(1), now);
         assert_eq!(tap.0.lock().unwrap().len(), 1);
@@ -4736,7 +4736,7 @@ mod tests {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../.local/horizon-client")
             .join(horizon_core::VANILLA_VERSION);
-        if !root.join("movement-properties.nbt").exists() {
+        if !horizon_files::exists(root.join("movement-properties.nbt")) {
             eprintln!("skipped: prepared resources unavailable");
             return None;
         }

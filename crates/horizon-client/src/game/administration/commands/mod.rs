@@ -4114,7 +4114,7 @@ impl Game<'_> {
     fn tag_exists(&self, registry: &str, tag: &str) -> bool {
         let (ns, path) = tag.split_once(':').unwrap_or(("minecraft", tag));
         self.tag_file(registry, ns, path)
-            .is_some_and(|f| f.is_file())
+            .is_some_and(|f| horizon_files::is_file(&f))
             || self
                 .fns
                 .data_files()
@@ -4183,7 +4183,7 @@ impl Game<'_> {
                 .flatten()
                 .filter_map(|b| serde_json::from_slice::<serde_json::Value>(b).ok());
             let parsed = file
-                .and_then(|f| std::fs::read(f).ok())
+                .and_then(|f| horizon_files::read(f).ok())
                 .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
                 .into_iter()
                 .chain(packed);
@@ -5447,7 +5447,7 @@ mod fill_note_instrument_tests {
             None,
             &root,
             &settings,
-            std::time::Instant::now(),
+            web_time::Instant::now(),
             false,
             crate::game::execution_role::ExecutionRole::IntegratedServer,
             &Progress::new(),

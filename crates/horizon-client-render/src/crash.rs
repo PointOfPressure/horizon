@@ -22,7 +22,8 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 use chrono::{DateTime, Local};
 use horizon_items::items::ItemStack;
@@ -227,9 +228,9 @@ impl Report {
     /// Writes the report in `home/crash-reports` and returns its path.
     pub fn save(&self, home: &Path) -> std::io::Result<PathBuf> {
         let dir = crate::logging::crash_reports_dir(home);
-        std::fs::create_dir_all(&dir)?;
+        horizon_files::create_dir_all(&dir)?;
         let path = dir.join(file_name(&self.time, self.side));
-        std::fs::write(&path, self.text())?;
+        horizon_files::write(&path, self.text())?;
         Ok(path)
     }
 }
@@ -274,9 +275,9 @@ fn write_disconnect_report(
         .collect();
     let written = path
         .parent()
-        .map_or(Ok(()), std::fs::create_dir_all)
+        .map_or(Ok(()), horizon_files::create_dir_all)
         .and_then(|()| {
-            std::fs::write(
+            horizon_files::write(
                 path,
                 report.text_as(&NETWORK_PROTOCOL_ERROR, &extra, connection),
             )
@@ -322,7 +323,7 @@ pub fn release_tag() -> Option<String> {
 }
 
 fn read(path: &str) -> Option<String> {
-    std::fs::read_to_string(path).ok()
+    horizon_files::read_to_string(path).ok()
 }
 
 /// The build's architecture, and the machine's after "on" when it emulates the build.
@@ -576,7 +577,7 @@ fn mod_lines(headers: bool) -> Vec<(String, String)> {
             }
         }
     });
-    let deadline = std::time::Instant::now() + MOD_LINES_WAIT;
+    let deadline = web_time::Instant::now() + MOD_LINES_WAIT;
     let mut waiting = true;
     lines
         .into_iter()
@@ -585,7 +586,7 @@ fn mod_lines(headers: bool) -> Vec<(String, String)> {
             let answer = waiting
                 .then(|| {
                     answers
-                        .recv_timeout(deadline.saturating_duration_since(std::time::Instant::now()))
+                        .recv_timeout(deadline.saturating_duration_since(web_time::Instant::now()))
                         .ok()
                 })
                 .flatten();
@@ -1090,10 +1091,10 @@ pub fn report_error(
 
 /// Called every frame: panics once `HORIZON_DEBUG_CRASH` asks (development builds only).
 pub fn debug_crash_tick() {
-    static AT: std::sync::OnceLock<Option<(std::time::Instant, std::time::Duration)>> =
+    static AT: std::sync::OnceLock<Option<(web_time::Instant, std::time::Duration)>> =
         std::sync::OnceLock::new();
     if let Some((first, after)) =
-        AT.get_or_init(|| debug_crash_after().map(|d| (std::time::Instant::now(), d)))
+        AT.get_or_init(|| debug_crash_after().map(|d| (web_time::Instant::now(), d)))
         && first.elapsed() >= *after
     {
         panic!("Manually triggered debug crash");

@@ -188,7 +188,7 @@ mod tests {
                 ("with", Tag::List(vec![tag])),
             ]);
         }
-        let started = std::time::Instant::now();
+        let started = web_time::Instant::now();
         let text = plain(&tag, &Language::new());
         assert!(text.len() <= MAX_TEXT);
         assert!(

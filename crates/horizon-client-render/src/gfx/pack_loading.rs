@@ -323,7 +323,7 @@ impl Renderer {
         pack: horizon_shaders::Post,
         block_ids: Vec<i32>,
         label: String,
-        started: std::time::Instant,
+        started: web_time::Instant,
     ) {
         let device = self.device.clone();
         let queue = self.queue.clone();
@@ -396,7 +396,7 @@ impl Renderer {
         let build = move || {
             let memory = scoped.push_error_scope(wgpu::ErrorFilter::OutOfMemory);
             let built = crate::crash::contain(build);
-            match pollster::block_on(memory.pop()) {
+            match crate::gfx::scope_error(memory.pop(), "pack_loading") {
                 Some(_) => Ok(Err(pack_post::Refused::no_room())),
                 None => built,
             }
@@ -439,7 +439,7 @@ impl Renderer {
     ) -> Option<(
         i32,
         String,
-        std::time::Instant,
+        web_time::Instant,
         std::result::Result<Option<(Vec<String>, Vec<String>)>, pack_post::Refused>,
     )> {
         self.retired_pack_builds.reap_finished();

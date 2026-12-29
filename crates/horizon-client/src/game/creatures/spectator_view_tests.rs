@@ -53,7 +53,7 @@ fn client_game<'a>(resources: &'a mut Option<std::sync::Arc<crate::game::Resourc
         None,
         &root,
         &settings,
-        std::time::Instant::now(),
+        web_time::Instant::now(),
         false,
         crate::game::execution_role::ExecutionRole::Client,
         &Progress::new(),

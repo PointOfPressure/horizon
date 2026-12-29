@@ -516,7 +516,7 @@ impl<'a> Registries<'a> {
 
 /// The ids of the configured carvers in the bundle `path` (none when it is absent).
 pub(super) fn carver_ids(path: &Path) -> Result<BTreeSet<String>> {
-    if !path.exists() {
+    if !horizon_files::exists(&path) {
         return Ok(BTreeSet::new());
     }
     Ok(match super::read_json(path)? {
@@ -1394,13 +1394,13 @@ pub(super) fn saved_bytes(
     {
         return None;
     }
-    std::fs::read(root.join(super::MODIFIERS)).ok()
+    horizon_files::read(root.join(super::MODIFIERS)).ok()
 }
 
 /// The ids of the biomes the biome modifiers of the content root `root` changed
 /// (`write_state`'s `unmodified`): a client has none of their changes in its own files.
 pub fn modified(root: &Path) -> BTreeSet<String> {
-    let saved = std::fs::read(root.join(super::MODIFIERS))
+    let saved = horizon_files::read(root.join(super::MODIFIERS))
         .ok()
         .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok());
     saved

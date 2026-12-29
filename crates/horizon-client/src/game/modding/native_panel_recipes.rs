@@ -16,7 +16,8 @@ use horizon_client::{
     items::ItemStack,
 };
 use mod_api::Stack as BrowserStack;
-use std::{cell::RefCell, time::Instant};
+use std::{cell::RefCell};
+use web_time::Instant;
 
 const SLOT: f32 = 18.0;
 /// The most columns and rows of a recipe's grid.

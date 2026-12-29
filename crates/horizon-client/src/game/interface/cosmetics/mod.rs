@@ -22,7 +22,8 @@ use horizon_hooks::players::{
 };
 use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 /// Horizon's mark before a Horizon player's name, over their name tag and in the player list.
 const MARK: Mark = &horizon_cosmetics::mark::MARK;
@@ -116,7 +117,7 @@ fn account() -> Option<(
 )> {
     let session = horizon_client::auth::current()?;
     let uuid = format!("{:032x}", session.uuid);
-    Some((session, uuid, std::env::current_dir().ok()?))
+    Some((session, uuid, horizon_files::current_dir().ok()?))
 }
 
 /// Asks the service whether the signed-in account owns a cosmetic and keeps the answer in the
@@ -235,7 +236,7 @@ impl Cosmetics {
             .unwrap_or_else(|_| horizon_cosmetics::API.to_owned());
         let agent = format!("Horizon/{}", env!("CARGO_PKG_VERSION"));
         // Beside the downloaded skins (`assets/skins` in the game folder).
-        let cache = std::env::current_dir()
+        let cache = horizon_files::current_dir()
             .unwrap_or_default()
             .join("assets/cosmetics");
         let http = horizon_cosmetics::Http::new(&api, &agent);
@@ -329,7 +330,10 @@ fn body_top(
 /// feature's gate for all three (docs/forking.md), then `horizon_cosmetics::enabled()`. The game
 /// asks this, never `horizon_cosmetics::enabled()` itself.
 pub(super) fn enabled() -> bool {
-    cfg!(feature = "horizon-extras") && horizon_cosmetics::enabled()
+    cfg!(feature = "horizon-extras")
+        // Its service runs on threads and its own HTTP, which a page lacks.
+        && !cfg!(all(target_arch = "wasm32", target_os = "unknown"))
+        && horizon_cosmetics::enabled()
 }
 
 /// What the cosmetics' hooks keep for one splitscreen player (`horizon_hooks::seat`): the

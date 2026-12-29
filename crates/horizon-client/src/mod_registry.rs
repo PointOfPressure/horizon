@@ -58,7 +58,7 @@ pub fn load_index(home: &Path, at: Option<&str>) -> Result<Index, String> {
 
 fn fetch_text(at: &str) -> Result<String, String> {
     if !at.starts_with("https://") {
-        return fs::read_to_string(at).map_err(|e| format!("{at}: {e}"));
+        return horizon_files::read_to_string(at).map_err(|e| format!("{at}: {e}"));
     }
     let response = ureq::get(at)
         .set("User-Agent", AGENT)
@@ -189,7 +189,7 @@ pub fn install(
     {
         return Err("code mods are installed and updated in the launcher".into());
     }
-    if target.exists() && old_file.as_deref() == Some(relative.as_str()) {
+    if horizon_files::exists(&target) && old_file.as_deref() == Some(relative.as_str()) {
         let package = horizon_mod_package::Package::read(&target)?;
         if package.manifest.native.is_some() || package.manifest.wasm.is_some() {
             return Err("code mods are installed and updated in the launcher".into());
@@ -197,7 +197,7 @@ pub fn install(
     }
     if let Some(i) = ours
         && list.entries[i]["version"].as_str() == Some(v.version.as_str())
-        && target.exists()
+        && horizon_files::exists(&target)
     {
         return Ok(Done {
             id: id.to_owned(),
@@ -206,8 +206,8 @@ pub fn install(
         });
     }
     // Never over a mod the player put there themselves.
-    let theirs = target.exists() && old_file.as_deref() != Some(relative.as_str());
-    if theirs || home.join(crate::mod_list::DIR).join(id).is_dir() {
+    let theirs = horizon_files::exists(&target) && old_file.as_deref() != Some(relative.as_str());
+    if theirs || horizon_files::is_dir(&home.join(crate::mod_list::DIR).join(id)) {
         return Err(format!(
             "a mod with the id {id} is already in {}: move it away first",
             crate::mod_list::DIR
@@ -218,9 +218,9 @@ pub fn install(
     }
     let bytes = get(&v.file.url, v.file.size)?;
     let staging = home.join(DOWNLOADS);
-    fs::create_dir_all(&staging).map_err(|e| format!("{}: {e}", staging.display()))?;
+    horizon_files::create_dir_all(&staging).map_err(|e| format!("{}: {e}", staging.display()))?;
     let download = staging.join(format!("{id}.hmod.part"));
-    fs::write(&download, &bytes).map_err(|e| format!("{}: {e}", download.display()))?;
+    horizon_files::write(&download, &bytes).map_err(|e| format!("{}: {e}", download.display()))?;
     let checked = || -> Result<_, String> {
         let trust = index::check_file(index, p, v, &download)?;
         let package = horizon_mod_package::Package::read(&download)?;
@@ -230,12 +230,12 @@ pub fn install(
         Ok(trust)
     };
     let trust = checked().inspect_err(|_| {
-        let _ = fs::remove_file(&download);
+        let _ = horizon_files::remove_file(&download);
     })?;
     if let Some(dir) = target.parent() {
-        fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        horizon_files::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     }
-    fs::rename(&download, &target).map_err(|e| format!("{}: {e}", target.display()))?;
+    horizon_files::rename(&download, &target).map_err(|e| format!("{}: {e}", target.display()))?;
     let verified = trust == Trust::Verified;
     list.record(serde_json::json!({
         "source": "horizon",
@@ -266,7 +266,7 @@ pub fn download(url: &str, max: u64) -> Result<Vec<u8>, String> {
         if !location().is_some_and(|at| is_local(&at)) {
             return Err(format!("{url} is not an https address"));
         }
-        return fs::read(path).map_err(|e| format!("{path}: {e}"));
+        return horizon_files::read(path).map_err(|e| format!("{path}: {e}"));
     }
     if !url.starts_with("https://") {
         return Err(format!("{url} is not an https address"));
@@ -298,7 +298,7 @@ struct Installed {
 impl Installed {
     fn load(home: &Path) -> Result<Self, String> {
         let path = home.join(MANIFEST);
-        let text = match fs::read_to_string(&path) {
+        let text = match horizon_files::read_to_string(&path) {
             Ok(text) => text,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
                 return Ok(Self::default());
@@ -319,8 +319,8 @@ impl Installed {
         let part = home.join(format!(".{MANIFEST}.part"));
         let text = serde_json::to_string_pretty(&serde_json::json!({ "entries": self.entries }))
             .map_err(|e| e.to_string())?;
-        fs::write(&part, text).map_err(|e| format!("{}: {e}", part.display()))?;
-        fs::rename(&part, &path).map_err(|e| format!("{}: {e}", path.display()))
+        horizon_files::write(&part, text).map_err(|e| format!("{}: {e}", part.display()))?;
+        horizon_files::rename(&part, &path).map_err(|e| format!("{}: {e}", path.display()))
     }
 
     /// The registry's entry for project `id`.
@@ -351,7 +351,7 @@ impl Installed {
     fn version_of(&self, home: &Path, id: &str) -> Option<String> {
         if let Some(e) = self.position(id).map(|i| &self.entries[i])
             && let (Some(version), Some(file)) = (e["version"].as_str(), e["file"].as_str())
-            && home.join(file).exists()
+            && horizon_files::exists(&home.join(file))
         {
             return Some(version.to_owned());
         }

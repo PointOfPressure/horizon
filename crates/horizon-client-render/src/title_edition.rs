@@ -119,8 +119,8 @@ pub fn runtime_seed() -> u64 {
     }
     #[cfg(not(test))]
     {
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
+        web_time::SystemTime::now()
+            .duration_since(web_time::UNIX_EPOCH)
             .map_or(RUST_SEED, |d| (d.as_nanos() as u64) ^ RUST_SEED)
     }
 }

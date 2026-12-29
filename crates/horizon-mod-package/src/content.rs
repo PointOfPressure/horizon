@@ -1612,7 +1612,6 @@ fn check_machine_ingredient(v: &serde_json::Value) -> Result<(), String> {
 #[derive(Debug, Clone)]
 enum Source {
     Dir(PathBuf),
-    #[cfg(not(target_arch = "wasm32"))]
     Zip(PathBuf),
     /// No files: content a native mod declares in code.
     Code,
@@ -1651,18 +1650,16 @@ pub struct Content {
 /// Reads a mod's content files ([`Content::reader`]).
 pub enum FileReader<'a> {
     Dir(&'a Path),
-    #[cfg(not(target_arch = "wasm32"))]
-    Zip(Box<zip::ZipArchive<std::fs::File>>),
+    Zip(Box<zip::ZipArchive<horizon_files::File>>),
 }
 impl FileReader<'_> {
     /// One content file's bytes.
     pub fn read(&mut self, name: &str) -> Result<Vec<u8>, String> {
         check_path(name)?;
         let reader: Box<dyn Read + '_> = match self {
-            Self::Dir(root) => {
-                Box::new(std::fs::File::open(root.join(name)).map_err(|e| format!("{name}: {e}"))?)
-            }
-            #[cfg(not(target_arch = "wasm32"))]
+            Self::Dir(root) => Box::new(
+                horizon_files::File::open(root.join(name)).map_err(|e| format!("{name}: {e}"))?,
+            ),
             Self::Zip(zip) => Box::new(zip.by_name(name).map_err(|e| format!("{name}: {e}"))?),
         };
         let mut out = Vec::new();
@@ -1681,11 +1678,10 @@ impl FileReader<'_> {
         check_path(name)?;
         let root = match self {
             Self::Dir(root) => root,
-            #[cfg(not(target_arch = "wasm32"))]
             Self::Zip(_) => return Ok(None),
         };
         let path = root.join(name);
-        let len = std::fs::metadata(&path)
+        let len = horizon_files::metadata(&path)
             .map_err(|e| format!("{name}: {e}"))?
             .len();
         if len > MAX_FILE {
@@ -1719,12 +1715,9 @@ impl Content {
         manifest: &Manifest,
         declared: &[String],
     ) -> Result<Content, String> {
-        let (source, sized) = if path.is_dir() {
+        let (source, sized) = if horizon_files::is_dir(path) {
             (Source::Dir(path.to_owned()), folder_files(path)?)
         } else {
-            #[cfg(target_arch = "wasm32")]
-            return Err("archive I/O is unavailable on wasm32".into());
-            #[cfg(not(target_arch = "wasm32"))]
             {
                 let mut zip = open_zip(path)?;
                 let mut out = Vec::new();
@@ -1897,7 +1890,6 @@ impl Content {
     pub fn source(&self) -> &Path {
         match &self.source {
             Source::Dir(path) => path,
-            #[cfg(not(target_arch = "wasm32"))]
             Source::Zip(path) => path,
             Source::Code => Path::new(""),
         }
@@ -2966,15 +2958,13 @@ fn check_wall_pairs(blocks: &[&Block]) -> Result<(), String> {
 fn reader_of(source: &Source) -> Result<FileReader<'_>, String> {
     Ok(match source {
         Source::Dir(root) => FileReader::Dir(root),
-        #[cfg(not(target_arch = "wasm32"))]
         Source::Zip(path) => FileReader::Zip(Box::new(open_zip(path)?)),
         Source::Code => FileReader::Dir(Path::new("")),
     })
 }
 
-#[cfg(not(target_arch = "wasm32"))]
-fn open_zip(path: &Path) -> Result<zip::ZipArchive<std::fs::File>, String> {
-    let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
+fn open_zip(path: &Path) -> Result<zip::ZipArchive<horizon_files::File>, String> {
+    let file = horizon_files::File::open(path).map_err(|e| e.to_string())?;
     zip::ZipArchive::new(file).map_err(|e| e.to_string())
 }
 
@@ -2995,7 +2985,7 @@ fn walk(
     out: &mut Vec<(String, u64)>,
     max_files: usize,
 ) -> Result<(), String> {
-    match std::fs::symlink_metadata(dir) {
+    match horizon_files::symlink_metadata(dir) {
         Ok(m) if !m.is_dir() => {
             return Err(format!(
                 "{}: unsupported file type in a content mod",
@@ -3006,10 +2996,10 @@ fn walk(
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
         Err(e) => return Err(format!("{}: {e}", dir.display())),
     }
-    let read = std::fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let read = horizon_files::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     for entry in read {
         let path = entry.map_err(|e| e.to_string())?.path();
-        let meta = std::fs::symlink_metadata(&path).map_err(|e| e.to_string())?;
+        let meta = horizon_files::symlink_metadata(&path).map_err(|e| e.to_string())?;
         if meta.is_dir() {
             walk(root, &path, out, max_files)?;
         } else if meta.is_file() {
@@ -3211,10 +3201,10 @@ capabilities = ["registries"]
     ) -> Result<Content, String> {
         let dir = scratch(name);
         let path = dir.join("m.hmod");
-        std::fs::write(&path, Package::write_files(manifest, files)?).unwrap();
+        horizon_files::write(&path, Package::write_files(manifest, files)?).unwrap();
         let package = Package::read(&path);
         let content = package.and_then(|p| Content::read(&path, &p.manifest));
-        std::fs::remove_dir_all(&dir).unwrap();
+        horizon_files::remove_dir_all(&dir).unwrap();
         content
     }
 
@@ -3553,10 +3543,11 @@ capabilities = ["registries"]
         let read = |declared: &[String]| {
             let dir = scratch("declared-remainder");
             let path = dir.join("m.hmod");
-            std::fs::write(&path, Package::write_files(MANIFEST_TEXT, files).unwrap()).unwrap();
+            horizon_files::write(&path, Package::write_files(MANIFEST_TEXT, files).unwrap())
+                .unwrap();
             let package = Package::read(&path).unwrap();
             let content = Content::read_declaring(&path, &package.manifest, declared);
-            std::fs::remove_dir_all(&dir).unwrap();
+            horizon_files::remove_dir_all(&dir).unwrap();
             content
         };
         assert!(read(&[]).is_err(), "a remainder nobody declares is refused");
@@ -4416,15 +4407,15 @@ capabilities = ["registries"]
     #[test]
     fn folder_mod_reads_the_same() {
         let dir = scratch("folder");
-        std::fs::write(dir.join(crate::manifest::MANIFEST), MANIFEST_TEXT).unwrap();
+        horizon_files::write(dir.join(crate::manifest::MANIFEST), MANIFEST_TEXT).unwrap();
         let block = dir.join("data/ruby/horizon/block");
-        std::fs::create_dir_all(&block).unwrap();
-        std::fs::write(block.join("ruby_block.json"), BLOCK).unwrap();
+        horizon_files::create_dir_all(&block).unwrap();
+        horizon_files::write(block.join("ruby_block.json"), BLOCK).unwrap();
         let package = Package::read(&dir).unwrap();
         let content = Content::read(&dir, &package.manifest).unwrap();
         assert_eq!(content.files, ["data/ruby/horizon/block/ruby_block.json"]);
         assert_eq!(content.file(&content.files[0]).unwrap(), BLOCK);
-        std::fs::remove_dir_all(&dir).unwrap();
+        horizon_files::remove_dir_all(&dir).unwrap();
     }
 
     /// A connecting block names a block tag and copies a `PipeBlock`.

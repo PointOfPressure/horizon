@@ -89,7 +89,7 @@ impl Game<'_> {
         let Some(dir) = self.resolve_mod_folder(folder) else {
             return false;
         };
-        if let Err(error) = std::fs::create_dir_all(&dir) {
+        if let Err(error) = horizon_files::create_dir_all(&dir) {
             log::warn!("A mod could not create {}: {error}", dir.display());
             return false;
         }

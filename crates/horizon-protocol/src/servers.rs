@@ -85,7 +85,7 @@ pub fn load(path: &Path) -> Vec<ServerEntry> {
 /// (`hiddenServerList`, `hidden` set), each in the file's order.
 pub fn load_all(path: &Path) -> (Vec<ServerEntry>, Vec<ServerEntry>) {
     let (mut shown, mut hidden) = (Vec::new(), Vec::new());
-    let Ok(bytes) = std::fs::read(path) else {
+    let Ok(bytes) = horizon_files::read(path) else {
         return (shown, hidden);
     };
     let Ok((root, _)) = nbt::read_named(&bytes, nbt::Limits::default()) else {
@@ -160,7 +160,7 @@ pub fn prepend(path: &Path, entry: &ServerEntry) -> std::io::Result<()> {
 /// entries and every field as the file has them (the hidden ones too). Whether any went; a
 /// missing file has none, and the file is only written when something went.
 pub fn remove_where(path: &Path, matches: impl Fn(&str, &str) -> bool) -> std::io::Result<bool> {
-    let bytes = match std::fs::read(path) {
+    let bytes = match horizon_files::read(path) {
         Ok(bytes) => bytes,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
         Err(e) => return Err(e),
@@ -183,13 +183,32 @@ pub fn remove_where(path: &Path, matches: impl Fn(&str, &str) -> bool) -> std::i
     write(path, &root)?;
     Ok(true)
 }
+/// Puts `entry` just after the first entry whose address `after` accepts, or last when none
+/// does, keeping every other entry and field as the file has them (the hidden ones too).
+pub fn insert_after(
+    path: &Path,
+    entry: &ServerEntry,
+    after: impl Fn(&str) -> bool,
+) -> std::io::Result<()> {
+    insert(path, entry, |list| {
+        let ip = |t: &Tag| match t.get("ip") {
+            Some(Tag::String(s)) => s.to_string_lossy(),
+            _ => String::new(),
+        };
+        Some(
+            list.iter()
+                .position(|t| after(&ip(t)))
+                .map_or(list.len(), |i| i + 1),
+        )
+    })
+}
 /// Inserts `entry` at the index `at` picks in the file's list (`None`: first).
 fn insert(
     path: &Path,
     entry: &ServerEntry,
     at: impl Fn(&[Tag]) -> Option<usize>,
 ) -> std::io::Result<()> {
-    let mut root = match std::fs::read(path) {
+    let mut root = match horizon_files::read(path) {
         Ok(bytes) => {
             nbt::read_named(&bytes, nbt::Limits::default())
                 .map_err(std::io::Error::other)?
@@ -219,9 +238,14 @@ fn insert(
 fn write(path: &Path, root: &NamedTag) -> std::io::Result<()> {
     let bytes = nbt::write_named(root, nbt::Limits::default()).map_err(std::io::Error::other)?;
     // Its own temporary file: another game on the same folder writes at the same time.
-    let tmp = path.with_extension(format!("dat_tmp.{}", std::process::id()));
-    std::fs::write(&tmp, bytes)?;
-    std::fs::rename(tmp, path)
+    // The browser has no process ids (`std::process::id` panics there) and one game per files.
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    let pid = 0u32;
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+    let pid = std::process::id();
+    let tmp = path.with_extension(format!("dat_tmp.{pid}"));
+    horizon_files::write(&tmp, bytes)?;
+    horizon_files::rename(tmp, path)
 }
 
 /// Splits a typed server address into the `host[:port]` part to parse or resolve and
@@ -296,6 +320,13 @@ pub fn parse_address(text: &str) -> Option<(String, u16)> {
 fn parse_address_parts(text: &str) -> Option<(String, u16)> {
     if text.is_empty() {
         return None;
+    }
+    // In a browser a server can be a WebSocket address (`ws://host[:port][/path]`,
+    // `wss://...`): its host and port, 80 and 443 by default.
+    if cfg!(all(target_arch = "wasm32", target_os = "unknown"))
+        && let Some((host, port)) = parse_websocket(text)
+    {
+        return Some((host, port));
     }
     if let Some(rest) = text.strip_prefix('[') {
         // Guava's bracketed host ends at the first ']'; anything after it but a
@@ -747,6 +778,32 @@ fn idn_accepts(host: &str) -> bool {
     labels.is_empty() || labels.split('.').all(|l| (1..=63).contains(&l.len()))
 }
 
+/// The host and port of a `ws://` or `wss://` address.
+pub fn parse_websocket(text: &str) -> Option<(String, u16)> {
+    let lower = text.to_ascii_lowercase();
+    let (skip, default) = if lower.starts_with("wss://") {
+        (6, 443)
+    } else if lower.starts_with("ws://") {
+        (5, 80)
+    } else {
+        return None;
+    };
+    let authority = text[skip..].split(['/', '?', '#']).next()?;
+    let (host, port) = if let Some(rest) = authority.strip_prefix('[') {
+        let (host, tail) = rest.split_once(']')?;
+        match tail.strip_prefix(':') {
+            Some(port) => (host, port.parse().ok()?),
+            None if tail.is_empty() => (host, default),
+            None => return None,
+        }
+    } else {
+        match authority.rsplit_once(':') {
+            Some((host, port)) if !host.contains(':') => (host, port.parse().ok()?),
+            _ => (authority, default),
+        }
+    };
+    (!host.is_empty()).then(|| (host.to_owned(), port))
+}
 /// `java.net.IDN.toASCII` with its default (non-STD3) rules. Nameprep's
 /// Unicode 3.2 mapping is applied before the UTS 46 encoder; the latter still
 /// supplies the DNS length and prohibited-character checks. ASCII labels stay
@@ -882,9 +939,21 @@ mod tests {
     use super::*;
 
     #[test]
+    fn websocket_addresses_have_a_host_and_a_port() {
+        assert_eq!(parse_websocket("wss://abc"), Some(("abc".into(), 443)));
+        assert_eq!(
+            parse_websocket("WS://a.b:81/x?y"),
+            Some(("a.b".into(), 80 + 1))
+        );
+        assert_eq!(parse_websocket("ws://[::1]:5/"), Some(("::1".into(), 5)));
+        assert_eq!(parse_websocket("example.org:25565"), None);
+        assert_eq!(parse_websocket("wss://"), None);
+    }
+
+    #[test]
     fn servers_dat_round_trips() {
-        let dir = std::env::temp_dir().join(format!("horizon-servers-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = horizon_files::temp_dir().join(format!("horizon-servers-{}", std::process::id()));
+        horizon_files::create_dir_all(&dir).unwrap();
         let path = dir.join("servers.dat");
         let list = vec![
             ServerEntry::new("Minecraft Server", "localhost:25565"),
@@ -897,16 +966,16 @@ mod tests {
         assert_eq!(load(&path), list);
         // Vanilla layout: an unnamed root compound with a "servers" list.
         let (root, _) =
-            nbt::read_named(&std::fs::read(&path).unwrap(), nbt::Limits::default()).unwrap();
+            nbt::read_named(&horizon_files::read(&path).unwrap(), nbt::Limits::default()).unwrap();
         assert_eq!(root.name, JavaString::from(""));
         assert!(matches!(root.tag.get("servers"), Some(Tag::List(l)) if l.len() == 2));
-        std::fs::remove_dir_all(dir).unwrap();
+        horizon_files::remove_dir_all(dir).unwrap();
     }
 
     #[test]
     fn prepend_keeps_hidden_entries_and_unknown_fields() {
-        let dir = std::env::temp_dir().join(format!("horizon-prepend-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = horizon_files::temp_dir().join(format!("horizon-prepend-{}", std::process::id()));
+        horizon_files::create_dir_all(&dir).unwrap();
         let path = dir.join("servers.dat");
         prepend(&path, &ServerEntry::new("First", "a.example")).unwrap();
         assert_eq!(load(&path), [ServerEntry::new("First", "a.example")]);
@@ -923,7 +992,7 @@ mod tests {
         write(&path, &root).unwrap();
         prepend(&path, &ServerEntry::new("Top", "c.example")).unwrap();
         let (root, _) =
-            nbt::read_named(&std::fs::read(&path).unwrap(), nbt::Limits::default()).unwrap();
+            nbt::read_named(&horizon_files::read(&path).unwrap(), nbt::Limits::default()).unwrap();
         let Some(Tag::List(list)) = root.tag.get("servers") else {
             panic!("a server list");
         };
@@ -932,10 +1001,10 @@ mod tests {
             &[ServerEntry::new("Top", "c.example").to_tag(), hidden]
         );
         // A file that can't be read stays as it is.
-        std::fs::write(&path, b"not nbt").unwrap();
+        horizon_files::write(&path, b"not nbt").unwrap();
         assert!(prepend(&path, &ServerEntry::new("Top", "c.example")).is_err());
-        assert_eq!(std::fs::read(&path).unwrap(), b"not nbt");
-        std::fs::remove_dir_all(dir).unwrap();
+        assert_eq!(horizon_files::read(&path).unwrap(), b"not nbt");
+        horizon_files::remove_dir_all(dir).unwrap();
     }
 
     #[test]

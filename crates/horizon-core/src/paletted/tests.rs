@@ -956,7 +956,8 @@ fn baseline_unpack(c: &PalettedContainer, out: &mut [u32]) {
 #[test]
 #[ignore = "microbenchmark; run with --ignored --nocapture"]
 fn benchmark_unpack() {
-    use std::{hint::black_box, time::Instant};
+    use std::{hint::black_box};
+    use web_time::Instant;
     let values: Vec<u32> = (0..4096).map(|i| (i % 12) as u32).collect();
     let list = PalettedContainer::from_values(BLOCKS, &values);
     let global = PalettedContainer::from_values(
@@ -1170,7 +1171,8 @@ fn from_u4_stores_what_from_values_stores() {
 #[test]
 #[ignore = "microbenchmark; run with --ignored --nocapture"]
 fn benchmark_palette_ids() {
-    use std::{hint::black_box, time::Instant};
+    use std::{hint::black_box};
+    use web_time::Instant;
     for (name, values) in palette_cases() {
         let mut times = [Vec::new(), Vec::new()];
         for round in 0..25 {
@@ -1293,7 +1295,8 @@ fn uniform_sections_pack_as_one_entry() {
 #[test]
 #[ignore = "microbenchmark; run with --ignored --nocapture"]
 fn benchmark_pack() {
-    use std::{hint::black_box, time::Instant};
+    use std::{hint::black_box};
+    use web_time::Instant;
     for (name, container) in pack_cases() {
         let reps = if container.uniform().is_some() {
             2000
@@ -1432,7 +1435,8 @@ fn pack_words_and_specialized_unpack_match_baseline_across_widths() {
 #[test]
 #[ignore = "microbenchmark; run with --ignored --nocapture"]
 fn benchmark_pack_and_unpack_widths() {
-    use std::{hint::black_box, time::Instant};
+    use std::{hint::black_box};
+    use web_time::Instant;
 
     const ROUNDS: u32 = 31;
     const ITERS: usize = 2000;
@@ -1712,7 +1716,8 @@ fn uniform_and_global_containers_pack_only_where_it_saves() {
 #[test]
 #[ignore = "microbenchmark; run with --ignored --nocapture"]
 fn benchmark_warm_reads() {
-    use std::{hint::black_box, time::Instant};
+    use std::{hint::black_box};
+    use web_time::Instant;
     let plain: Vec<PalettedContainer> = (1..33u64).flat_map(warm_cases).map(|(c, _)| c).collect();
     let warm: Vec<PalettedContainer> = plain
         .iter()

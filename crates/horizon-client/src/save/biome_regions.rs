@@ -113,7 +113,7 @@ impl BiomeRegions {
             Err(DatIssue::Missing) => {
                 for name in ["biome_regions.dat_old", "biome_regions.dat_new"] {
                     let leftover = path(world).with_file_name(name);
-                    if leftover.try_exists().map_err(|why| why.to_string())? {
+                    if horizon_files::try_exists(&leftover).map_err(|why| why.to_string())? {
                         return Err(format!("{}: incomplete record replacement; refusing to discard the saved layout", leftover.display()));
                     }
                 }
@@ -689,7 +689,7 @@ fn count(actual: usize, limit: usize, at: &str) -> Decoded<()> {
 
 fn read_record(path: &Path) -> std::result::Result<Tag, DatIssue> {
     let unreadable = |why: std::io::Error| DatIssue::Unreadable(why.to_string());
-    let file = std::fs::File::open(path).map_err(|why| match why.kind() {
+    let file = horizon_files::File::open(path).map_err(|why| match why.kind() {
         std::io::ErrorKind::NotFound => DatIssue::Missing,
         _ => unreadable(why),
     })?;

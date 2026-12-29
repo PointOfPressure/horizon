@@ -7,6 +7,8 @@ rust-version.workspace = true
 description = "Blocks and items as the client knows them: block facts, item stacks and their data components, enchantments, cooldowns, bundles, and items in NBT"
 
 [dependencies]
+# Resource reads: std::fs natively, the mounted resource package in the browser.
+horizon-files = { path = "../horizon-files" }
 horizon-mod-package = { path = "../horizon-mod-package", default-features = false }
 horizon-client-core = { path = "../horizon-client-core" }
 horizon-core = { path = "../horizon-core" }

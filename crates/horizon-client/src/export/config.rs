@@ -115,7 +115,7 @@ impl EncoderConfig {
     }
 
     fn load_with_path(game_dir: &Path, search_path: Option<&OsStr>) -> Result<Self, ConfigError> {
-        let config = match fs::read_to_string(game_dir.join(CONFIG_FILE)) {
+        let config = match horizon_files::read_to_string(game_dir.join(CONFIG_FILE)) {
             Ok(config) => config,
             Err(err) if err.kind() == io::ErrorKind::NotFound => String::new(),
             Err(err) => return Err(ConfigError::Read(err)),
@@ -248,8 +248,8 @@ fn find_ffmpeg(path: &OsStr) -> Option<PathBuf> {
 }
 
 fn resolve(path: &Path) -> Option<PathBuf> {
-    let path = path.canonicalize().ok()?;
-    let metadata = path.metadata().ok()?;
+    let path = horizon_files::canonicalize(&path).ok()?;
+    let metadata = horizon_files::metadata(&path).ok()?;
     if !metadata.is_file() {
         return None;
     }

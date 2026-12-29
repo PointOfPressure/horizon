@@ -3,7 +3,8 @@
 //! the batch it makes is the same each time.
 use super::{Game, Screen};
 use horizon_client::hud::HudBatch;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 /// The longest a HUD batch stands in for a fresh one.
 const REBUILD_INTERVAL: Duration = Duration::from_micros(8_333);

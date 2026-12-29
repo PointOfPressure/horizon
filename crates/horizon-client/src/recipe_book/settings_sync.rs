@@ -1,7 +1,8 @@
 //! Connection-scoped authoritative custom book synchronization.
 use super::{BookFlags, CustomBooks};
 use std::collections::BTreeSet;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 pub use horizon_protocol::custom_book::CHANNEL;
 pub const MAX_BYTES: usize = 512 * 1024;

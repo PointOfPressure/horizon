@@ -91,11 +91,8 @@ fn recover_info(dir: &Path, old: bool, issue: Option<&crate::save::DatIssue>) ->
     } else {
         crate::save::level_dat_path(dir)
     };
-    let date = match std::fs::metadata(file).and_then(|m| m.modified()) {
-        Ok(time) => {
-            let date: chrono::DateTime<chrono::Local> = time.into();
-            date.format("%d/%m/%Y, %H:%M").to_string()
-        }
+    let date = match horizon_files::metadata(file).and_then(|m| m.modified()) {
+        Ok(time) => local_time(time).format("%d/%m/%Y, %H:%M").to_string(),
         Err(_) => lang::get_or("recover_world.state_entry.unknown", "unknown"),
     };
     let state = format_translation(
@@ -171,8 +168,8 @@ struct Edition3d {
     main_secs: f32,
     yaw_deg: f32,
     pitch_deg: f32,
-    last_frame: Option<std::time::Instant>,
-    last_upload: Option<std::time::Instant>,
+    last_frame: Option<web_time::Instant>,
+    last_upload: Option<web_time::Instant>,
     uploaded: Option<(u64, u64, f32, f32, f32)>,
     rust_seed: u64,
     rust_texture: Option<(u64, crate::title_edition::RustTexture)>,
@@ -262,7 +259,7 @@ pub struct WorldEntry {
     /// `GameType`: 0 survival, 1 creative, 2 adventure, 3 spectator.
     pub game_mode: i32,
     pub hardcore: bool,
-    pub modified: std::time::SystemTime,
+    pub modified: web_time::SystemTime,
     pub commands: bool,
     pub version: String,
     /// `LevelSummary.isLocked`: another running copy has the world open.
@@ -318,7 +315,7 @@ impl WorldEntry {
         self.file_fixing || self.downgrade
     }
     /// `CorruptedLevelSummary`: named after its folder, nothing else known.
-    fn corrupted(folder: String, modified: std::time::SystemTime) -> Self {
+    fn corrupted(folder: String, modified: web_time::SystemTime) -> Self {
         Self {
             name: folder.clone(),
             folder,
@@ -581,7 +578,7 @@ pub struct Title {
     additional_data_packs: std::sync::Arc<[std::sync::Arc<crate::datapack::DataPack>]>,
     /// Game supplies this when screen hooks are available, even with no mod data.
     preset_data: Option<std::sync::Arc<crate::datapack::DataPack>>,
-    pub started: std::time::Instant,
+    pub started: web_time::Instant,
     search: String,
     search_focused: bool,
     /// The focused text field's cursor, selection and scroll.
@@ -648,12 +645,12 @@ pub struct Title {
     /// EditWorldScreen's and WorldOpenFlows' `SystemToast` and its slide.
     toast: Option<crate::toasts::SystemToast>,
     pending_toast: Option<WorldToast>,
-    icons: RefCell<std::collections::HashMap<PathBuf, (std::time::SystemTime, Option<Vec<u8>>)>>,
+    icons: RefCell<std::collections::HashMap<PathBuf, (web_time::SystemTime, Option<Vec<u8>>)>>,
     splash: Option<String>,
     /// `SplashManager.getSplash` rolled the player's own name instead of a list entry.
     splash_you: bool,
     /// The saves listed for Home, re-read every couple of seconds.
-    recent: std::cell::RefCell<Option<(std::time::Instant, Vec<WorldEntry>)>>,
+    recent: std::cell::RefCell<Option<(web_time::Instant, Vec<WorldEntry>)>>,
     /// WorldCreationGameRulesScreen, over Create New World while it is open.
     rules: RefCell<Option<RulesScreen>>,
     /// The onboarding screen has run out: the owner saves `onboardAccessibility` as false.
@@ -765,7 +762,7 @@ pub fn parse_seed(text: &str) -> Option<i64> {
     horizon_server_files::properties::parse_seed(text)
 }
 pub fn list_worlds(saves: &Path) -> Vec<WorldEntry> {
-    let mut worlds: Vec<WorldEntry> = std::fs::read_dir(saves)
+    let mut worlds: Vec<WorldEntry> = horizon_files::read_dir(saves)
         .into_iter()
         .flatten()
         .flatten()
@@ -782,7 +779,7 @@ pub fn list_worlds(saves: &Path) -> Vec<WorldEntry> {
 fn read_world(path: &Path, folder: String) -> Option<WorldEntry> {
     // findLevelCandidates: a folder with a level.dat or a level.dat_old.
     let file = |name: &str| {
-        std::fs::metadata(path.join(name))
+        horizon_files::metadata(path.join(name))
             .ok()
             .filter(|m| m.is_file())
     };
@@ -792,7 +789,7 @@ fn read_world(path: &Path, folder: String) -> Option<WorldEntry> {
     } else {
         file("level.dat").or_else(|| file("level.dat_old"))?
     };
-    let modified = file.modified().unwrap_or(std::time::UNIX_EPOCH);
+    let modified = file.modified().unwrap_or(web_time::UNIX_EPOCH);
     // readLevelSummary reads level.dat alone; when it fails the world is
     // still listed, as a CorruptedLevelSummary named after its folder.
     let level = Level::read_summary(path);
@@ -805,7 +802,7 @@ fn read_world(path: &Path, folder: String) -> Option<WorldEntry> {
         // Past the year 9999 it can't be a time an edited or corrupt level.dat meant, and a huge
         // value overflows `SystemTime` on Windows: the file's time stands in, as for a negative one.
         Some(horizon_core::nbt::Tag::Long(millis @ 0..=253_402_300_799_999)) => {
-            std::time::UNIX_EPOCH + std::time::Duration::from_millis(*millis as u64)
+            web_time::UNIX_EPOCH + std::time::Duration::from_millis(*millis as u64)
         }
         _ => modified,
     };
@@ -951,11 +948,20 @@ fn world_info(world: &WorldEntry) -> crate::text::Text {
 pub(crate) fn narration_text(key: &str, args: &[&str]) -> String {
     crate::screen_narrator::translate(key, args)
 }
+/// A file time in the local time zone: through the epoch, as the browser's
+/// clock type (`web_time`) is not std's, which chrono converts from.
+pub(crate) fn local_time(time: web_time::SystemTime) -> chrono::DateTime<chrono::Local> {
+    let since = time
+        .duration_since(web_time::UNIX_EPOCH)
+        .unwrap_or_default();
+    (std::time::UNIX_EPOCH + since).into()
+}
 /// `WorldListEntry.getNarration`: "Selected: Selected <name>, last played:
 /// <date>, <info>" (the date as `Date.toString` writes it).
 fn world_narration(world: &WorldEntry) -> String {
-    let date: chrono::DateTime<chrono::Local> = world.modified.into();
-    let date = date.format("%a %b %d %H:%M:%S %Z %Y").to_string();
+    let date = local_time(world.modified)
+        .format("%a %b %d %H:%M:%S %Z %Y")
+        .to_string();
     let info = world_info(world).plain();
     let entry = narration_text("narrator.select.world_info", &[&world.name, &date, &info]);
     // A locked world's info already says so (LevelSummary.createInfo), and
@@ -1109,7 +1115,7 @@ impl Title {
                 self.realms_create = None;
                 if let Some(dir) = pack_dir {
                     // removeTempDataPackDir.
-                    let _ = std::fs::remove_dir_all(dir);
+                    let _ = horizon_files::remove_dir_all(dir);
                 }
                 if let Mode::Realms(screen) = &mut self.mode {
                     screen.cancel_create_world(request);
@@ -1306,8 +1312,8 @@ impl Title {
             .filter(|&size| size > 0)
             .map_or(0, |size| random.next_int_bound(size).unwrap_or(0) as usize);
         let mode = Mode::Main;
-        let now = std::time::Instant::now();
-        Self {
+        let now = web_time::Instant::now();
+        let title = Self {
             rule_registry: crate::gamerules::rule_registry(),
             mode,
             gated: false,
@@ -1368,6 +1374,20 @@ impl Title {
             #[cfg(test)]
             added_buttons_override: None,
             removed_children: std::collections::HashSet::new(),
+        };
+        // The launcher page wrote the player's name and skin; wear them.
+        #[cfg(target_arch = "wasm32")]
+        title.apply_saved_profile();
+        title
+    }
+    /// Wear the profile the launcher page saved (name, skin, arms, cape).
+    /// With none the game keeps its default name and skin; there is no
+    /// screen to make one (the launcher is where a profile is edited).
+    #[cfg(target_arch = "wasm32")]
+    fn apply_saved_profile(&self) {
+        let dir = horizon_files::current_dir().unwrap_or_default();
+        if let Some(profile) = crate::profile::load(&dir) {
+            crate::profile::apply(&dir, &self.resources, &profile);
         }
     }
     /// Gate idle 3D title banner tilt/oxidation on the off-by-default `titleBannerMode` Extra.
@@ -1399,7 +1419,7 @@ impl Title {
             return;
         };
         let mut state = self.edition_3d.borrow_mut();
-        let now = std::time::Instant::now();
+        let now = web_time::Instant::now();
         let raw_dt = state
             .last_frame
             .replace(now)
@@ -1715,7 +1735,7 @@ impl Title {
         if let Mode::Create { options, .. } = &self.mode
             && let Some(dir) = &options.pack_dir
         {
-            let _ = std::fs::remove_dir_all(dir);
+            let _ = horizon_files::remove_dir_all(dir);
         }
         if self.create_return_to_main {
             self.set_mode(Mode::Main);
@@ -2244,7 +2264,7 @@ impl Title {
             .into_iter()
             .find(|w| w.folder == folder)
             .unwrap_or_else(|| {
-                WorldEntry::corrupted(folder.to_owned(), std::time::SystemTime::now())
+                WorldEntry::corrupted(folder.to_owned(), web_time::SystemTime::now())
             });
         let issues = [Some(issue), crate::save::level_dat_issue(&dir, true)];
         self.set_mode(Mode::Recover { world, issues });
@@ -2621,10 +2641,11 @@ impl Title {
     ) {
         let path = self.saves.join(&world.folder).join("icon.png");
         let mut icons = self.icons.borrow_mut();
-        let pixels = if let Ok(modified) = std::fs::metadata(&path).and_then(|m| m.modified()) {
+        let pixels = if let Ok(modified) = horizon_files::metadata(&path).and_then(|m| m.modified())
+        {
             let cached = icons
                 .entry(path.clone())
-                .or_insert_with(|| (std::time::UNIX_EPOCH, None));
+                .or_insert_with(|| (web_time::UNIX_EPOCH, None));
             if cached.0 != modified {
                 *cached = (
                     modified,
@@ -2669,7 +2690,7 @@ impl Title {
             Some((at, worlds)) if at.elapsed().as_secs() < 2 => worlds.clone(),
             _ => {
                 let worlds = list_worlds(&self.saves);
-                *recent = Some((std::time::Instant::now(), worlds.clone()));
+                *recent = Some((web_time::Instant::now(), worlds.clone()));
                 worlds
             }
         }
@@ -2762,8 +2783,8 @@ impl Title {
         }
         // `WorldOptions.randomSeed` when no seed was entered.
         let seed = parse_seed(&seed).unwrap_or_else(|| {
-            let t = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
+            let t = web_time::SystemTime::now()
+                .duration_since(web_time::UNIX_EPOCH)
                 .map_or(0, |d| d.as_nanos() as u64);
             (t ^ (t >> 29)).wrapping_mul(0x9E37_79B9_7F4A_7C15) as i64
         });
@@ -2806,7 +2827,9 @@ impl Title {
     /// The folder a new world named `name` gets (`findResultFolder`).
     fn target_folder(&self, name: &str) -> String {
         let new_world = lang::get_or("selectWorld.newWorld", "New World");
-        world_folder::result_folder(name, &new_world, |f| self.saves.join(f).exists())
+        world_folder::result_folder(name, &new_world, |f| {
+            horizon_files::exists(self.saves.join(f))
+        })
     }
     /// The screen this mode is, as the narrator reads it: its id and
     /// `getNarrationMessage` (the title, or `joinForNarration(title, message)`
@@ -4962,12 +4985,12 @@ pub fn is_save_folder(saves: &Path, folder: &str) -> bool {
 /// so a link pointing out of it does not count. Nothing is created: a folder that is not a save is None.
 pub fn world_request_entry(saves: &Path, folder: &str) -> Option<WorldEntry> {
     let (Ok(root), Ok(dir)) = (
-        std::fs::canonicalize(saves),
-        std::fs::canonicalize(saves.join(folder)),
+        horizon_files::canonicalize(saves),
+        horizon_files::canonicalize(saves.join(folder)),
     ) else {
         return None;
     };
-    if !dir.is_dir() || dir == root || !dir.starts_with(&root) {
+    if !horizon_files::is_dir(&dir) || dir == root || !dir.starts_with(&root) {
         return None;
     }
     read_world(&saves.join(folder), folder.to_owned())
@@ -5706,7 +5729,7 @@ mod classic_tests {
         // Time spent away on another screen (e.g., Options) must not advance the idle ramp,
         // including short sub-screen visits under 500 ms.
         title.edition_3d.borrow_mut().last_frame =
-            Some(std::time::Instant::now() - std::time::Duration::from_secs(300));
+            Some(web_time::Instant::now() - std::time::Duration::from_secs(300));
         let mut returned = HudBatch::scratch([1920, 1080]);
         title.draw(&atlas, &mut returned, (1920.0, 200.0), true, &mut |_, _| {});
         assert!(returned.patches.is_empty());
@@ -5715,7 +5738,7 @@ mod classic_tests {
         {
             let mut st = title.edition_3d.borrow_mut();
             st.main_secs = 59.9;
-            st.last_frame = Some(std::time::Instant::now() - std::time::Duration::from_millis(50));
+            st.last_frame = Some(web_time::Instant::now() - std::time::Duration::from_millis(50));
         }
         title.preparing = true;
         let mut away_short = HudBatch::scratch([1920, 1080]);
@@ -5743,7 +5766,7 @@ mod classic_tests {
         {
             let mut st = title.edition_3d.borrow_mut();
             st.main_secs = 240.0;
-            st.last_frame = Some(std::time::Instant::now() - std::time::Duration::from_millis(50));
+            st.last_frame = Some(web_time::Instant::now() - std::time::Duration::from_millis(50));
         }
 
         let mut tilted = HudBatch::scratch([1920, 1080]);
@@ -5783,8 +5806,8 @@ mod classic_tests {
         // Forgetting atlas slots (device rebuild) forces a re-upload even while stationary.
         {
             let mut st = title.edition_3d.borrow_mut();
-            st.last_frame = Some(std::time::Instant::now() - std::time::Duration::from_millis(5));
-            st.last_upload = Some(std::time::Instant::now());
+            st.last_frame = Some(web_time::Instant::now() - std::time::Duration::from_millis(5));
+            st.last_upload = Some(web_time::Instant::now());
         }
         crate::title_edition::reset_live_uploads();
         let mut rebuilt = HudBatch::scratch([1920, 1080]);
@@ -5799,7 +5822,7 @@ mod classic_tests {
             st.yaw_deg = 0.0;
             st.pitch_deg = 0.0;
             st.main_secs = 150.0;
-            st.last_frame = Some(std::time::Instant::now() - std::time::Duration::from_millis(50));
+            st.last_frame = Some(web_time::Instant::now() - std::time::Duration::from_millis(50));
             st.last_upload = None;
         }
         let mut mid_ox = HudBatch::scratch([1920, 1080]);
@@ -5812,7 +5835,7 @@ mod classic_tests {
         {
             let mut st = title.edition_3d.borrow_mut();
             st.main_secs = 250.0;
-            st.last_frame = Some(std::time::Instant::now() - std::time::Duration::from_millis(50));
+            st.last_frame = Some(web_time::Instant::now() - std::time::Duration::from_millis(50));
             st.last_upload = None;
         }
         let mut full_ox = HudBatch::scratch([1920, 1080]);
@@ -5826,7 +5849,7 @@ mod classic_tests {
         {
             let mut st = title.edition_3d.borrow_mut();
             st.main_secs = 240.0;
-            st.last_frame = Some(std::time::Instant::now() - std::time::Duration::from_millis(50));
+            st.last_frame = Some(web_time::Instant::now() - std::time::Duration::from_millis(50));
             st.last_upload = None;
         }
         let mut both = HudBatch::scratch([1920, 1080]);
@@ -5842,7 +5865,7 @@ mod classic_tests {
         {
             let mut st = custom.edition_3d.borrow_mut();
             st.main_secs = 240.0;
-            st.last_frame = Some(std::time::Instant::now() - std::time::Duration::from_millis(50));
+            st.last_frame = Some(web_time::Instant::now() - std::time::Duration::from_millis(50));
         }
         let mut after = HudBatch::scratch([1920, 1080]);
         custom.draw(&atlas, &mut after, (1920.0, 200.0), true, &mut |_, _| {});

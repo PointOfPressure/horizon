@@ -13,7 +13,7 @@ fn warning_dispatch_uses_neutral_at_tick_four() {
         None,
         &root,
         &settings,
-        std::time::Instant::now(),
+        web_time::Instant::now(),
         false,
         crate::game::execution_role::ExecutionRole::IntegratedServer,
         &Progress::new(),
@@ -38,8 +38,8 @@ fn warning_dispatch_uses_neutral_at_tick_four() {
     let scratch = std::env::temp_dir().join(format!(
         "horizon-ominous-sound-{}-{}",
         std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
+        web_time::SystemTime::now()
+            .duration_since(web_time::UNIX_EPOCH)
             .unwrap()
             .as_nanos()
     ));

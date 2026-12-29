@@ -1,5 +1,6 @@
 //! Real-Game holder-boundary regressions and the ignored 1,000-ticker measurement.
-use std::{sync::Arc, time::Instant};
+use std::{sync::Arc};
+use web_time::Instant;
 
 use horizon_client::{
     chunk::Chunk,

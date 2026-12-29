@@ -633,6 +633,10 @@ impl Game<'_> {
         // LivingEntity.getBedOrientation: the model lies in the bed as
         // another player's does (`villager::sleep_pose`).
         let bed = self.sleeping.map_or(0, |head| self.bed_facing(head));
+        // The profile's skin, arms and cape on the player's own model (the hand,
+        // the third-person view, the inventory): the browser build's launcher
+        // profile. Without one the model keeps the default skin.
+        let own = self.own_player_look();
         let spectator = self.spectator();
         let ridden = self.ridden_body();
         if !self.right || self.screen != Screen::Playing || dead_or_dying {
@@ -653,6 +657,11 @@ impl Game<'_> {
         let Some(m) = self.player_model.as_mut() else {
             return;
         };
+        if let Some((skin, slim, cape)) = own {
+            m.skin = Some(skin);
+            m.slim = slim;
+            m.cape = cape;
+        }
         // LocalPlayer entered the level at login, not at this model's first pose.
         // Recreating it (or reusing it for a respawn) follows the resident body.
         m.join = self.resident_entities.local_player.join();

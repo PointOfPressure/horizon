@@ -2350,7 +2350,7 @@ mod footer_label_tests {
         .unwrap();
         let m = Measure(&atlas.font);
         let before = lang::code();
-        let mut codes: Vec<String> = std::fs::read_dir(root.join("assets/minecraft/lang"))
+        let mut codes: Vec<String> = horizon_files::read_dir(root.join("assets/minecraft/lang"))
             .unwrap()
             .filter_map(|e| {
                 let name = e.ok()?.file_name().into_string().ok()?;

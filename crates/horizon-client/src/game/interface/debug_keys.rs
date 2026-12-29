@@ -17,7 +17,8 @@ use horizon_client::{
 use horizon_core::geometry::{Axis, Vec3};
 use horizon_core::nbt::Tag;
 use horizon_protocol::packets::play::{BlockEntityTagQuery, EntityTagQuery, Serverbound};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 use winit::keyboard::KeyCode;
 
 /// `ChatFormatting.YELLOW` and `RED`.

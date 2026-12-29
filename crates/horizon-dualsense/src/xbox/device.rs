@@ -2,31 +2,31 @@
 //! (a Bluetooth report can take milliseconds), so the game only hands over what the pad should
 //! do.
 use crate::dualshock;
-#[cfg(not(target_os = "ios"))]
+#[cfg(not(any(target_os = "ios", target_arch = "wasm32")))]
 use crate::retry::{RETRY_INTERVAL, RetryBudget};
-#[cfg(not(target_os = "ios"))]
+#[cfg(not(any(target_os = "ios", target_arch = "wasm32")))]
 use crate::workers::{RUMBLE_WAIT, Workers};
 #[cfg(windows)]
 use crate::xbox::wgi;
 use crate::xbox::{Motors, Target};
-#[cfg(not(target_os = "ios"))]
+#[cfg(not(any(target_os = "ios", target_arch = "wasm32")))]
 use crate::xbox::{bluetooth, is_xbox_one, magnitude, usb};
-#[cfg(not(target_os = "ios"))]
+#[cfg(not(any(target_os = "ios", target_arch = "wasm32")))]
 use hidapi::{BusType, HidApi, HidDevice, HidError};
-#[cfg(not(target_os = "ios"))]
+#[cfg(not(any(target_os = "ios", target_arch = "wasm32")))]
 use std::fmt;
 use std::sync::Arc;
-#[cfg(not(target_os = "ios"))]
+#[cfg(not(any(target_os = "ios", target_arch = "wasm32")))]
 use std::sync::atomic::AtomicBool;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::mpsc::Sender;
-#[cfg(not(target_os = "ios"))]
+#[cfg(not(any(target_os = "ios", target_arch = "wasm32")))]
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::Duration;
-use std::time::Instant;
+use web_time::Instant;
 
 /// Why a pad could not take a report.
-#[cfg(not(target_os = "ios"))]
+#[cfg(not(any(target_os = "ios", target_arch = "wasm32")))]
 #[derive(Debug)]
 pub enum Error {
     /// hidapi refused the report: a pad that went away, an endpoint another process holds.
@@ -36,7 +36,7 @@ pub enum Error {
     Wgi(windows::core::Error),
 }
 
-#[cfg(not(target_os = "ios"))]
+#[cfg(not(any(target_os = "ios", target_arch = "wasm32")))]
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -47,13 +47,13 @@ impl fmt::Display for Error {
     }
 }
 
-#[cfg(not(target_os = "ios"))]
+#[cfg(not(any(target_os = "ios", target_arch = "wasm32")))]
 impl std::error::Error for Error {}
 
-#[cfg(not(target_os = "ios"))]
+#[cfg(not(any(target_os = "ios", target_arch = "wasm32")))]
 pub type Result<T> = std::result::Result<T, Error>;
 
-#[cfg(not(target_os = "ios"))]
+#[cfg(not(any(target_os = "ios", target_arch = "wasm32")))]
 impl From<HidError> for Error {
     fn from(e: HidError) -> Self {
         Error::Hid(e)
@@ -91,7 +91,7 @@ pub fn output_supported(transport: Transport) -> bool {
 }
 
 /// An open pad the output drives itself: its HID endpoint, or Windows.Gaming.Input on Windows.
-#[cfg(not(target_os = "ios"))]
+#[cfg(not(any(target_os = "ios", target_arch = "wasm32")))]
 pub struct Xbox {
     backend: Backend,
     transport: Transport,
@@ -105,7 +105,7 @@ pub struct Xbox {
 /// A clone takes the USB effect offsets instead, but Windows refuses a report ID the pad's
 /// Bluetooth collection doesn't declare (`ERROR_INVALID_PARAMETER`), so which packet carries them
 /// differs: most clones declare 0x11 like Sony's, some declare 0x05.
-#[cfg(not(target_os = "ios"))]
+#[cfg(not(any(target_os = "ios", target_arch = "wasm32")))]
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Report {
     /// Sony's 0x11 report, effect at 6: [`dualshock::bluetooth`].
@@ -118,14 +118,14 @@ enum Report {
     Usb,
 }
 
-#[cfg(not(target_os = "ios"))]
+#[cfg(not(any(target_os = "ios", target_arch = "wasm32")))]
 enum Backend {
     Hid(HidDevice),
     #[cfg(windows)]
     Wgi(wgi::Pad),
 }
 
-#[cfg(not(target_os = "ios"))]
+#[cfg(not(any(target_os = "ios", target_arch = "wasm32")))]
 impl Xbox {
     /// The pad `target` names, on the link it is on. Windows.Gaming.Input says which link the
     /// pad is on: a wired pad goes through it (its HID endpoint takes no report), and a paired
@@ -424,7 +424,7 @@ fn send_bluetooth<E: std::fmt::Display>(
 }
 
 /// Everywhere else the interrupt-out pipe is the path hidapi and SDL take, and it delivers.
-#[cfg(not(windows))]
+#[cfg(all(not(windows), not(any(target_os = "ios", target_arch = "wasm32"))))]
 fn write_bluetooth(device: &HidDevice, report: &[u8]) -> std::result::Result<(), HidError> {
     device.write(report).map(|_| ())
 }
@@ -501,6 +501,7 @@ fn probe_write(
 /// carries output. A DualShock 4 on Bluetooth also gets a line naming the pad, whether it lists a
 /// serial, and which report it was given: that is the question a "no vibration over Bluetooth"
 /// report turns on.
+#[cfg(not(any(target_os = "ios", target_arch = "wasm32")))]
 fn log_open(info: &hidapi::DeviceInfo, frame: Frame, transport: Transport, report: Report) {
     if std::env::var_os("HORIZON_CONTROLLER_LOG").is_none() {
         return;
@@ -561,7 +562,7 @@ pub type Rumble = Vec<(Motors, Duration)>;
 
 // On iOS no thread reads the queue (the Link never opens); the variants stay so the
 // Link's API is the same everywhere.
-#[cfg_attr(target_os = "ios", allow(dead_code))]
+#[cfg_attr(any(target_os = "ios", target_arch = "wasm32"), allow(dead_code))]
 enum Message {
     /// And when the game sent it.
     Rumble(Rumble, Instant),
@@ -571,7 +572,7 @@ enum Message {
 }
 
 /// Identical pads count as one, as their order can change.
-#[cfg(not(target_os = "ios"))]
+#[cfg(not(any(target_os = "ios", target_arch = "wasm32")))]
 pub(crate) static WORKERS: Workers<Target> =
     Workers::new(|a, b| a.matches(b.vendor, b.product) || b.matches(a.vendor, a.product));
 
@@ -582,7 +583,7 @@ pub struct Link {
     tx: Option<Sender<Message>>,
     /// 0: no pad open, else 1 + the transport.
     open: Arc<AtomicU8>,
-    #[cfg(not(target_os = "ios"))]
+    #[cfg(not(any(target_os = "ios", target_arch = "wasm32")))]
     stop: Arc<AtomicBool>,
 }
 
@@ -608,7 +609,7 @@ impl Link {
 
     /// Start the thread and look for the pad `target` names. Where the output is turned off
     /// ([`crate::output_allowed`]) no thread starts and the Link stays closed.
-    #[cfg(not(target_os = "ios"))]
+    #[cfg(not(any(target_os = "ios", target_arch = "wasm32")))]
     pub fn start(target: Target) -> Link {
         if !crate::output_allowed() {
             return Link::closed();
@@ -621,7 +622,7 @@ impl Link {
     /// Write to the pad `target` names from now on. The old thread may be in the middle of a slow
     /// scan or write: the new one waits for it, not the caller, so the two never hold the same pad
     /// at once.
-    #[cfg(not(target_os = "ios"))]
+    #[cfg(not(any(target_os = "ios", target_arch = "wasm32")))]
     pub fn retarget(&mut self, target: Target) {
         if crate::output_allowed() {
             // The old one is told to stop before the new one looks for whom to wait for.
@@ -631,11 +632,11 @@ impl Link {
     }
 
     /// No output on iOS.
-    #[cfg(target_os = "ios")]
+    #[cfg(any(target_os = "ios", target_arch = "wasm32"))]
     pub fn retarget(&mut self, _target: Target) {}
 
     /// Run `writer` on a thread of its own, once no worker told to stop still has the pad.
-    #[cfg(not(target_os = "ios"))]
+    #[cfg(not(any(target_os = "ios", target_arch = "wasm32")))]
     fn spawn(
         target: Target,
         writer: impl FnOnce(Arc<AtomicU8>, Arc<AtomicBool>, mpsc::Receiver<Message>) + Send + 'static,
@@ -662,7 +663,7 @@ impl Link {
     }
 
     /// No output on iOS: hidapi has no backend there. The Link never opens.
-    #[cfg(target_os = "ios")]
+    #[cfg(any(target_os = "ios", target_arch = "wasm32"))]
     pub fn start(_target: Target) -> Link {
         Link::closed()
     }
@@ -672,7 +673,7 @@ impl Link {
         Link {
             tx: None,
             open: Arc::new(AtomicU8::new(0)),
-            #[cfg(not(target_os = "ios"))]
+            #[cfg(not(any(target_os = "ios", target_arch = "wasm32")))]
             stop: Arc::default(),
         }
     }
@@ -710,7 +711,7 @@ impl Link {
     }
 }
 
-#[cfg(not(target_os = "ios"))]
+#[cfg(not(any(target_os = "ios", target_arch = "wasm32")))]
 impl Drop for Link {
     fn drop(&mut self) {
         // The channel closes after this, which wakes the thread.
@@ -720,10 +721,10 @@ impl Drop for Link {
 
 /// Looks for the pad this many times, a second apart, after a scan finds nothing (its hidraw
 /// node may appear after the controller does).
-#[cfg(not(target_os = "ios"))]
+#[cfg(not(any(target_os = "ios", target_arch = "wasm32")))]
 const SCAN_TRIES: u32 = 5;
 
-#[cfg(not(target_os = "ios"))]
+#[cfg(not(any(target_os = "ios", target_arch = "wasm32")))]
 struct Writer {
     #[cfg(windows)]
     grips_only: bool,
@@ -751,19 +752,19 @@ struct Writer {
 
 /// What the writer needs from an open pad. It is a trait so the state machine can be tested
 /// without hardware.
-#[cfg(not(target_os = "ios"))]
+#[cfg(not(any(target_os = "ios", target_arch = "wasm32")))]
 trait Handle: Send {
     fn write(&mut self, motors: Motors, light: Option<[u8; 3]>) -> std::result::Result<(), String>;
 }
 
-#[cfg(not(target_os = "ios"))]
+#[cfg(not(any(target_os = "ios", target_arch = "wasm32")))]
 impl Handle for Xbox {
     fn write(&mut self, motors: Motors, light: Option<[u8; 3]>) -> std::result::Result<(), String> {
         Xbox::write(self, motors, light).map_err(|e| e.to_string())
     }
 }
 
-#[cfg(not(target_os = "ios"))]
+#[cfg(not(any(target_os = "ios", target_arch = "wasm32")))]
 impl Writer {
     fn new(open: Arc<AtomicU8>, stop: Arc<AtomicBool>, target: Target) -> Self {
         Writer {
@@ -992,7 +993,7 @@ impl Writer {
     }
 }
 
-#[cfg(all(test, not(target_os = "ios")))]
+#[cfg(all(test, not(any(target_os = "ios", target_arch = "wasm32"))))]
 mod tests {
     use super::*;
 

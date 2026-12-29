@@ -139,8 +139,8 @@ impl CoreLines {
         };
         let lines = pipeline("Resource pack block outline", true);
         let secondary = pipeline("Resource pack block outline secondary", false);
-        let internal = pollster::block_on(internal.pop());
-        if let Some(e) = internal.or(pollster::block_on(validation.pop())) {
+        let internal = crate::gfx::scope_error(internal.pop(), "gpu");
+        if let Some(e) = internal.or(crate::gfx::scope_error(validation.pop(), "gpu")) {
             log::warn!("the resource pack's rendertype_lines shader is not used: {e}");
             return None;
         }
@@ -459,7 +459,7 @@ mod tests {
                     .join("../../.local/horizon-client")
                     .join(horizon_core::VANILLA_VERSION)
             });
-        let Ok(vertex) = std::fs::read_to_string(
+        let Ok(vertex) = horizon_files::read_to_string(
             root.join("assets/minecraft/shaders/core/rendertype_lines.vsh"),
         ) else {
             eprintln!(
@@ -470,7 +470,7 @@ mod tests {
         };
         let include = |id: &str| {
             let (namespace, path) = id.split_once(':')?;
-            std::fs::read_to_string(root.join(format!("assets/{namespace}/{path}"))).ok()
+            horizon_files::read_to_string(root.join(format!("assets/{namespace}/{path}"))).ok()
         };
         let program = crate::core_shader::translate_core(&vertex, RGB_FSH, &[], &include, &GLUE)
             .expect("vanilla's vertex shader translates");

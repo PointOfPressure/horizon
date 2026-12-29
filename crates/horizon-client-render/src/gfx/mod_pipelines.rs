@@ -634,8 +634,8 @@ impl ModPipelines {
             multiview_mask: None,
             cache: None,
         });
-        let internal = pollster::block_on(internal.pop());
-        let validation = pollster::block_on(validation.pop());
+        let internal = crate::gfx::scope_error(internal.pop(), "gpu");
+        let validation = crate::gfx::scope_error(validation.pop(), "gpu");
         match internal.or(validation) {
             None => Ok(Compiled { pipeline, binding }),
             Some(error) => Err(error.to_string()),
@@ -654,7 +654,7 @@ impl ModPipelines {
         let validation = device.push_error_scope(wgpu::ErrorFilter::Validation);
         let BuiltTexture::Sprite(name) = texture;
         let Some(rect) = (sources.sprite)(name) else {
-            drop(pollster::block_on(validation.pop()));
+            drop(crate::gfx::scope_error(validation.pop(), "mod_pipelines"));
             return Err(format!(
                 "its texture sprite {name}: {}",
                 crate::mod_pipelines::texture_refusal(mod_api::PipelineTextureError::NoSuchSprite)
@@ -695,7 +695,7 @@ impl ModPipelines {
             layout: &self.core_textured_group_layout,
             entries: &entries,
         });
-        match pollster::block_on(validation.pop()) {
+        match crate::gfx::scope_error(validation.pop(), "mod_pipelines") {
             None => Ok(group),
             Some(error) => Err(format!("its texture: {error}")),
         }
@@ -768,7 +768,7 @@ impl ModPipelines {
             layout,
             entries: &entries,
         });
-        match pollster::block_on(validation.pop()) {
+        match crate::gfx::scope_error(validation.pop(), "gpu") {
             None => Ok(group),
             Some(error) => Err(format!("its texture or buffers: {error}")),
         }
@@ -807,8 +807,8 @@ impl ModPipelines {
                     })
                 })
                 .collect();
-            let memory = pollster::block_on(memory.pop());
-            let validation = pollster::block_on(validation.pop());
+            let memory = crate::gfx::scope_error(memory.pop(), "mod_pipelines");
+            let validation = crate::gfx::scope_error(validation.pop(), "mod_pipelines");
             #[cfg(test)]
             let memory = memory.map(|e| e.to_string()).or_else(|| {
                 let left = NO_ROOM.get().checked_sub(1)?;
@@ -1007,8 +1007,8 @@ impl ModPipelines {
             multiview_mask: None,
             cache: None,
         });
-        let internal = pollster::block_on(internal.pop());
-        let validation = pollster::block_on(validation.pop());
+        let internal = crate::gfx::scope_error(internal.pop(), "mod_pipelines");
+        let validation = crate::gfx::scope_error(validation.pop(), "mod_pipelines");
         match internal.or(validation) {
             None => Ok(pipeline),
             Some(error) => Err(error.to_string()),

@@ -49,7 +49,7 @@ const COPPER_GOLEM_LAYERS: [(&str, &str); 4] = [
 ];
 
 pub(super) fn load_parts(root: &Path) -> HashMap<String, ModelPart> {
-    let Ok(all) = std::fs::read(root.join("entity-models.json"))
+    let Ok(all) = horizon_files::read(root.join("entity-models.json"))
         .map_err(|_| ())
         .and_then(|b| serde_json::from_slice::<Value>(&b).map_err(|_| ()))
     else {
@@ -760,10 +760,10 @@ mod tests {
     #[test]
     fn an_enchanted_banner_shield_keeps_its_patterns_under_the_glint() {
         let root =
-            std::env::temp_dir().join(format!("horizon-shield-glint-{}", std::process::id()));
-        std::fs::create_dir_all(&root).unwrap();
-        std::fs::write(root.join("items.json"), "{}").unwrap();
-        std::fs::write(
+            horizon_files::temp_dir().join(format!("horizon-shield-glint-{}", std::process::id()));
+        horizon_files::create_dir_all(&root).unwrap();
+        horizon_files::write(root.join("items.json"), "{}").unwrap();
+        horizon_files::write(
             root.join("entity-models.json"),
             serde_json::json!({"minecraft:shield#main": {
                 "pose": [0, 0, 0, 0, 0, 0, 1, 1, 1],
@@ -872,7 +872,7 @@ mod tests {
         let root = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../.local/horizon-client")
             .join(horizon_core::VANILLA_VERSION);
-        if !root.join("entity-models.json").exists() {
+        if !horizon_files::exists(root.join("entity-models.json")) {
             return;
         }
         let data = crate::test_resources::item_data(

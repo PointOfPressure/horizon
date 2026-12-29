@@ -171,7 +171,7 @@ impl Game<'_> {
             &mut self.last_inv_click,
             slot,
             right,
-            std::time::Instant::now(),
+            web_time::Instant::now(),
         );
         // mouseClicked: `doubleclick` is the same slot and button again; it
         // sticks until the release decides what the chain does.

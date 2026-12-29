@@ -29,7 +29,8 @@ use std::sync::{
     Arc,
     mpsc::{Receiver, Sender, TryRecvError},
 };
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 /// How often a progress notice is set again so the action bar keeps it until the work is done.
 const PROGRESS_EVERY: Duration = Duration::from_secs(2);
@@ -264,7 +265,7 @@ impl Profile {
             bytes: client
                 .as_ref()
                 .map(|s| s.bytes)
-                .or_else(|| alone.and_then(|s| Some(std::fs::metadata(&s.path).ok()?.len()))),
+                .or_else(|| alone.and_then(|s| Some(horizon_files::metadata(&s.path).ok()?.len()))),
         }
     }
 
@@ -341,7 +342,7 @@ fn gpu_readout(
 }
 
 fn read_bench(path: &str) -> Result<BenchResult> {
-    let text = std::fs::read_to_string(path).map_err(|e| format!("cannot read {path}: {e}"))?;
+    let text = horizon_files::read_to_string(path).map_err(|e| format!("cannot read {path}: {e}"))?;
     Ok(client_perf::bench_result(text).map_err(|e| format!("{path}: {e}"))?)
 }
 
@@ -400,7 +401,7 @@ fn resolve_capture(
     }
     let name = format!("{id}.hzperf");
     let path = reports.join(&name);
-    if files::is_capture_name(&name) && path.is_file() {
+    if files::is_capture_name(&name) && horizon_files::is_file(&path) {
         Ok(path)
     } else {
         Err(Missing::Named(id.to_owned()))

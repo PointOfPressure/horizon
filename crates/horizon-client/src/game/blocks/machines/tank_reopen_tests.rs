@@ -18,7 +18,8 @@ use mod_api::{
     ModFluidTanks, Mods, Registrar, RegistrationContext,
 };
 use std::path::Path;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 const TANK: &str = "tank_reopen:tank";
 const BRINE: &str = "tank_reopen:brine";

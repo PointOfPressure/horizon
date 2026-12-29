@@ -683,7 +683,7 @@ impl WorldgenContext {
 /// Read the same per-key storage as the runtime settings service. No folder is
 /// created, and unrelated mod data files are not scanned or loaded eagerly.
 pub fn read_setting(directory: &Path, key: &str) -> Option<String> {
-    fs::read_to_string(directory.join(key))
+    horizon_files::read_to_string(directory.join(key))
         .ok()
         .map(|value| value.trim().to_owned())
 }

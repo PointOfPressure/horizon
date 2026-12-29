@@ -304,7 +304,7 @@ mod tests {
                 .write(true)
                 .open(dir.join(STAMP))
                 .unwrap()
-                .set_modified(std::time::SystemTime::now() - two_days)
+                .set_modified(web_time::SystemTime::now() - two_days)
                 .unwrap();
             dir
         };

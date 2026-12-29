@@ -5,7 +5,8 @@
 //!
 //! It is the `noAi` line of the game's `horizon-extras.txt`, in the game's home (the folder
 //! with `options.txt`). Missing means off: AI features are available. See docs/agent-control.md.
-use std::{fs, io, path::Path};
+use horizon_files as fs;
+use std::{io, path::Path};
 
 /// The game's extras file, beside `options.txt`.
 pub const FILE: &str = "horizon-extras.txt";
@@ -79,10 +80,10 @@ mod tests {
 
     #[test]
     fn set_writes_only_when_needed() {
-        let home = std::env::temp_dir().join(format!("horizon-no-ai-{}", std::process::id()));
+        let home = horizon_files::temp_dir().join(format!("horizon-no-ai-{}", std::process::id()));
         let _ = fs::remove_dir_all(&home);
         set(&home, false).unwrap();
-        assert!(!home.join(FILE).exists(), "off needs no file");
+        assert!(!horizon_files::exists(home.join(FILE)), "off needs no file");
         assert!(check(&home).is_ok());
         set(&home, true).unwrap();
         assert!(is_on(&home));

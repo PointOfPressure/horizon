@@ -1079,7 +1079,8 @@ mod tests {
         use horizon_client::{lan::guest::InboxItem, save::WorldPreset, title::WorldOptions};
         use horizon_core::geometry::Vec3;
         use horizon_protocol::packets::{Empty, configuration::CustomPayload, play};
-        use std::time::{Duration, Instant};
+        use std::time::Duration;
+        use web_time::Instant;
 
         fn near(actual: [f64; 3], expected: [f64; 3]) {
             for (actual, expected) in actual.into_iter().zip(expected) {

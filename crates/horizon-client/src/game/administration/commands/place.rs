@@ -35,7 +35,7 @@ impl Game<'_> {
         static TRANSFORMS: OnceLock<Option<StateTransforms>> = OnceLock::new();
         TRANSFORMS
             .get_or_init(|| {
-                let json = std::fs::read_to_string(
+                let json = horizon_files::read_to_string(
                     self.options
                         .resources
                         .join("worldgen/blocks/structure-blocks.json"),
@@ -489,7 +489,7 @@ mod live_dungeon_spawner_tests {
             None,
             &root,
             &settings,
-            std::time::Instant::now(),
+            web_time::Instant::now(),
             false,
             crate::game::execution_role::ExecutionRole::IntegratedServer,
             &Progress::new(),

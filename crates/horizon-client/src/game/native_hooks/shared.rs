@@ -3096,7 +3096,7 @@ impl Game<'_> {
         if !path.starts_with("data/") || !path.split('/').all(plain) {
             return None;
         }
-        fs::read(self.options.resources.join(path)).ok()
+        horizon_files::read(self.options.resources.join(path)).ok()
     }
     pub(super) fn native_block_collision_in(
         &self,
@@ -4809,7 +4809,7 @@ fn property_change(
 /// `config/` in the game folder, beside `options.txt`, made when missing.
 fn config_dir(game_dir: &Path) -> std::io::Result<PathBuf> {
     let dir = game_dir.join("config");
-    fs::create_dir_all(&dir)?;
+    horizon_files::create_dir_all(&dir)?;
     Ok(dir)
 }
 
@@ -5730,8 +5730,8 @@ mod tests {
         let root = std::env::temp_dir().join(format!(
             "horizon-sign-constructor-{}-{}",
             std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
+            web_time::SystemTime::now()
+                .duration_since(web_time::UNIX_EPOCH)
                 .unwrap()
                 .as_nanos()
         ));
@@ -5779,7 +5779,7 @@ mod tests {
             None,
             &root,
             &settings,
-            std::time::Instant::now(),
+            web_time::Instant::now(),
             false,
             super::ExecutionRole::IntegratedServer,
             &Progress::new(),
@@ -5882,7 +5882,7 @@ mod tests {
             None,
             &root,
             &settings,
-            std::time::Instant::now(),
+            web_time::Instant::now(),
             false,
             crate::game::execution_role::ExecutionRole::IntegratedServer,
             &Progress::new(),
@@ -5982,7 +5982,7 @@ mod tests {
             None,
             &root,
             &settings,
-            std::time::Instant::now(),
+            web_time::Instant::now(),
             false,
             crate::game::execution_role::ExecutionRole::IntegratedServer,
             &Progress::new(),

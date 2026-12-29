@@ -228,7 +228,7 @@ impl Title {
             .into_iter()
             .find(|w| w.folder == folder)
             .unwrap_or_else(|| {
-                WorldEntry::corrupted(folder.to_owned(), std::time::SystemTime::now())
+                WorldEntry::corrupted(folder.to_owned(), web_time::SystemTime::now())
             });
         self.set_mode(Mode::MissingMods { world, missing });
         self.focused_button = Some(101);
@@ -360,7 +360,7 @@ impl Title {
     /// Polling is done once per rendered frame so filesystem work never blocks drawing.
     pub fn poll_backup(&mut self) {
         self.poll_realms();
-        self.poll_onboarding(std::time::Instant::now());
+        self.poll_onboarding(web_time::Instant::now());
         self.poll_account();
         self.poll_optimize();
         if !self.backup_shown.get() {

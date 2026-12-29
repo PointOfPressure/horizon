@@ -130,8 +130,8 @@ mod tests {
     use super::*;
 
     fn pack(name: &str, files: &[&str], suffix: Option<&str>) -> (std::path::PathBuf, Emissive) {
-        let root =
-            std::env::temp_dir().join(format!("horizon-emissive-{name}-{}", std::process::id()));
+        let root = horizon_files::temp_dir()
+            .join(format!("horizon-emissive-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         for path in files {
             let path = root.join(path);
@@ -224,7 +224,7 @@ mod tests {
     #[test]
     fn where_the_suffix_is_read() {
         let suffix = |files: &[(&str, &[u8])]| {
-            let root = std::env::temp_dir().join(format!(
+            let root = horizon_files::temp_dir().join(format!(
                 "horizon-emissive-where-{}-{}",
                 std::process::id(),
                 files.len()

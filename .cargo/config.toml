@@ -17,3 +17,8 @@ RUSTC_BOOTSTRAP = "1"
 
 [build]
 rustflags = ["-Zthreads=8"]
+
+# The browser build: wasm's default 1 MiB stack overflows while the game loads ("memory access out of bounds").
+# A target's rustflags replace [build]'s, so -Zthreads is repeated.
+[target.wasm32-unknown-unknown]
+rustflags = ["-Zthreads=8", "-Clink-arg=-zstack-size=16777216"]

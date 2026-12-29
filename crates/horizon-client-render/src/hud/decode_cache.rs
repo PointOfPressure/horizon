@@ -18,8 +18,8 @@ use std::{
         OnceLock,
         atomic::{AtomicU32, Ordering},
     },
-    time::{Duration, SystemTime},
-};
+    time::Duration};
+use std::time::SystemTime;
 
 const MAGIC: &[u8; 8] = b"HZIMG002";
 /// 8 magic, 4 width, 4 height, 32 checksum of the dimensions and packed pixels.

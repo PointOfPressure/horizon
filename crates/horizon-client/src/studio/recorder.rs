@@ -20,8 +20,8 @@ use std::{
         mpsc::{Receiver, SyncSender, TrySendError, sync_channel},
     },
     thread::{self, JoinHandle},
-    time::{Instant, SystemTime, UNIX_EPOCH},
 };
+use web_time::{Instant, SystemTime, UNIX_EPOCH};
 
 /// The id the recorded player's tab list entry has in a recording. The recorder's account id
 /// stays out of the file, and playback takes this id for the local player (their skin is the

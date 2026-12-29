@@ -151,15 +151,15 @@ fn convert<E: Entry>(
     fill: impl FnOnce(&mut UserList<E>, &str) -> Result<(), NoAnswer>,
 ) -> bool {
     let old = dir.join(old_name);
-    if !old.is_file() {
+    if !horizon_files::is_file(&old) {
         return true;
     }
-    if list.file.exists()
+    if horizon_files::exists(&list.file)
         && let Err(e) = list.load()
     {
         log::warn!("Could not load existing file {}: {e}", list.file.display());
     }
-    let text = match std::fs::read(&old) {
+    let text = match horizon_files::read(&old) {
         Ok(bytes) => read_utf8(&bytes),
         Err(e) => {
             log::warn!("Could not parse old {what} to convert it! {e}");
@@ -175,7 +175,7 @@ fn convert<E: Entry>(
         return false;
     }
     // Vanilla ignores a rename that fails; the write above is the conversion.
-    let _ = std::fs::rename(&old, dir.join(format!("{old_name}.converted")));
+    let _ = horizon_files::rename(&old, dir.join(format!("{old_name}.converted")));
     true
 }
 
@@ -328,7 +328,7 @@ fn convert_players_with(
     resolved: &mut Vec<NameAndId>,
 ) -> bool {
     let old_dir = world.join("players");
-    if !old_dir.is_dir() {
+    if !horizon_files::is_dir(&old_dir) {
         return true;
     }
     let new_dir = old_dir.join("data");
@@ -341,7 +341,7 @@ fn convert_players_with(
     // in any case; the name is what comes before those four characters. A
     // folder that can't be listed (vanilla's `null`, which it does not catch)
     // fails this try instead of passing as one with nothing to convert.
-    let entries = match std::fs::read_dir(&old_dir) {
+    let entries = match horizon_files::read_dir(&old_dir) {
         Ok(entries) => entries,
         Err(e) => return failed(format!("Could not list {}: {e}", old_dir.display())),
     };
@@ -402,15 +402,15 @@ fn move_player_file(old_dir: &Path, dir: &Path, old: &str, new: &str) -> Result<
             dir.file_name().unwrap_or_default().to_string_lossy()
         )
     };
-    if dir.exists() {
-        if !dir.is_dir() {
+    if horizon_files::exists(&dir) {
+        if !horizon_files::is_dir(&dir) {
             return Err(cant_create());
         }
-    } else if std::fs::create_dir_all(dir).is_err() {
+    } else if horizon_files::create_dir_all(dir).is_err() {
         return Err(cant_create());
     }
     // Java's renameTo, as a Linux server runs it: an existing file is replaced.
-    std::fs::rename(
+    horizon_files::rename(
         old_dir.join(format!("{old}.dat")),
         dir.join(format!("{new}.dat")),
     )
@@ -428,7 +428,7 @@ pub fn old_userlists_left_in(dir: &Path) -> Vec<&'static str> {
         OLD_WHITE_LIST,
     ]
     .into_iter()
-    .filter(|name| dir.join(name).is_file())
+    .filter(|name| horizon_files::is_file(&dir.join(name)))
     .collect()
 }
 

@@ -981,8 +981,8 @@ impl NativeEntity {
                 )
             }),
         };
-        let internal = pollster::block_on(internal.pop());
-        if let Some(e) = internal.or(pollster::block_on(validation.pop())) {
+        let internal = crate::gfx::scope_error(internal.pop(), "native_entity");
+        if let Some(e) = internal.or(crate::gfx::scope_error(validation.pop(), "native_entity")) {
             return Err(format!("{}: {e}", stage.file));
         }
         Ok(built)

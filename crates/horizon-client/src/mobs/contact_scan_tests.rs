@@ -8,7 +8,7 @@ use super::*;
 use crate::mobs::world::with_built_test_world;
 use horizon_world::registry::{BlockRegistry, BlockStateId};
 use std::sync::Arc;
-use std::time::Instant;
+use web_time::Instant;
 
 /// Every block one of the timed scans reacts to, kept out of the filler.
 const CONTACT_BLOCKS: &[&str] = &[

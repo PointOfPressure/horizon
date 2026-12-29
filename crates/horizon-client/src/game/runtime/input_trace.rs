@@ -12,11 +12,8 @@ use super::{Game, Screen};
 use horizon_client::{Result, keybinds};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::{
-    collections::VecDeque,
-    sync::mpsc::Sender,
-    time::{Duration, Instant},
-};
+use std::{collections::VecDeque, sync::mpsc::Sender, time::Duration};
+use web_time::Instant;
 use winit::{
     event::{ElementState, MouseScrollDelta, WindowEvent},
     keyboard::PhysicalKey,
@@ -440,7 +437,7 @@ impl Game<'_> {
         // A movement or key line is input as far as the AFK frame limiter goes (window.rs
         // `throttle_reason`), as a key press from the window would be.
         if is_input_command(line) {
-            self.last_input = std::time::Instant::now();
+            self.last_input = web_time::Instant::now();
         }
         if is_read_only(line) || is_session_command(line) {
             self.input_trace.agent_activity();

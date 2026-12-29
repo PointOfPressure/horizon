@@ -3,9 +3,9 @@
 //! (`creative-inventory.json`), a 9x5 scrolling grid and the search tab.
 use crate::{Result, enchant::Enchantments, items::ItemStack, lang, ui::EditBox};
 use serde_json::Value;
+use horizon_files as fs;
 use std::{
     collections::{HashMap, HashSet},
-    fs,
     hash::{BuildHasher, RandomState},
     path::Path,
     sync::{Arc, Mutex, OnceLock},
@@ -709,7 +709,7 @@ impl Creative {
     /// prepared before it fall back to `creative-tabs.json`'s item ids.
     pub fn load(root: &Path) -> Result<Self> {
         let path = root.join("creative-inventory.json");
-        let mut creative = if path.exists() {
+        let mut creative = if horizon_files::exists(&path) {
             let json: Value = serde_json::from_slice(&fs::read(path)?)?;
             if !json["tabs"].is_array() {
                 return Err("creative-inventory.json: missing tabs array".into());

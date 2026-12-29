@@ -53,7 +53,7 @@ struct Record {
 }
 
 fn read(dir: &Path) -> Record {
-    let text = std::fs::read_to_string(dir.join(FILE)).unwrap_or_default();
+    let text = horizon_files::read_to_string(dir.join(FILE)).unwrap_or_default();
     let field = |key: &str| {
         text.lines()
             .find_map(|line| GraphicsApi::from_name(line.strip_prefix(key)?))
@@ -72,7 +72,7 @@ fn write(dir: &Path, record: &Record) -> std::io::Result<()> {
             text += &format!("{key}:{}\n", api.name());
         }
     }
-    std::fs::write(dir.join(FILE), text)
+    horizon_files::write(dir.join(FILE), text)
 }
 
 /// Takes `chosen`, the API the settings in `dir` ask for, into this start. `last_finished`:
@@ -87,7 +87,7 @@ pub fn start(dir: &Path, chosen: GraphicsApi, last_finished: bool) -> Start {
         tried: chosen,
         previous: accepted,
     };
-    let unrecorded = !dir.join(FILE).exists();
+    let unrecorded = !horizon_files::exists(&dir.join(FILE));
     // A trial that crashed or hung goes back too, so it is looked at before `last_finished`.
     let on_trial = chosen != accepted && trying == Some(chosen);
     if unrecorded
@@ -126,7 +126,7 @@ pub fn picked(dir: &Path, chosen: GraphicsApi, running: GraphicsApi) {
     if record.picked == picked {
         return;
     }
-    if !dir.join(FILE).exists() {
+    if !horizon_files::exists(&dir.join(FILE)) {
         record.accepted = running;
     }
     record.picked = picked;

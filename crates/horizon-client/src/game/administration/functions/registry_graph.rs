@@ -209,7 +209,7 @@ impl ModData<'_> {
     }
 
     fn vanilla(&self, path: &str) -> Option<Value> {
-        serde_json::from_slice(&std::fs::read(self.root.join(path)).ok()?).ok()
+        serde_json::from_slice(&horizon_files::read(self.root.join(path)).ok()?).ok()
     }
 }
 

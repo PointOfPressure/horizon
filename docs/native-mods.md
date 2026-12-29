@@ -45,6 +45,16 @@ the portable record boundary, not Game death timing or loot behavior.
 
 Build the matching real guest and standard module, then run both selectors:
 
+## Web port additions for trait mods
+
+The web port adds interface sound helpers for trait mods (`Host`): `play_ui_sound(sound, volume, pitch)` plays a sound as the interface does, with no position (`SimpleSoundInstance.forUI`), on the client only; `selected_slot()` is the selected hotbar slot, 0 to 8; `local_player_name()` this client's player name.
+
+The web port adds client music helpers for trait mods (`Host`): `biome_here()` is the biome at the camera (`minecraft:forest`), None on the title screen; `music_playing()` the sound event of the song playing, None between songs; `music_stop()` stops it, and the next song comes after the usual delay; `music_play(sound)` stops it and plays a sound event at once in the music's slot.
+
+The web port adds `native_toast(title, message, title_rgb)`: a toast notification, the small panel that slides in from the top right and out again, in the style of the narrator's and the resource pack warnings'. The title is yellow (or `title_rgb`), the message an optional second line. It takes the first free of five slots (the rest wait), lasts as long as the Notification Time option says and plays the toast sounds; at most 16 wait, more are dropped. Client-side.
+
+The web port adds keybind readers and GUI drawing helpers for mods. `native_key_held(key)` says whether a key or mouse button is down (a key name as Controls stores it: `key.keyboard.left.shift`, `key.keyboard.z`, `key.mouse.left`; modifiers read the live modifier state, so they are right in a menu), `native_key_label(key)` is its name as Controls shows it, `native_modifiers()` gives shift, control, alt and super together, and `native_mod_key_label(mod_id, name, default)` is the label of the key the player chose for a mod's key. For drawing: `native_text_scaled(batch, text, at, scale, rgb, shadow)` (0.75 for small text), `native_nine_slice(batch, sprite, rect, argb)` (any `gui/sprites/` path or a mod's own `horizon/` atlas slot, drawn as its scaling says; false when unknown), `native_button(batch, rect, label, active, hovered)` (the vanilla button, so a mod's screen matches) and `native_item_stack_count(batch, stack, at, count_text)` (a stack with its own count text, empty to hide it). All client-side; they only read or draw.
+
 ```sh
 cargo build -p cargo-horizon-mod
 # From crates/horizon-mod-wasm/tests/fixture, with ROOT set to the repository:

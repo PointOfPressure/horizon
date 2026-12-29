@@ -2,7 +2,8 @@
 //! controllers do (`pads` reads them and carries out the `Effect`s). A controller is in one place
 //! (`Hold`), so it can't join twice, drive two players, or keep an offer once it has a player.
 use horizon_client::gamepad::Button;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 /// How long a controller's offer to join stays up.
 pub(super) const OFFER: Duration = Duration::from_secs(10);

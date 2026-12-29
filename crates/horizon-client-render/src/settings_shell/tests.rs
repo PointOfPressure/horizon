@@ -847,7 +847,8 @@ fn tab_highlight_slides_snapped_to_gui_pixels_and_settles() {
         hud_kit::motion::Clock,
         menu_style::{Surfaces, with_surfaces},
     };
-    use std::time::{Duration, Instant};
+    use std::time::Duration;
+    use web_time::Instant;
 
     with_surfaces(Surfaces::Flat, || {
         let s = Settings::default();

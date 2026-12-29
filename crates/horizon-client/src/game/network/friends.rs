@@ -12,7 +12,8 @@ use super::{Game, lan::LanSettings};
 use horizon_client::{Result, hud::HudBatch, lang, text::Text};
 use horizon_friends::{Host, HostConfig, HostEvent, PathMode, host::DEFAULT_PORT, reach, stun};
 use horizon_protocol::{GAME_VERSION, PROTOCOL_VERSION};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 #[path = "friends/screen.rs"]
 mod screen;
@@ -44,7 +45,7 @@ fn stun_servers() -> Vec<String> {
     if std::env::var_os("HORIZON_STUN_SERVERS").is_some() {
         return stun::servers_from_env();
     }
-    let dir = std::env::current_dir().unwrap_or_default();
+    let dir = horizon_files::current_dir().unwrap_or_default();
     match horizon_client::ui_theme::preference(&dir, "friendsStun") {
         Some(list) => stun::parse_servers(&list),
         None => stun::servers_from_env(),

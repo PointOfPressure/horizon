@@ -181,7 +181,7 @@ pub fn waveform(steps: &[(f32, f32, Duration)]) -> Vec<f32> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::time::Instant;
+    use web_time::Instant;
 
     /// An audio driver that hangs while the device opens holds up neither the start, nor the
     /// close, nor quitting, and the next output leaves the device alone until it is let go.

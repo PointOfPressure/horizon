@@ -87,8 +87,8 @@ use std::{
         Arc,
         atomic::{AtomicU8, Ordering},
     },
-    time::Instant,
 };
+use web_time::Instant;
 
 /// One section (`gpu_culling.wgsl`'s `Section`).
 #[repr(C)]
@@ -1157,9 +1157,9 @@ impl BoxTest {
                 cache: None,
             })
         });
-        let memory = pollster::block_on(memory.pop());
-        let internal = pollster::block_on(internal.pop());
-        let validation = pollster::block_on(validation.pop());
+        let memory = crate::gfx::scope_error(memory.pop(), "gpu");
+        let internal = crate::gfx::scope_error(internal.pop(), "gpu");
+        let validation = crate::gfx::scope_error(validation.pop(), "gpu");
         if let Some(e) = memory.or(internal).or(validation) {
             log::warn!("Horizon renderer: GPU culling's occlusion test unavailable ({e})");
             return None;
@@ -1340,9 +1340,9 @@ impl GpuCulling {
                 cache: None,
             })
         });
-        let memory = pollster::block_on(memory.pop());
-        let internal = pollster::block_on(internal.pop());
-        let validation = pollster::block_on(validation.pop());
+        let memory = crate::gfx::scope_error(memory.pop(), "gpu");
+        let internal = crate::gfx::scope_error(internal.pop(), "gpu");
+        let validation = crate::gfx::scope_error(validation.pop(), "gpu");
         if let Some(e) = memory.or(internal).or(validation) {
             log::warn!("Horizon renderer: GPU culling unavailable ({e})");
             return None;
@@ -4226,7 +4226,7 @@ struct Quad {
             // A world's peak: buffers grown past the sizes they were made at.
             assert_eq!(gpu.sections.reserve(device, sections * 8), Some(true));
             assert_eq!(gpu.updates.reserve(device, updates * 8), Some(true));
-            let end = std::time::Instant::now();
+            let end = web_time::Instant::now();
             gpu.records.insert(Record::new((1, 2, 3), 0, 0, 4, 0));
             gpu.fades.push(end, (1, 2, 3));
             gpu.pages.push((0, 0, 4));

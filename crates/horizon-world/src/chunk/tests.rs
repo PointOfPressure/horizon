@@ -638,7 +638,8 @@ fn lookups_do_not_revive_freed_palette_slots() {
 #[test]
 #[ignore = "microbenchmark; run with --ignored --nocapture"]
 fn benchmark_section_get_set() {
-    use std::{hint::black_box, time::Instant};
+    use std::{hint::black_box};
+    use web_time::Instant;
     const OPS: usize = 50_000;
     const ROUNDS: u32 = 51;
     let registry = benchmark_registry(32);
@@ -919,7 +920,7 @@ fn block_section_from_nbt_matches_set_replay() {
 #[ignore = "microbenchmark: cargo test --release -p horizon-world --lib chunk::tests::benchmark_block_section_from_nbt -- --ignored --nocapture"]
 fn benchmark_block_section_from_nbt() {
     use std::hint::black_box;
-    use std::time::Instant;
+    use web_time::Instant;
 
     const ROUNDS: u32 = 31;
     const ITERS: usize = 200;

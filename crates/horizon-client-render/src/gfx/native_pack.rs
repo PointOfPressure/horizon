@@ -52,8 +52,8 @@ pub(super) fn checked<T>(device: &wgpu::Device, create: impl FnOnce() -> T) -> R
     let validation = device.push_error_scope(wgpu::ErrorFilter::Validation);
     let internal = device.push_error_scope(wgpu::ErrorFilter::Internal);
     let value = crate::crash::contain(create);
-    let internal = pollster::block_on(internal.pop());
-    match pollster::block_on(validation.pop()).or(internal) {
+    let internal = crate::gfx::scope_error(internal.pop(), "native_pack");
+    match crate::gfx::scope_error(validation.pop(), "native_pack").or(internal) {
         Some(e) => {
             // The details are in the error's description or its sources.
             let mut message = match &e {
@@ -1499,7 +1499,7 @@ reads = ["hits"]
         assert!(error.starts_with("the shader compiler failed:"), "{error}");
         assert!(error.contains("test shader compiler"), "{error}");
         assert_eq!(super::checked(&device, || 42).unwrap(), 42);
-        assert!(pollster::block_on(outer.pop()).is_none());
+        assert!(crate::gfx::scope_error(outer.pop(), "native_pack").is_none());
     }
 
     /// The check passes 16 quarter-size `[[post]]` outputs and the pass that draws the picture
@@ -2506,7 +2506,7 @@ reads = ["hits"]
         }
         queue.submit([encoder.finish()]);
         device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
-        if let Some(e) = pollster::block_on(scope.pop()) {
+        if let Some(e) = crate::gfx::scope_error(scope.pop(), "gpu") {
             panic!("{e}");
         }
     }
@@ -2956,7 +2956,7 @@ reads = ["hits"]
                 }
             }
         }
-        if let Some(e) = pollster::block_on(scope.pop()) {
+        if let Some(e) = crate::gfx::scope_error(scope.pop(), "gpu") {
             panic!("{e}");
         }
     }

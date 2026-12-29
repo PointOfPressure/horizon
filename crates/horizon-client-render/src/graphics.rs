@@ -2,7 +2,11 @@
 //! `horizon-graphics.txt` next to `options.txt` so that file stays exactly
 //! vanilla's. Every default reproduces vanilla's rendering; only choices the
 //! player makes here depart from it.
-use std::{fs, path::Path};
+use horizon_files as fs;
+use std::{
+    path::Path,
+    sync::atomic::{AtomicU32, Ordering},
+};
 
 pub const FILE: &str = "horizon-graphics.txt";
 /// Written beside it before a window's HDR output is switched on, naming the graphics driver it
@@ -87,6 +91,40 @@ fn nits_setting(nits: u32) -> u32 {
     }
 }
 
+/// The graphics API the browser build opens: WebGPU, or WebGL 2 for browsers without it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WebBackend {
+    WebGpu,
+    WebGl,
+}
+/// 0 unset, 1 WebGPU, 2 WebGL.
+static WEB_BACKEND: AtomicU32 = AtomicU32::new(0);
+/// Sets the browser build's graphics API, before the renderer opens (the web crate).
+pub fn set_web_backend(backend: WebBackend) {
+    WEB_BACKEND.store(
+        match backend {
+            WebBackend::WebGpu => 1,
+            WebBackend::WebGl => 2,
+        },
+        Ordering::Relaxed,
+    );
+}
+/// The browser build's graphics API; `None` natively or before it is set.
+pub fn web_backend() -> Option<WebBackend> {
+    if !cfg!(all(target_arch = "wasm32", target_os = "unknown")) {
+        return None;
+    }
+    match WEB_BACKEND.load(Ordering::Relaxed) {
+        1 => Some(WebBackend::WebGpu),
+        2 => Some(WebBackend::WebGl),
+        _ => None,
+    }
+}
+/// Whether shader packs can run: they need compute and storage buffers, which the
+/// browser's WebGL 2 does not have. Always true natively.
+pub fn shader_packs_available() -> bool {
+    web_backend() != Some(WebBackend::WebGl)
+}
 /// Simple-level presets. `Custom` leaves every option as the player set it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Preset {
@@ -1252,7 +1290,7 @@ fn bool_text(v: bool) -> &'static str {
 }
 impl Graphics {
     pub fn load(dir: &Path) -> Self {
-        let mut g: Self = fs::read_to_string(dir.join(FILE))
+        let mut g: Self = horizon_files::read_to_string(dir.join(FILE))
             .map(|t| Self::parse(&t))
             .unwrap_or_default();
         let marker = dir.join(HDR_MARKER);
@@ -1616,6 +1654,10 @@ impl Graphics {
     /// the automatic one, which Battery Mode halves (`horizon_threads::sizing`). The
     /// pools take their size when they start.
     pub fn worker_threads(&self) -> usize {
+        // The browser has one thread and no way to spawn more.
+        if cfg!(all(target_arch = "wasm32", target_os = "unknown")) {
+            return 1;
+        }
         if self.workers > 0 {
             return self.workers as usize;
         }

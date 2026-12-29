@@ -236,7 +236,7 @@ impl CoreWater {
         // Every scope is popped, innermost first, whichever caught an error.
         let errors: Vec<wgpu::Error> = [oom, internal, validation]
             .into_iter()
-            .filter_map(|scope| pollster::block_on(scope.pop()))
+            .filter_map(|scope| crate::gfx::scope_error(scope.pop(), "core_water"))
             .collect();
         if let Some(error) = errors.first() {
             log::warn!(

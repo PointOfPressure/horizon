@@ -16,7 +16,8 @@ use horizon_shader_api::stages::{
     RAY_LIGHT_WORDS,
 };
 use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 use super::block_light::{SectionLights, SectionSources};
 use horizon_items::blocks::Fluid;

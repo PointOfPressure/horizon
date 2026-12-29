@@ -1,0 +1,16 @@
+[package]
+name = "horizon-entity-models"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version = "1.85"
+description = "Reads the entity model layers out of the player's own Minecraft client jar, on their device, by running the jar's model code in a small interpreter"
+
+[dependencies]
+# Math.sin and Math.cos as HotSpot computes them.
+horizon-core = { path = "../horizon-core" }
+# The jar's entries are deflated.
+miniz_oxide = "0.8.9"
+
+[lints]
+workspace = true

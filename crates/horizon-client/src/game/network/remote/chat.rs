@@ -131,8 +131,8 @@ impl Game<'_> {
         }
         // PlayerChatMessage.hasExpiredClient: MESSAGE_EXPIRES_AFTER_CLIENT is
         // the server's five minutes and two more.
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
+        let now = web_time::SystemTime::now()
+            .duration_since(web_time::UNIX_EPOCH)
             .map_or(0, |d| d.as_millis() as i64);
         let expired = now
             > timestamp.saturating_add(
@@ -397,8 +397,8 @@ mod tests {
             );
             let was_only = horizon_client::social::chat_friends_only();
             horizon_client::social::set_chat_friends_only(false);
-            let now_ms = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
+            let now_ms = web_time::SystemTime::now()
+                .duration_since(web_time::UNIX_EPOCH)
                 .map_or(0, |d| d.as_millis() as i64);
             let player_chat = |global_index: i32, content: &str| {
                 C::PlayerChat(play::PlayerChat {
@@ -510,8 +510,8 @@ mod tests {
             list(game);
             let was_only = horizon_client::social::chat_friends_only();
             horizon_client::social::set_chat_friends_only(false);
-            let now_ms = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
+            let now_ms = web_time::SystemTime::now()
+                .duration_since(web_time::UNIX_EPOCH)
                 .map_or(0, |d| d.as_millis() as i64);
             let player_chat = |global_index: i32, content: &str| {
                 C::PlayerChat(play::PlayerChat {
@@ -602,8 +602,8 @@ mod tests {
             list(game);
             let was_only = horizon_client::social::chat_friends_only();
             horizon_client::social::set_chat_friends_only(false);
-            let now_ms = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
+            let now_ms = web_time::SystemTime::now()
+                .duration_since(web_time::UNIX_EPOCH)
                 .map_or(0, |d| d.as_millis() as i64);
             let player_chat = |global_index: i32, content: &str| {
                 C::PlayerChat(play::PlayerChat {

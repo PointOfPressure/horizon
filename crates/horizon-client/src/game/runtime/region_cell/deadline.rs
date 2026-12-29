@@ -1,6 +1,7 @@
 //! The next deadline of a resident region, computed from its previous scheduled tick.
 use super::OVERLOADED;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 pub(super) fn next(
     previous: Option<Instant>,

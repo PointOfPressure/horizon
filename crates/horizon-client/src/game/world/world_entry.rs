@@ -362,7 +362,7 @@ impl Game<'_> {
         }
         self.perf.world_opening();
         if self.title.is_none() {
-            let saves = match std::env::current_dir() {
+            let saves = match horizon_files::current_dir() {
                 Ok(dir) => dir.join("saves"),
                 Err(error) => {
                     self.drop_world_entry(entry);
@@ -380,17 +380,31 @@ impl Game<'_> {
         Ok(None)
     }
 
+    /// Names the phase behind a slow frame's unattributed time: `?spikes=`
+    /// lists spans only, so a frame that blocks outside them has no name in the
+    /// log. Costs one clock read a phase.
+    pub(super) fn phase(&self, name: &str, started: web_time::Instant) {
+        let ms = started.elapsed().as_secs_f64() * 1000.0;
+        if ms >= 25.0 {
+            log::info!("Horizon: phase {name} took {ms:.1} ms");
+        }
+    }
+
     pub(super) fn resume_world_entry(&mut self) -> Result<()> {
+        let phase = web_time::Instant::now();
+        let started = self.poll_integrated_start();
+        self.phase("integrated_start", phase);
+        let phase = web_time::Instant::now();
         // A mod's read replay waiting here is told as failed before the error leaves; other
         // entries stay as they were.
-        if let Err(error) = self
-            .poll_integrated_start()
-            .and_then(|()| self.poll_world_rest())
-        {
+        if let Err(error) = started.and_then(|()| self.poll_world_rest()) {
             self.displace_pending_replay(mod_api::ReplayError::Unavailable);
             return Err(error);
         }
+        self.phase("world_rest", phase);
+        let phase = web_time::Instant::now();
         self.poll_world_creation();
+        self.phase("world_creation", phase);
         if self.rest_loader.is_some() {
             return Ok(());
         }
@@ -410,6 +424,7 @@ impl Game<'_> {
         if std::mem::take(&mut self.pending_pack_reload) {
             self.reload_packs();
         }
+        let entry_phase = web_time::Instant::now();
         // Before the entry takes the title, and the answer on it, away.
         self.answer_graphics_api();
         if self.graphics_api_shown() {
@@ -466,6 +481,7 @@ impl Game<'_> {
             }
             None => {}
         }
+        self.phase("world_entry", entry_phase);
         Ok(())
     }
 
@@ -499,35 +515,69 @@ impl Game<'_> {
             let data_source = self.pack.data_changes.clone();
             let data_pack_validation_failed =
                 horizon_client::lang::get("dataPack.validation.failed");
-            let job = horizon_guest_stack::builder()
-                .name("world-creation".into())
-                .spawn(move || {
+            let read = move || {
                     overrides
                         .validate_fill_layers(registry)
                         .map_err(|e| format!("{data_pack_validation_failed}: {e}"))?;
-                    horizon_client::vanillagen::shared_data_from(
-                        &dir,
-                        &overrides,
-                        registry,
-                        &data_source,
-                    )
-                    .map(|_| ())
+                horizon_client::vanillagen::shared_data_from(
+                    &dir,
+                    &overrides,
+                    registry,
+                    &data_source,
+                )
+                .map(|_| ())
                     .map_err(|e| e.to_string())
-                });
-            match job {
-                Ok(job) => self.creation_job = Some(job),
-                Err(error) => {
-                    log::warn!("Horizon: world creation worker could not start: {error}");
-                    if let Some(title) = self.title.as_mut() {
-                        title.finish_preparing();
-                        title.failed(format!(
-                            "{}: {error}",
-                            horizon_client::lang::get("createWorld.preparing")
-                        ));
+            };
+            // The browser has no worker thread: the read runs here, then the
+            // create screen opens (a short pause, as the loading screen says).
+            // Without this the preparing flag never cleared and "Create New
+            // World" from a populated list did nothing.
+            #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+            {
+                // `Create` drew nothing yet: the title screens became
+                // `createWorld.preparing` during this frame's input. End the
+                // poll so the frame is presented (panorama, text, timer) and
+                // the read starts on the next one; otherwise the browser shows
+                // a dead click for the whole read.
+                if !self.creation_paint {
+                    self.creation_paint = true;
+                    return;
+                }
+                let phase = web_time::Instant::now();
+                let outcome = read();
+                self.phase("worldgen_read", phase);
+                self.creation_paint = false;
+                if let Some(title) = self.title.as_mut() {
+                    match outcome {
+                        Ok(()) => title.finish_preparing(),
+                        Err(e) => {
+                            log::warn!("Horizon: preparing world creation failed: {e}");
+                            title.finish_preparing();
+                        }
                     }
                 }
+                return;
             }
-            return;
+            #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+            {
+                let job = horizon_guest_stack::builder()
+                    .name("world-creation".into())
+                    .spawn(read);
+                match job {
+                    Ok(job) => self.creation_job = Some(job),
+                    Err(error) => {
+                        log::warn!("Horizon: world creation worker could not start: {error}");
+                        if let Some(title) = self.title.as_mut() {
+                            title.finish_preparing();
+                            title.failed(format!(
+                                "{}: {error}",
+                                horizon_client::lang::get("createWorld.preparing")
+                            ));
+                        }
+                    }
+                }
+                return;
+            }
         }
         if !self
             .creation_job
@@ -1297,7 +1347,7 @@ impl Game<'_> {
             while self.rest_loader.is_some() {
                 self.poll_world_rest()?;
                 if self.rest_loader.is_some() {
-                    std::thread::sleep(Duration::from_millis(10));
+                    horizon_threads::sleep(Duration::from_millis(10));
                 }
             }
             log::info!(

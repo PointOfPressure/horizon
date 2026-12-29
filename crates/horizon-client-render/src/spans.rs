@@ -2,8 +2,9 @@
 use std::{
     cell::{Cell, RefCell},
     sync::atomic::{AtomicBool, Ordering},
-    time::{Duration, Instant},
+    time::Duration,
 };
+use web_time::Instant;
 
 static ENABLED: AtomicBool = AtomicBool::new(false);
 /// Whether spans recorded for every thread also read the thread's CPU clock (two syscalls a span).
@@ -96,6 +97,19 @@ fn cpu_if_enabled() -> Option<Duration> {
     } else {
         None
     }
+}
+/// A page's `?spikes=MS` (the browser has no `HORIZON_SPIKES`): the game reads it
+/// when it starts. 0 bits: not asked for.
+static REQUESTED: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+pub fn request_spikes(ms: Option<f32>) {
+    REQUESTED.store(
+        ms.map_or(0, |ms| ms.max(0.0).to_bits() | 1 << 31),
+        Ordering::Relaxed,
+    );
+}
+pub fn requested_spikes() -> Option<f32> {
+    let bits = REQUESTED.load(Ordering::Relaxed);
+    (bits & 1 << 31 != 0).then(|| f32::from_bits(bits & !(1 << 31)))
 }
 /// Run `f`, recording its duration under `name` when spans are enabled.
 #[inline]
@@ -368,8 +382,9 @@ pub mod timeline {
             Arc, Mutex, PoisonError,
             atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering},
         },
-        time::{Duration, Instant},
+        time::Duration,
     };
+    use web_time::Instant;
 
     /// The most spans a thread holds between two drains; a thread that records more drops them.
     const THREAD_EVENTS_MAX: usize = 1 << 18;
@@ -579,11 +594,11 @@ pub mod startup {
             Mutex, OnceLock,
             atomic::{AtomicBool, AtomicU32, Ordering},
         },
-        time::Instant,
     };
+    use web_time::Instant;
 
     static ON: AtomicBool = AtomicBool::new(false);
-    static SINK: OnceLock<Option<Mutex<std::fs::File>>> = OnceLock::new();
+    static SINK: OnceLock<Option<Mutex<horizon_files::File>>> = OnceLock::new();
     static ORIGIN: OnceLock<Instant> = OnceLock::new();
     static NEXT_THREAD: AtomicU32 = AtomicU32::new(1);
     thread_local! {
@@ -605,13 +620,13 @@ pub mod startup {
                     .replace("{pid}", &std::process::id().to_string())
                     .into();
             }
-            std::fs::File::create(&path).ok().map(Mutex::new)
+            horizon_files::File::create(&path).ok().map(Mutex::new)
         });
         ON.store(sink.is_some(), Ordering::Relaxed);
         if sink.is_some() {
             // Places this trace's times on the wall clock, beside another process's.
-            let unix = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
+            let unix = web_time::SystemTime::now()
+                .duration_since(web_time::UNIX_EPOCH)
                 .unwrap_or_default()
                 .saturating_sub(origin.elapsed());
             write(format_args!(
@@ -1188,7 +1203,7 @@ mod tests {
         off.lap("unseen");
         super::enable(true);
         let mut laps = super::laps();
-        std::thread::sleep(std::time::Duration::from_millis(2));
+        horizon_threads::sleep(std::time::Duration::from_millis(2));
         laps.lap("first");
         laps.lap("second");
         super::enable(false);
@@ -1263,12 +1278,12 @@ mod tests {
     #[test]
     fn thread_cpu_counts_work_not_sleep() {
         let start = super::thread_cpu().unwrap();
-        std::thread::sleep(std::time::Duration::from_millis(50));
+        horizon_threads::sleep(std::time::Duration::from_millis(50));
         let slept = super::thread_cpu().unwrap() - start;
         // Busy until the clock shows 10 ms of work (a loaded machine gives
         // the thread less than its wall time).
         let mut x = 0u64;
-        let busy = std::time::Instant::now();
+        let busy = web_time::Instant::now();
         let worked = loop {
             x = std::hint::black_box(x.wrapping_mul(31).wrapping_add(7));
             let worked = super::thread_cpu().unwrap() - start - slept;
@@ -1283,7 +1298,8 @@ mod tests {
     #[test]
     fn a_span_never_ends_after_the_one_it_ran_inside() {
         use super::timeline;
-        use std::time::{Duration, Instant};
+        use std::time::Duration;
+        use web_time::Instant;
         let _switch = spans_switch();
         let origin = Instant::now();
         assert!(timeline::start(origin));
@@ -1320,7 +1336,8 @@ mod tests {
     fn the_timeline_keeps_each_threads_spans_with_their_depth_and_place_in_time() {
         use super::timeline;
         use std::sync::{Arc, Barrier};
-        use std::time::{Duration, Instant};
+        use std::time::Duration;
+        use web_time::Instant;
         let _switch = spans_switch();
         assert!(timeline::start(Instant::now()));
         assert!(
@@ -1391,7 +1408,7 @@ mod tests {
     #[test]
     fn a_timeline_holds_one_budget_of_spans_and_threads_for_the_whole_capture() {
         use super::timeline;
-        use std::time::Instant;
+        use web_time::Instant;
         let _switch = spans_switch();
         assert!(timeline::start(Instant::now()));
         let record = |name: String, spans: usize| {

@@ -3,10 +3,8 @@ use super::{
 };
 use crate::auth::{self, AuthSession};
 use serde_json::{Value, json};
-use std::{
-    sync::Arc,
-    time::{Duration, Instant},
-};
+use std::{sync::Arc, time::Duration};
+use web_time::Instant;
 
 /// `MinecraftServicesFriendsService`: the HTTP client and its caches.
 #[derive(Default)]

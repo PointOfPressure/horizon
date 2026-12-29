@@ -26,7 +26,7 @@ fn an_activated_vault_streams_towards_every_tracked_connected_player_in_range() 
         None,
         &root,
         &settings,
-        std::time::Instant::now(),
+        web_time::Instant::now(),
         false,
         ExecutionRole::IntegratedServer,
         &Progress::new(),

@@ -7,7 +7,7 @@ use super::{StickScrolled, list_amount};
 use horizon_client::gamepad::Button;
 use horizon_client::widgets::{self, Target};
 use mod_api::ScreenAction;
-use std::time::Instant;
+use web_time::Instant;
 use winit::{
     event::{DeviceId, ElementState, MouseButton, MouseScrollDelta, TouchPhase, WindowEvent},
     keyboard::KeyCode,

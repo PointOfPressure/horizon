@@ -4,7 +4,8 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::mpsc::RecvTimeoutError;
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 use horizon_bench::{Frames, Report};
 use serde::{Deserialize, Serialize};

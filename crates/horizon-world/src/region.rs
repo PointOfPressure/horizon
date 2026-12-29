@@ -3,9 +3,9 @@
 //! Exports never overwrite a file: use a separate directory for offline
 //! edits and copied .mcc data.
 use horizon_core::position::ChunkPos;
+use horizon_files::{self as fs, File, OpenOptions};
 use std::{
     cell::RefCell,
-    fs::{self, File, OpenOptions},
     io::{self, Read, Seek, SeekFrom, Write},
     ops::DerefMut,
     path::{Path, PathBuf},
@@ -130,7 +130,7 @@ impl Disk {
 impl Read for Disk {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         match self {
-            Self::File(file) => file.read(buf),
+            Self::File(file) => (&**file).read(buf),
             #[cfg(test)]
             Self::Sim(sim) => sim.read(buf),
         }
@@ -155,8 +155,8 @@ impl Disk {
                 }
                 #[cfg(not(any(unix, windows)))]
                 {
-                    file.seek(SeekFrom::Start(offset))?;
-                    file.read(buf)
+                    (&**file).seek(SeekFrom::Start(offset))?;
+                    (&**file).read(buf)
                 }
             }
             #[cfg(test)]
@@ -188,14 +188,14 @@ impl Disk {
 impl Write for Disk {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
         match self {
-            Self::File(file) => file.write(buf),
+            Self::File(file) => (&**file).write(buf),
             #[cfg(test)]
             Self::Sim(sim) => sim.write(buf),
         }
     }
     fn flush(&mut self) -> io::Result<()> {
         match self {
-            Self::File(file) => file.flush(),
+            Self::File(file) => (&**file).flush(),
             #[cfg(test)]
             Self::Sim(_) => Ok(()),
         }
@@ -204,7 +204,7 @@ impl Write for Disk {
 impl Seek for Disk {
     fn seek(&mut self, pos: SeekFrom) -> io::Result<u64> {
         match self {
-            Self::File(file) => file.seek(pos),
+            Self::File(file) => (&**file).seek(pos),
             #[cfg(test)]
             Self::Sim(sim) => sim.seek(pos),
         }
@@ -558,7 +558,7 @@ fn read_record(
         // data only warns; and a stub whose file is gone is a chunk that is
         // not there (`null`), not a damaged one.
         let path = external_path(directory, chunk);
-        match fs::metadata(&path) {
+        match horizon_files::metadata(&path) {
             Ok(meta) if !meta.is_file() => return Ok(None),
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
             Err(error) => return Err(error),
@@ -640,7 +640,7 @@ fn new_names() -> std::sync::MutexGuard<'static, BTreeSet<PathBuf>> {
     NEW_NAMES.lock().unwrap_or_else(|e| e.into_inner())
 }
 fn remove_if_exists(path: &Path) -> io::Result<()> {
-    match fs::remove_file(path) {
+    match horizon_files::remove_file(path) {
         Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
         _ => Ok(()),
     }
@@ -668,7 +668,7 @@ impl RegionFile {
             } else {
                 root
             };
-            root != dimension && !root.canonicalize().is_ok_and(|root| root == dimension)
+            root != dimension && !horizon_files::canonicalize(&root).is_ok_and(|root| root == dimension)
         });
     }
 
@@ -1222,6 +1222,8 @@ impl RegionFile {
         if self.header_staged {
             self.commit_unfinished = Some(Commit::Flush);
             self.write_header()?;
+            // In a browser this puts the bytes in the page's files.
+            self.file.flush()?;
             self.header_written();
         }
         self.remove_unused_externals()
@@ -1544,7 +1546,7 @@ impl RegionWriter {
     pub fn create(destination: impl AsRef<Path>) -> io::Result<Self> {
         let destination = destination.as_ref().to_owned();
         let position = position_from_path(&destination)?;
-        if destination.try_exists()? {
+        if horizon_files::try_exists(&destination)? {
             return Err(io::Error::new(
                 io::ErrorKind::AlreadyExists,
                 "destination region already exists",

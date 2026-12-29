@@ -69,7 +69,7 @@ pub(in crate::game) fn entity_type_rows(root: &Path) -> Arc<EntityTypeRows> {
     if let Some((_, rows)) = cache.iter().find(|(cached, _)| cached == root) {
         return rows.clone();
     }
-    let bytes = std::fs::read(root.join("entity-types.json")).unwrap_or_default();
+    let bytes = horizon_files::read(root.join("entity-types.json")).unwrap_or_default();
     let rows = Arc::new(EntityTypeRows::parse(&bytes));
     cache.push((root.to_owned(), rows.clone()));
     rows

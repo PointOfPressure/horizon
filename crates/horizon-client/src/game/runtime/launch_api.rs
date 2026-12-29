@@ -362,8 +362,8 @@ mod tests {
     fn game_uses_the_command_selection_context() {
         use horizon_mod_package::selection::{LaunchArguments, content_packages};
         use std::{collections::BTreeSet, fs, process::Command};
-        let nonce = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
+        let nonce = web_time::SystemTime::now()
+            .duration_since(web_time::UNIX_EPOCH)
             .unwrap()
             .as_nanos();
         let root =
@@ -509,9 +509,9 @@ mod tests {
             .join("docs/api/launch-reference.md");
         let want = markdown();
         if std::env::var_os("HORIZON_WRITE_DOCS").is_some() {
-            std::fs::write(&path, &want).unwrap();
+            horizon_files::write(&path, &want).unwrap();
         }
-        let have = std::fs::read_to_string(&path)
+        let have = horizon_files::read_to_string(&path)
             .unwrap_or_default()
             .replace("\r\n", "\n");
         assert!(

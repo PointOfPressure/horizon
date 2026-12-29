@@ -29,9 +29,9 @@ impl Game<'_> {
     pub(super) fn apply_mouse_look(&mut self) {
         let mut look = self.look_options();
         let time = self.started.elapsed().as_secs_f64();
-        let pointer = self.captured || self.agent_pointer;
+        let pointer = self.captured || self.agent_pointer || self.touch_on();
         let grabbed = pointer && self.screen == Screen::Playing && self.player.is_some();
-        let active = self.focused || self.agent_pointer;
+        let active = self.focused || self.agent_pointer || self.touch_on();
         if active
             && grabbed
             && mod_api::__private::listened(mod_api::HookId::CalculatePlayerTurn)
@@ -290,7 +290,9 @@ impl Game<'_> {
             let _ = window.set_cursor_position(centre);
         };
         let was_grabbed = self.captured;
-        if self.internal_grab() {
+        if self.internal_grab() || self.touch_on() {
+            // Touch controls turn the view with the overlay's drags: the pointer is never
+            // locked (a locked pointer also reports every touch at the screen's centre).
             // Its grab is internal (an agent turns the view with `mouse-move`). A grab the
             // window already held when a scripted run began stays the system's until the
             // run ends (`settle_after_run`).
@@ -574,7 +576,8 @@ impl Game<'_> {
         }
         // Outside a run, a window whose grab is the system's holds it exactly while the game
         // has it grabbed; only a run leaves the two apart.
-        if !self.internal_grab() && self.captured != self.capture_mode.is_some() {
+        // Touch controls never hold a system grab.
+        if !self.internal_grab() && !self.touch_on() && self.captured != self.capture_mode.is_some() {
             let grab = self.captured;
             self.captured = self.capture_mode.is_some();
             self.capture(grab);
@@ -762,7 +765,7 @@ mod tests {
     #[ignore = "daily"]
     fn android_suspend_pauses_an_eligible_world_without_waiting_for_a_frame() {
         use super::{PlayerMotion, Screen, Vec3};
-        use std::time::Instant;
+        use web_time::Instant;
 
         crate::game::native_entity_refs::tests::with_client_game(|game| {
             game.title = None;

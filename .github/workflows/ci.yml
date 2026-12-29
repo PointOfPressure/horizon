@@ -13,7 +13,7 @@ name: checks
 # never start this workflow. See docs/release-flow.md.
 on:
   push:
-    branches: [main]
+    branches: [main, browser-port]
   pull_request:
     types: [opened, synchronize, reopened]
   # The merge queue: main plus the queued pull requests ahead, checked as main's pushes are (the whole workspace, the

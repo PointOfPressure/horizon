@@ -422,6 +422,16 @@ pub(super) fn areas_source(root: &Path) -> Result<String, String> {
 pub(crate) mod access_refusals;
 /// Generate every area impl explicitly. Full-path calls plus a hard recursion lint
 /// refuse a missing inherent implementation instead of inheriting a trait default.
+/// A method's `cfg`s, repeated on its forwarder: a trait method left out of a
+/// target (the browser's build has no mod clipboard) has no forwarder there.
+fn cfg_attrs(attrs: &[syn::Attribute]) -> String {
+    attrs
+        .iter()
+        .filter(|a| a.path().is_ident("cfg"))
+        .map(|a| format!("{}\n", a.to_token_stream()))
+        .collect()
+}
+
 pub(super) fn game_forwarders(root: &Path) -> Result<String, String> {
     let refusals = access_refusals::access_refusals(root)?;
     let mut code = String::from(
@@ -593,7 +603,8 @@ pub(super) fn game_forwarders(root: &Path) -> Result<String, String> {
                         "mod_api::__private::check_access({name:?}, mod_api::__private::LoadAccess::{level});"
                     )
                 };
-                code.push_str(&format!("{sig} {{ {access} {setup} {call} }}\n"));
+                let cfg = cfg_attrs(&entry.attrs);
+                code.push_str(&format!("{cfg}{sig} {{ {access} {setup} {call} }}\n"));
             }
             code.push_str("}\n");
             if matches!(tier, Tier::Host | Tier::Backend | Tier::ClientBackend) {
@@ -602,6 +613,7 @@ pub(super) fn game_forwarders(root: &Path) -> Result<String, String> {
                 for entry in entries {
                     let name = &entry.name;
                     let sig = entry.sig.to_token_stream();
+                    code.push_str(&cfg_attrs(&entry.attrs));
                     if entry
                         .sig
                         .receiver()

@@ -140,8 +140,8 @@ mod tests {
     /// A 16x16 image of one colour, `shade` its red (images of different shades never share a
     /// sprite layer).
     fn png(path: &Path, shade: u8) {
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        let file = std::io::BufWriter::new(std::fs::File::create(path).unwrap());
+        horizon_files::create_dir_all(path.parent().unwrap()).unwrap();
+        let file = std::io::BufWriter::new(horizon_files::File::create(path).unwrap());
         let mut encoder = png::Encoder::new(file, 16, 16);
         encoder.set_color(png::ColorType::Rgba);
         encoder.set_depth(png::BitDepth::Eight);
@@ -152,9 +152,9 @@ mod tests {
 
     #[test]
     fn optifine_overlays_pair_with_their_loaded_blocks() {
-        let root =
-            std::env::temp_dir().join(format!("horizon-block-emissive-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
+        let root = horizon_files::temp_dir()
+            .join(format!("horizon-block-emissive-{}", std::process::id()));
+        let _ = horizon_files::remove_dir_all(&root);
         let block = root.join("assets/minecraft/textures/block");
         let names = [
             "stone",
@@ -173,7 +173,7 @@ mod tests {
         png(&block.join("diorite.png"), 6 * 20);
         png(&block.join("diorite_e.png"), 200);
         // A broken overlay: skipped, not drawn as the missing texture.
-        std::fs::write(block.join("granite_e.png"), b"not a png").unwrap();
+        horizon_files::write(block.join("granite_e.png"), b"not a png").unwrap();
         png(&root.join("assets/minecraft/textures/item/stick.png"), 210);
         png(
             &root.join("assets/minecraft/textures/item/stick_e.png"),
@@ -244,7 +244,7 @@ mod tests {
                 ),
             ]
         );
-        std::fs::remove_dir_all(&root).unwrap();
+        horizon_files::remove_dir_all(&root).unwrap();
     }
 
     #[test]

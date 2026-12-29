@@ -756,7 +756,7 @@ impl Game<'_> {
             .map_err(|e| TransferError::Store(e.to_string()))?;
         // The tombstone this commit leaves holds the carrier from coming
         // back until a later open finds the file durably gone.
-        if let Err(error) = std::fs::remove_file(store.carrier_path(uuid, generation)) {
+        if let Err(error) = horizon_files::remove_file(store.carrier_path(uuid, generation)) {
             log::warn!("carrier file removal deferred: {error}");
         }
         // Only tombstones eligible at the actual world open may clear.
@@ -872,7 +872,7 @@ impl Game<'_> {
     /// finished recovers before the first tick and any player. A
     /// refusal fails the open, and no save runs after it.
     pub(in crate::game) fn carrier_world_opened(&mut self) -> crate::Result<()> {
-        self.world.carrier_data_existed_at_open = self.world_root.join("data").is_dir();
+        self.world.carrier_data_existed_at_open = horizon_files::is_dir(&self.world_root.join("data"));
         self.carrier_retention_snapshot = match Store::open(&self.world_root) {
             Ok(crate::carrier_store::Opened::Live(store)) => store.retention_snapshot(),
             Ok(crate::carrier_store::Opened::NeverUsed) => Vec::new(),

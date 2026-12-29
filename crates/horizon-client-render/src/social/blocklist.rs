@@ -14,8 +14,8 @@ use crate::auth;
 use std::{
     collections::HashSet,
     sync::{LazyLock, Mutex},
-    time::{Duration, Instant},
-};
+    time::Duration};
+use web_time::Instant;
 
 /// `MinecraftServicesUserApiService.REQUEST_COOLDOWN_SECONDS`: one
 /// `getBlocklist` request may start every two minutes.

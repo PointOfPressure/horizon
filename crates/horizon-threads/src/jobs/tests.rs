@@ -9,7 +9,7 @@ fn all_worker_spawn_failures_refuse_the_pool() {
 use super::*;
 use std::collections::VecDeque;
 use std::sync::mpsc;
-use std::time::Instant;
+use web_time::Instant;
 
 /// Jobs with fixed ranks; each records its name when it runs.
 struct Fixed {
@@ -563,4 +563,21 @@ fn quiet_source_scan_is_throttled() {
     );
     release_quiet_sources(&pool.inner, scan + pool.inner.quiet_check_nanos);
     assert!(second.0.load(Ordering::SeqCst));
+}
+
+#[test]
+fn a_pages_frame_runs_out_of_inline_time_and_a_waiting_loop_still_moves() {
+    let frame = InlineFrame::new();
+    let allowance = Duration::from_millis(8);
+    assert_eq!(frame.take(allowance), Some(allowance));
+    frame.spend(Duration::from_millis(3));
+    assert_eq!(frame.take(allowance), Some(Duration::from_millis(5)));
+    frame.spend(Duration::from_millis(200));
+    for _ in 1..InlineFrame::PATIENCE {
+        assert_eq!(frame.take(allowance), None);
+    }
+    // One job (no time to fill) for a caller that keeps asking.
+    assert_eq!(frame.take(allowance), Some(Duration::ZERO));
+    frame.begin();
+    assert_eq!(frame.take(allowance), Some(allowance));
 }

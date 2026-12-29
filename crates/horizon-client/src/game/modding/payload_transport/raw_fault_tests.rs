@@ -11,8 +11,8 @@ use mod_api::{
 };
 use std::{
     sync::{Arc, Mutex},
-    time::{Duration, Instant},
-};
+    time::Duration};
+use web_time::Instant;
 
 const NAME: &str = "game::payload_transport::raw_fault_tests::a_failing_raw_handler_rolls_back_alone_and_the_next_one_commits";
 const CHANNEL: &str = "faultprobe:message";

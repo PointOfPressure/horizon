@@ -145,8 +145,8 @@ mod tests {
     };
     use std::{
         sync::mpsc::Receiver,
-        time::{Duration, Instant},
-    };
+        time::Duration};
+    use web_time::Instant;
 
     fn in_mod(id: &'static str) -> ModGuard {
         mod_platform::content::crash::enter_native_mod(ModCall {

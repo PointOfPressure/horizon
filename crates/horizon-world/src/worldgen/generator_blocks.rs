@@ -13,7 +13,6 @@ use crate::{
 use serde_json::Value;
 use std::{
     collections::{BTreeMap, BTreeSet},
-    fs,
     path::Path,
     sync::Arc,
 };
@@ -125,6 +124,20 @@ fn read_tables(
         BlockTableFile::open(&dir.join(name), registry)
             .map_err(|e| resource(format!("{name}: {e}")))
     };
+    // A browser has no threads: the tables read one after the other.
+    #[cfg(target_arch = "wasm32")]
+    {
+        let support =
+            BlockSupportRegistry::from_table(read("cached-support.nbt")?.table("support")?)?;
+        let collisions =
+            CachedCollisionRegistry::from_table(read("cached-collision.nbt")?.table("collision")?)?;
+        let properties = BlockPropertiesRegistry::from_table(
+            read("block-properties.nbt")?.table("block property")?,
+            &collisions,
+        )?;
+        Ok((collisions, properties, Arc::new(support)))
+    }
+    #[cfg(not(target_arch = "wasm32"))]
     std::thread::scope(|scope| {
         let support = scope.spawn(|| -> Result<_, GeneratorError> {
             Ok(BlockSupportRegistry::from_table(
@@ -157,11 +170,13 @@ impl BlockBehavior {
         fluid_tags: &BTreeMap<String, Vec<String>>,
         asks_their_ground: BTreeSet<BlockStateId>,
     ) -> Result<Option<Self>, GeneratorError> {
-        if !dir.join("block-properties.nbt").exists() {
+        if !horizon_files::exists(dir.join("block-properties.nbt")) {
             return Ok(None);
         }
         let json = |name: &str| -> Result<Value, GeneratorError> {
-            Ok(serde_json::from_str(&fs::read_to_string(dir.join(name))?)?)
+            Ok(serde_json::from_str(&horizon_files::read_to_string(
+                dir.join(name),
+            )?)?)
         };
         let (collisions, properties, support) = match snapshot::read(dir, registry) {
             Some(tables) => tables,

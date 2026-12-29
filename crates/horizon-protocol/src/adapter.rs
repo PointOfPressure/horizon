@@ -173,6 +173,31 @@ impl ServerVersion {
         }
     }
 
+    /// The version a release name stands for, as a server list or a launcher shows it: the releases that
+    /// share a protocol share a version (26.1.1 is 26.1, 1.21.9 is 1.21.10). `None` for a release Horizon
+    /// cannot translate.
+    pub fn from_name(name: &str) -> Option<Self> {
+        match name.trim() {
+            n if n == crate::GAME_VERSION => Some(Self::Current),
+            "26.4" => Some(Self::V26_4),
+            "26.3" => Some(Self::V26_3),
+            "26.2" => Some(Self::V26_2),
+            "26.1" | "26.1.1" | "26.1.2" => Some(Self::V26_1),
+            "1.21.11" => Some(Self::V1_21_11),
+            "1.21.9" | "1.21.10" => Some(Self::V1_21_10),
+            "1.21.7" | "1.21.8" => Some(Self::V1_21_8),
+            "1.21.6" => Some(Self::V1_21_6),
+            "1.21.5" => Some(Self::V1_21_5),
+            "1.21.4" => Some(Self::V1_21_4),
+            "1.21.2" | "1.21.3" => Some(Self::V1_21_3),
+            "1.21" | "1.21.1" => Some(Self::V1_21_1),
+            "1.20.5" | "1.20.6" => Some(Self::V1_20_6),
+            "1.20.3" | "1.20.4" => Some(Self::V1_20_3),
+            "1.20.2" => Some(Self::V1_20_2),
+            _ => None,
+        }
+    }
+
     /// The version a server's status reports by its protocol number.
     pub fn from_protocol(protocol: i32) -> Option<Self> {
         Self::ALL.into_iter().find(|v| v.protocol() == protocol)

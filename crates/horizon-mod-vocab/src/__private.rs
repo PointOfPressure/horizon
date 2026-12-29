@@ -110,6 +110,16 @@ pub fn install(mods: Mods) {
     crate::install(mods);
 }
 
+/// [`install`] when something other than `entry::main_with` starts the game (the browser's
+/// client does). False when some were installed already: the first list stays.
+pub fn try_install(mods: Mods) -> bool {
+    if crate::runtime::installed().is_some() {
+        return false;
+    }
+    crate::install(mods);
+    true
+}
+
 /// Whether an installed mod subscribes to `hook`.
 #[inline]
 pub fn listened(hook: HookId) -> bool {

@@ -4,14 +4,14 @@
 //! batch at a time on a thread of its own, every download logged in
 //! `downloads/log.json`, and the cache cut to its 20 newest files on start.
 use super::{Batch, Request};
+use horizon_files as fs;
 use sha1::{Digest, Sha1};
 use std::{
-    fs,
     io::{self, Read, Write},
     path::{Path, PathBuf},
     sync::mpsc::{Receiver, Sender, channel},
-    time::SystemTime,
 };
+use web_time::SystemTime;
 
 /// `DownloadedPackSource`'s MAX_PACK_SIZE_BYTES (250 MiB).
 pub const MAX_SIZE: u64 = 262_144_000;
@@ -121,7 +121,7 @@ fn run(
             entry.push(("hash", sha1.as_str().into()));
         }
         entry.push(match &result {
-            Ok(path) => match fs::metadata(path) {
+            Ok(path) => match horizon_files::metadata(path) {
                 Ok(meta) => {
                     let name = path.strip_prefix(dir).unwrap_or(path);
                     let name = name.to_string_lossy().replace('\\', "/");
@@ -172,7 +172,7 @@ fn append_log(path: &Path, entry: &[(&str, serde_json::Value)]) -> io::Result<()
 
 fn sha1_of(path: &Path) -> io::Result<String> {
     let mut hasher = Sha1::new();
-    io::copy(&mut fs::File::open(path)?, &mut hasher)?;
+    io::copy(&mut horizon_files::File::open(path)?, &mut hasher)?;
     Ok(hex(&hasher.finalize()))
 }
 fn hex(bytes: &[u8]) -> String {
@@ -180,7 +180,7 @@ fn hex(bytes: &[u8]) -> String {
 }
 /// `checkExistingFile`: the file is there with that hash.
 fn matches(path: &Path, sha1: &str) -> bool {
-    path.exists() && sha1_of(path).is_ok_and(|actual| actual == sha1)
+    horizon_files::exists(path) && sha1_of(path).is_ok_and(|actual| actual == sha1)
 }
 /// `updateModificationTime`: used now, so the cleaner keeps it longest.
 fn touch(path: &Path) {
@@ -218,7 +218,7 @@ fn download_file_within(
             touch(target);
             return Ok(target.clone());
         }
-        if target.exists() {
+        if horizon_files::exists(target) {
             log::warn!(
                 "Horizon: existing file {} not found or had mismatched hash",
                 target.display()
@@ -234,18 +234,7 @@ fn download_file_within(
             })
             .map_err(|e| format!("Failed to remove existing file {}: {e}", target.display()))?;
     }
-    let mut call = ureq::AgentBuilder::new()
-        .timeout_connect(timeout)
-        .timeout_read(timeout)
-        .build()
-        .get(&request.url);
-    for (name, value) in headers {
-        call = call.set(name, value);
-    }
-    let response = call.call().map_err(|e| e.to_string())?;
-    let size = response
-        .header("Content-Length")
-        .and_then(|v| v.trim().parse::<u64>().ok());
+    let (size, mut input) = get(&request.url, headers, timeout)?;
     fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let _ = progress.send(Progress::DownloadStart(size));
     if let Some(size) = size
@@ -255,7 +244,6 @@ fn download_file_within(
             "Filesize is bigger than maximum allowed (file is {size}, limit is {max_size})"
         ));
     }
-    let mut input = response.into_reader();
     let mut report = |written: u64| {
         let _ = progress.send(Progress::Bytes(written));
     };
@@ -286,9 +274,40 @@ fn download_file_within(
         }
     }
 }
+/// A GET to `url` with `headers`: the `Content-Length` if given, and the body.
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+fn get(
+    url: &str,
+    headers: &[(&'static str, String)],
+    timeout: std::time::Duration,
+) -> Result<(Option<u64>, Box<dyn io::Read + Send>), String> {
+    let mut call = ureq::AgentBuilder::new()
+        .timeout_connect(timeout)
+        .timeout_read(timeout)
+        .build()
+        .get(url);
+    for (name, value) in headers {
+        call = call.set(name, value);
+    }
+    let response = call.call().map_err(|e| e.to_string())?;
+    let size = response
+        .header("Content-Length")
+        .and_then(|v| v.trim().parse::<u64>().ok());
+    Ok((size, response.into_reader()))
+}
+/// The browser build has no HTTP client yet (a browser adapter is a later
+/// step), so a server's resource pack fails to download, as on a network error.
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+fn get(
+    _url: &str,
+    _headers: &[(&'static str, String)],
+    _timeout: std::time::Duration,
+) -> Result<(Option<u64>, Box<dyn io::Read + Send>), String> {
+    Err("server resource packs cannot be downloaded in the browser yet".into())
+}
 fn rand_suffix() -> u64 {
     use std::hash::{BuildHasher, RandomState};
-    RandomState::new().hash_one(std::time::Instant::now())
+    RandomState::new().hash_one(web_time::Instant::now())
 }
 /// `downloadAndHash`: write what comes, at most `max_size` bytes.
 fn save_hashed(
@@ -326,7 +345,7 @@ pub fn vacuum(dir: &Path, max_files: usize) {
     let mut files = Vec::new();
     let mut stack = vec![dir.to_path_buf()];
     while let Some(d) = stack.pop() {
-        let Ok(entries) = fs::read_dir(&d) else {
+        let Ok(entries) = horizon_files::read_dir(&d) else {
             continue;
         };
         for e in entries.flatten() {
@@ -411,7 +430,7 @@ mod tests {
         hex(&Sha1::digest(bytes))
     }
     fn scratch() -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("horizon-packs-{:016x}", rand_suffix()));
+        let dir = horizon_files::temp_dir().join(format!("horizon-packs-{:016x}", rand_suffix()));
         fs::create_dir_all(&dir).unwrap();
         dir
     }
@@ -436,7 +455,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(path, dir.join(sha1(&body)));
-        assert_eq!(fs::read(&path).unwrap(), body);
+        assert_eq!(horizon_files::read(&path).unwrap(), body);
         let sent = server.join().unwrap();
         assert!(sent.contains("X-Minecraft-Username: Alex"), "{sent}");
         assert!(sent.contains("X-Minecraft-Pack-Format: 104.0"), "{sent}");
@@ -471,7 +490,7 @@ mod tests {
             sha1: None,
         };
         assert!(download_file(&dir.join("dead"), &dead, &[], MAX_SIZE, &channel().0).is_err());
-        assert!(!dir.join("dead").exists());
+        assert!(!horizon_files::exists(dir.join("dead")));
         let (url, server) = serve("200 OK", vec![0; 100]);
         let large = Request {
             id: 3,
@@ -509,7 +528,7 @@ mod tests {
             url,
             sha1: None,
         };
-        let started = std::time::Instant::now();
+        let started = web_time::Instant::now();
         let result = download_file_within(
             &dir,
             &request,
@@ -546,7 +565,7 @@ mod tests {
             if let Some(b) = queue.finished().pop() {
                 break b;
             }
-            std::thread::sleep(std::time::Duration::from_millis(10));
+            horizon_threads::sleep(std::time::Duration::from_millis(10));
         };
         server.join().unwrap();
         let file = dir
@@ -563,7 +582,7 @@ mod tests {
                 Progress::RequestFinished(true),
             ]
         );
-        let log = fs::read_to_string(dir.join("log.json")).unwrap();
+        let log = horizon_files::read_to_string(dir.join("log.json")).unwrap();
         let entry: serde_json::Value = serde_json::from_str(log.trim()).unwrap();
         assert_eq!(entry["id"], "5b2c7a4e-1f3d-4c8b-9a6e-2d4f8b1c3e5a");
         assert_eq!(entry["file"]["size"], 3);
@@ -592,9 +611,9 @@ mod tests {
         }
         fs::write(dir.join("log.json"), b"").unwrap();
         vacuum(&dir, 2);
-        assert!(dir.join("a/3").exists() && dir.join("b/1").exists());
-        assert!(!dir.join("a/1").exists() && !dir.join("a/2").exists());
-        assert!(dir.join("log.json").exists());
+        assert!(horizon_files::exists(dir.join("a/3")) && horizon_files::exists(dir.join("b/1")));
+        assert!(!horizon_files::exists(dir.join("a/1")) && !horizon_files::exists(dir.join("a/2")));
+        assert!(horizon_files::exists(dir.join("log.json")));
         fs::remove_dir_all(dir).unwrap();
     }
 }

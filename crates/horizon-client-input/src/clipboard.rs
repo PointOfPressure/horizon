@@ -4,7 +4,7 @@
 //! `ChatFormatting.stripFormatting`.
 
 use std::cell::RefCell;
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", all(target_arch = "wasm32", target_os = "unknown"))))]
 use std::cell::RefMut;
 use winit::keyboard::{Key, KeyCode, PhysicalKey};
 
@@ -122,6 +122,21 @@ pub trait Clipboard {
     fn set(&mut self, text: &str);
 }
 
+/// The page's clipboard in a browser build: what it holds, as far as the page
+/// may know, and a way to put text on it. The page installs it.
+#[derive(Clone, Copy)]
+pub struct PageClipboard {
+    pub read: fn() -> Option<String>,
+    pub write: fn(&str),
+}
+
+static PAGE: std::sync::OnceLock<PageClipboard> = std::sync::OnceLock::new();
+
+/// Installs the page's clipboard; calling it again does nothing.
+pub fn set_page_clipboard(page: PageClipboard) {
+    let _ = PAGE.set(page);
+}
+
 /// The system clipboard (`ClipboardManager`). On Wayland, arboard uses the
 /// data-control protocol and falls back to X11 (XWayland) on compositors
 /// without it. When no system clipboard can be reached, text copied in the
@@ -130,9 +145,10 @@ pub trait Clipboard {
 /// It reads and writes through `&self`, as a mod's `ClientHost` reaches it.
 #[derive(Default)]
 pub struct SystemClipboard {
-    #[cfg(not(target_os = "android"))]
+    #[cfg(not(any(target_os = "android", all(target_arch = "wasm32", target_os = "unknown"))))]
     system: RefCell<Option<arboard::Clipboard>>,
-    /// The text Horizon last copied (`horizon-ctl status`).
+    /// The text Horizon last copied (`horizon-ctl status`). Where there is no
+    /// system clipboard it is the clipboard.
     copied: RefCell<Option<String>>,
 }
 
@@ -142,7 +158,7 @@ impl SystemClipboard {
         self.copied.borrow().clone()
     }
     /// The system clipboard, connected on first use.
-    #[cfg(not(target_os = "android"))]
+    #[cfg(not(any(target_os = "android", all(target_arch = "wasm32", target_os = "unknown"))))]
     fn system(&self) -> RefMut<'_, Option<arboard::Clipboard>> {
         let mut system = self.system.borrow_mut();
         if system.is_none() {
@@ -152,9 +168,13 @@ impl SystemClipboard {
     }
     /// `KeyboardHandler.getClipboard`: empty when there is no text.
     pub fn text(&self) -> String {
-        #[cfg(target_os = "android")]
-        return self.copied().unwrap_or_default();
-        #[cfg(not(target_os = "android"))]
+        #[cfg(any(target_os = "android", all(target_arch = "wasm32", target_os = "unknown")))]
+        return PAGE
+            .get()
+            .and_then(|page| (page.read)())
+            .or_else(|| self.copied())
+            .unwrap_or_default();
+        #[cfg(not(any(target_os = "android", all(target_arch = "wasm32", target_os = "unknown"))))]
         {
             let mut system = self.system();
             let Some(board) = system.as_mut() else {
@@ -177,7 +197,10 @@ impl SystemClipboard {
             return;
         }
         *self.copied.borrow_mut() = Some(text.to_owned());
-        #[cfg(not(target_os = "android"))]
+        if let Some(page) = PAGE.get() {
+            (page.write)(text);
+        }
+        #[cfg(not(any(target_os = "android", all(target_arch = "wasm32", target_os = "unknown"))))]
         {
             let mut system = self.system();
             if let Some(board) = system.as_mut()

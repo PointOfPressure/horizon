@@ -21,8 +21,8 @@ fn load_root(tag: &str, files: &[(&str, &str)]) -> (std::path::PathBuf, LootData
     let root = std::env::temp_dir().join(format!(
         "horizon-glm-{tag}-{}-{}",
         std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
+        web_time::SystemTime::now()
+            .duration_since(web_time::UNIX_EPOCH)
             .unwrap()
             .as_nanos()
     ));
@@ -550,8 +550,8 @@ fn invalid_global_modifier_holder_set_names_the_modifier_file() {
     let root = std::env::temp_dir().join(format!(
         "horizon-glm-bad-holder-{}-{}",
         std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
+        web_time::SystemTime::now()
+            .duration_since(web_time::UNIX_EPOCH)
             .unwrap()
             .as_nanos()
     ));

@@ -1,4 +1,6 @@
 //! Per-thread allocation counts (feature `alloc-count`); each thread writes only its own slot, so counting needs no atomic read-modify-write.
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+use crate::mimalloc;
 use std::{
     alloc::{GlobalAlloc, Layout},
     cell::Cell,

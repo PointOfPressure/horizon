@@ -7,7 +7,8 @@
 //! the same device let Auto try other backends first. Offscreen renderers, split-screen
 //! guests, dedicated servers and scripted starts never write the marker or take it.
 use crate::graphics::{FILE, Graphics, GraphicsApi};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 /// Written beside [`FILE`] when the window's graphics device is lost.
 pub const MARKER: &str = "horizon-device-lost";
@@ -45,7 +46,7 @@ fn mark_watchdog_hang_with_env(
         return;
     }
     if let Some(dir) = guard.as_ref() {
-        let _ = std::fs::write(dir.join(WATCHDOG_MARKER), format!("api:{}\n", api.name()));
+        let _ = horizon_files::write(dir.join(WATCHDOG_MARKER), format!("api:{}\n", api.name()));
     }
 }
 
@@ -56,7 +57,7 @@ pub fn clear_watchdog_hang() {
         return;
     };
     if let Some(dir) = guard.as_ref() {
-        let _ = std::fs::remove_file(dir.join(WATCHDOG_MARKER));
+        let _ = horizon_files::remove_file(dir.join(WATCHDOG_MARKER));
     }
 }
 
@@ -92,21 +93,21 @@ fn take_watchdog_with_env(
         return None;
     }
     let marker = dir.join(WATCHDOG_MARKER);
-    let text = std::fs::read_to_string(&marker).ok()?;
+    let text = horizon_files::read_to_string(&marker).ok()?;
     let hung = text
         .lines()
         .find_map(|line| line.strip_prefix("api:"))
         .and_then(|v| GraphicsApi::from_name(v.trim()));
     let Some(hung) = hung else {
-        let _ = std::fs::remove_file(&marker);
+        let _ = horizon_files::remove_file(&marker);
         return None;
     };
     let Some(next) = fallback_api_for_hang(hung, os) else {
-        let _ = std::fs::remove_file(&marker);
+        let _ = horizon_files::remove_file(&marker);
         return None;
     };
     let file = dir.join(FILE);
-    let settings = match std::fs::read_to_string(&file) {
+    let settings = match horizon_files::read_to_string(&file) {
         Ok(text) => text,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
         Err(e) => {
@@ -120,7 +121,7 @@ fn take_watchdog_with_env(
     let mut g = Graphics::parse(&settings);
     let current = g.effective_api();
     if current != GraphicsApi::Auto && current != hung {
-        let _ = std::fs::remove_file(&marker);
+        let _ = horizon_files::remove_file(&marker);
         return None;
     }
     log::warn!(
@@ -131,7 +132,7 @@ fn take_watchdog_with_env(
     g.watchdog_api = Some(next);
     g.watchdog_driver = None;
     if horizon_core::settings_file::write(&file, &g.serialize()).is_ok() {
-        let _ = std::fs::remove_file(&marker);
+        let _ = horizon_files::remove_file(&marker);
     }
     Some(next)
 }
@@ -186,11 +187,11 @@ pub fn take(dir: &std::path::Path, g: &mut Graphics) -> Proof {
 
 fn consume(dir: &std::path::Path, g: &mut Graphics, auto: bool) -> Proof {
     let marker = dir.join(MARKER);
-    let Ok(text) = std::fs::read_to_string(&marker) else {
+    let Ok(text) = horizon_files::read_to_string(&marker) else {
         return Proof::default();
     };
     let Some(loss) = parse_marker(&text) else {
-        let _ = std::fs::remove_file(&marker);
+        let _ = horizon_files::remove_file(&marker);
         return Proof::default();
     };
     let repeat = auto
@@ -216,7 +217,7 @@ fn consume(dir: &std::path::Path, g: &mut Graphics, auto: bool) -> Proof {
         );
         // Keep a marker we could not persist, including when load returned defaults for
         // an unreadable file. This window can still use the in-memory recovery settings.
-        if std::fs::read_to_string(dir.join(FILE))
+        if horizon_files::read_to_string(dir.join(FILE))
             .is_err_and(|e| e.kind() != std::io::ErrorKind::NotFound)
             || g.try_save(dir).is_err()
         {
@@ -224,7 +225,7 @@ fn consume(dir: &std::path::Path, g: &mut Graphics, auto: bool) -> Proof {
             return proof;
         }
     }
-    let _ = std::fs::remove_file(&marker);
+    let _ = horizon_files::remove_file(&marker);
     proof
 }
 
@@ -324,7 +325,7 @@ impl Graphics {
 
 /// Removes the [`MARKER`] beside `options` (the player's `options.txt`).
 pub fn clear(options: &std::path::Path) {
-    let _ = std::fs::remove_file(options.with_file_name(MARKER));
+    let _ = horizon_files::remove_file(options.with_file_name(MARKER));
 }
 
 /// Whether this run wrote the [`MARKER`], and when it may go as frames are presented:
@@ -343,7 +344,7 @@ impl Proof {
             if self.previous.as_deref() == driver {
                 text.push_str("repeat:true\n");
             }
-            if std::fs::write(marker, text).is_ok() {
+            if horizon_files::write(marker, text).is_ok() {
                 self.lost();
             }
         }

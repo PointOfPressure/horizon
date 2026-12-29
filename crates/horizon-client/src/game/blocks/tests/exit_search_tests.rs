@@ -16,8 +16,8 @@ fn temp_save(tag: &str) -> std::path::PathBuf {
     let dir = std::env::temp_dir().join(format!(
         "horizon-exit-search-{tag}-{}-{}",
         std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
+        web_time::SystemTime::now()
+            .duration_since(web_time::UNIX_EPOCH)
             .unwrap()
             .as_nanos()
     ));

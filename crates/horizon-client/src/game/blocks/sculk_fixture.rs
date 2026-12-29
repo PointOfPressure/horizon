@@ -179,8 +179,8 @@ impl Game<'_> {
         if self.server_loot.get().is_none() {
             return Err("sculk fixture requires server loot data".into());
         }
-        let text = std::fs::read_to_string(input)?;
-        let mut out = std::io::BufWriter::new(std::fs::File::create(output)?);
+        let text = horizon_files::read_to_string(input)?;
+        let mut out = std::io::BufWriter::new(horizon_files::File::create(output)?);
         for s in parse(&text) {
             writeln!(out, "== {}", s.name)?;
             match self.sculk_scenario(&s) {

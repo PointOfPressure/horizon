@@ -38,6 +38,7 @@ speaking never blocks a frame:
 | Windows | SAPI `SpVoice` (COM) | the voice and rate chosen in Windows' speech settings |
 | macOS | AppKit `NSSpeechSynthesizer` | the system's spoken content voice and rate |
 | Linux | flite, `cmu_us_kal16` | `libflite` and `libflite_cmu_us_kal16` (`.so` or `.so.1`), loaded at run time |
+| Web | the browser's `speechSynthesis` (`speech_web.rs`) | the browser's default voice for the page's language. Called on the game's own thread (a page has one); browsers speak only after a click or key press, which the launcher's Play button is |
 
 On Linux the narrator needs flite installed, as vanilla's does (Debian and
 Ubuntu: `sudo apt install flite`; Fedora: `flite`; Arch: `flite`). Without it

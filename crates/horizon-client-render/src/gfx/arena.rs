@@ -1150,8 +1150,9 @@ pub(super) fn try_create(
         usage,
         mapped_at_creation: false,
     });
-    // Native error scopes resolve at once.
-    pollster::block_on(scope.pop()).is_none().then_some(buffer)
+    crate::gfx::scope_error(scope.pop(), "section vertex page")
+        .is_none()
+        .then_some(buffer)
 }
 
 #[cfg(test)]
@@ -1181,7 +1182,8 @@ mod tests {
         use std::collections::HashSet;
         use std::sync::{Arc, Condvar, Mutex};
         use std::thread::ThreadId;
-        use std::time::{Duration, Instant};
+        use std::time::Duration;
+        use web_time::Instant;
 
         struct DropProbe {
             threads: Arc<Mutex<HashSet<ThreadId>>>,

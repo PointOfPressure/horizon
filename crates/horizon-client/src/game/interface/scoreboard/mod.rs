@@ -187,7 +187,7 @@ impl Game<'_> {
         }
         let path = self.border_path(self.dim);
         // The Overworld also loads the root file older builds wrote: a reset must replace it.
-        let saved = path.exists()
+        let saved = horizon_files::exists(&path)
             || (self.dim == super::Dim::Overworld
                 && self
                     .world_root
@@ -277,7 +277,7 @@ impl Game<'_> {
         // The border is saved with its level (`save_level`).
         let path = self.scoreboard_path();
         let board = &self.score.board;
-        if board == &Scoreboard::default() && !path.exists() {
+        if board == &Scoreboard::default() && !horizon_files::exists(&path) {
             return;
         }
         if let Err(e) = save::write_dat(

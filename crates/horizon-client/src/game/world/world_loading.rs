@@ -66,7 +66,7 @@ impl WorldRequest {
         rule_registry: Arc<horizon_client::gamerules::RuleRegistry>,
     ) -> Result<Self> {
         Ok(Self {
-            save_root: std::env::current_dir()?.join("saves").join(folder),
+            save_root: horizon_files::current_dir()?.join("saves").join(folder),
             folder: folder.to_owned(),
             name: name.map(str::to_owned),
             seed,
@@ -254,8 +254,8 @@ impl WorldRequest {
         }
         let fallback_seed = || {
             seed.unwrap_or_else(|| {
-                let t = std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
+                let t = web_time::SystemTime::now()
+                    .duration_since(web_time::UNIX_EPOCH)
                     .map_or(0, |d| d.as_nanos() as u64);
                 (t ^ (t >> 29)).wrapping_mul(0x9E37_79B9_7F4A_7C15) as i64
             })
@@ -390,7 +390,7 @@ impl WorldRequest {
         // loads the new world's registries with) are only in `level` until then. A native
         // world's `level.dat` is the guard `prepare_world_storage` just wrote, so the
         // absence that means "write it" is the real metadata file's.
-        if !horizon_client::save::level_dat_path(&save_root).exists() {
+        if !horizon_files::exists(horizon_client::save::level_dat_path(&save_root)) {
             level.write(&save_root)?;
         }
         // Bone meal's and saplings' features, over the world's data packs like its generator:
@@ -538,11 +538,11 @@ pub(in crate::game) fn upgrade_world(
         let watcher = horizon_guest_stack::builder()
             .spawn_scoped(scope, || {
                 let mut last_progress = 0.0;
-                let mut last_sent = std::time::Instant::now();
+                let mut last_sent = web_time::Instant::now();
                 while !stop.load(std::sync::atomic::Ordering::Relaxed) {
                     std::thread::sleep(std::time::Duration::from_millis(100));
                     let progress = upgrade.total_file_fix_stats().progress();
-                    let now = std::time::Instant::now();
+                    let now = web_time::Instant::now();
                     if progress > last_progress
                         && now.duration_since(last_sent) >= std::time::Duration::from_secs(1)
                     {
@@ -619,7 +619,7 @@ impl std::fmt::Display for OpenFailure {
 impl std::error::Error for OpenFailure {}
 
 pub(super) struct WorldLoader {
-    handle: JoinHandle<std::result::Result<PreparedWorld, OpenFailure>>,
+    handle: horizon_threads::JoinHandle<std::result::Result<PreparedWorld, OpenFailure>>,
 }
 
 impl WorldLoader {
@@ -634,13 +634,22 @@ impl WorldLoader {
         settings: Settings,
         upgrade: Arc<horizon_world::datafix::progress::UpgradeProgress>,
     ) -> Result<Self> {
+        // (A page has no threads: the world prepares here, now.)
+        #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+        let handle = horizon_threads::spawn_named("World initialization", move || {
+            request
+                .prepare(&res, &pack, &options, &settings, &upgrade)
+                .map_err(OpenFailure::classify)
+        })?;
+        #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
         let handle = horizon_guest_stack::builder()
             .name("World initialization".into())
             .spawn(move || {
                 request
                     .prepare(&res, &pack, &options, &settings, &upgrade)
                     .map_err(OpenFailure::classify)
-            })?;
+            })?
+            .into();
         Ok(Self { handle })
     }
 
@@ -663,7 +672,7 @@ enum Preload {
     /// the player last left the world screens.
     Started {
         thread: std::thread::JoinHandle<()>,
-        left: Option<std::time::Instant>,
+        left: Option<web_time::Instant>,
     },
     /// A world opened: the data is the world's now, and stays.
     Used,
@@ -687,6 +696,10 @@ pub(super) fn preload_world_data(
     registry: &'static horizon_world::registry::BlockRegistry,
     item_data: &Arc<ItemData>,
 ) {
+    // A page has no thread to preload on: the data loads when the world opens.
+    if cfg!(target_arch = "wasm32") {
+        return;
+    }
     let mut preload = PRELOAD.lock().unwrap_or_else(|e| e.into_inner());
     match &mut *preload {
         Preload::Used => {}
@@ -730,7 +743,7 @@ pub(super) fn preload_world_data(
         Preload::Idle => {}
         Preload::Started { left, .. } if on_world_screens => *left = None,
         Preload::Started { thread, left } => {
-            let left = *left.get_or_insert_with(std::time::Instant::now);
+            let left = *left.get_or_insert_with(web_time::Instant::now);
             if left.elapsed() >= PRELOAD_KEPT && thread.is_finished() {
                 horizon_client::vanillagen::forget_shared_data();
                 horizon_client::structure_blocks::forget_loot_data();
@@ -759,11 +772,14 @@ pub(super) fn preload_launch_world(
     item_data: Arc<ItemData>,
     additional: &[Arc<horizon_client::datapack::DataPack>],
 ) {
+    if cfg!(target_arch = "wasm32") {
+        return;
+    }
     let mut preload = PRELOAD.lock().unwrap_or_else(|e| e.into_inner());
     if !matches!(*preload, Preload::Idle) {
         return;
     }
-    let Ok(dir) = std::env::current_dir() else {
+    let Ok(dir) = horizon_files::current_dir() else {
         return;
     };
     // A dedicated server's full path replaces both.
@@ -779,7 +795,7 @@ pub(super) fn preload_launch_world(
         .spawn(move || {
             // Not behind the server: the world's opening waits for it.
             let _step = startup::step("world.preload");
-            let started = std::time::Instant::now();
+            let started = web_time::Instant::now();
             // Refused at its opening, so not read through its links here either. On this
             // thread, so walking a large world costs the start nothing.
             if horizon_client::title::world_management::validate_world_folder(&world_root).is_err()
@@ -856,7 +872,9 @@ fn release_preload(preload: &mut Preload) {
 /// phone). Kept from then on, as a local world keeps them.
 pub(super) fn preload_server_loot(resources: &std::path::Path, item_data: &Arc<ItemData>) {
     world_data_used();
-    if horizon_client::structure_blocks::loaded_loot_data(item_data.defaults()).is_some() {
+    if cfg!(target_arch = "wasm32")
+        || horizon_client::structure_blocks::loaded_loot_data(item_data.defaults()).is_some()
+    {
         return;
     }
     let resources = resources.to_owned();
@@ -1054,11 +1072,11 @@ pub(super) fn set_level_sea_levels(
         let file = resources.join(format!(
             "data/{namespace}/worldgen/noise_settings/{path}.json"
         ));
-        if let Ok(bytes) = std::fs::read(file) {
+        if let Ok(bytes) = horizon_files::read(file) {
             return serde_json::from_slice(&bytes).ok();
         }
         let bundled = bundled.get_or_init(|| {
-            std::fs::read(resources.join("worldgen/settings.json"))
+            horizon_files::read(resources.join("worldgen/settings.json"))
                 .ok()
                 .and_then(|b| {
                     serde_json::from_slice::<std::collections::BTreeMap<String, String>>(&b).ok()
@@ -2095,8 +2113,8 @@ mod tests {
         let root = std::env::temp_dir().join(format!(
             "saved-biome-pack-{}-{}",
             std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
+            web_time::SystemTime::now()
+                .duration_since(web_time::UNIX_EPOCH)
                 .unwrap()
                 .as_nanos()
         ));
@@ -2646,7 +2664,7 @@ mod tests {
     #[test]
     fn worker_panics_reach_the_client() {
         let loader = WorldLoader {
-            handle: std::thread::spawn(|| panic!("broken world initialization")),
+            handle: horizon_threads::spawn(|| panic!("broken world initialization")),
         };
         assert_eq!(
             loader.finish().err().unwrap().to_string(),

@@ -25,10 +25,9 @@ use std::{
     collections::VecDeque,
     sync::{
         Arc, Mutex, TryLockError,
-        atomic::{AtomicUsize, Ordering},
-    },
-    time::{Duration, Instant},
-};
+        atomic::{AtomicUsize, Ordering}},
+    time::Duration};
+use web_time::Instant;
 
 /// How long a viewed level's set stays after no view names it: a portal that leaves the screen
 /// for a moment finds its level meshed when it comes back.

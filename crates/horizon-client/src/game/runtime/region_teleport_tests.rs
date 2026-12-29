@@ -16,7 +16,8 @@ use horizon_protocol::{
     },
 };
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 /// What a bot's client has been told so far.
 #[derive(Default)]
@@ -287,8 +288,8 @@ impl Bot {
     fn say(&self, text: &str) {
         let body = S::Chat(play::Chat {
             message: text.to_owned(),
-            timestamp: std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
+            timestamp: web_time::SystemTime::now()
+                .duration_since(web_time::UNIX_EPOCH)
                 .map_or(0, |d| d.as_millis() as i64),
             salt: 0,
             signature: None,
@@ -2078,7 +2079,7 @@ fn save_all_flush_waits_for_resident_regions_to_finish_round() {
         bravo_cell.lock().fault = Some(super::region_cell::Fault::Block(std::sync::Arc::clone(
             &release,
         )));
-        let began = std::time::Instant::now();
+        let began = web_time::Instant::now();
         super::region_cell::HANG_LIMIT.with(|limit| {
             limit.set(Some(std::time::Duration::from_millis(150)));
         });

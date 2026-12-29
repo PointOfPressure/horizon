@@ -14,7 +14,8 @@
 //! the sample count changes.
 
 use std::sync::atomic::{AtomicU16, Ordering};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 static TRIALS: AtomicU16 = AtomicU16::new(0);
 

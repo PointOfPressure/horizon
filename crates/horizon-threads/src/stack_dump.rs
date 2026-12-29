@@ -96,10 +96,9 @@ mod imp {
         backtrace::Backtrace,
         sync::{
             Mutex, OnceLock,
-            atomic::{AtomicPtr, Ordering},
-        },
-        time::{Duration, Instant},
-    };
+            atomic::{AtomicPtr, Ordering}},
+        time::Duration};
+    use web_time::Instant;
 
     /// Ignored when no handler is installed, and used by nothing else here (Go's runtime takes it
     /// for the same reason): a stray one does nothing.

@@ -1,8 +1,10 @@
 //! Model-batch equivalence tests and an opt-in benchmark of the actual loaders.
 use super::{armor_stands::ArmorStandAssets, boats::BoatModels, minecarts::CartModels};
 use horizon_client::mobs::{EntityModelDocument, Part, load_model};
+use horizon_files as fs;
 use serde_json::{Value, json};
-use std::{collections::BTreeMap, fs, hint::black_box, path::Path, time::Instant};
+use std::{collections::BTreeMap, hint::black_box, path::Path};
+use web_time::Instant;
 
 const WOODS: [&str; 11] = [
     "oak",
@@ -62,7 +64,7 @@ impl FixtureRoot {
     fn new() -> Self {
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let next = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let root = std::env::temp_dir().join(format!(
+        let root = horizon_files::temp_dir().join(format!(
             "horizon-entity-models-{}-{next}",
             std::process::id()
         ));
@@ -80,7 +82,7 @@ impl Drop for FixtureRoot {
 // file read/parse through load_model for each of the 42 selected layers.
 fn baseline(root: &Path) -> BTreeMap<String, Part> {
     let mut models = BTreeMap::new();
-    if let Ok(bytes) = fs::read(root.join("entity-models.json"))
+    if let Ok(bytes) = horizon_files::read(root.join("entity-models.json"))
         && let Ok(Value::Object(all)) = serde_json::from_slice::<Value>(&bytes)
     {
         for key in all.keys() {
@@ -111,7 +113,7 @@ fn baseline(root: &Path) -> BTreeMap<String, Part> {
         }
     }
     // The fixture contains only entity-models.json; armor equipment is absent.
-    let _ = fs::read_dir(root.join("assets/minecraft/equipment"));
+    let _ = horizon_files::read_dir(root.join("assets/minecraft/equipment"));
     for model in ["armor_stand", "armor_stand_small"] {
         if let Some(part) = load_model(root, &format!("minecraft:{model}#main")) {
             models.insert(format!("{model}/main"), part);
@@ -291,7 +293,7 @@ fn equipment_assets_load_from_resource_namespaces_without_a_content_marker() {
 fn entity_model_document_benchmark() {
     let input = std::env::var("ENTITY_MODEL_BENCH_DOCUMENT").unwrap();
     let root = FixtureRoot::new();
-    let bytes = fs::read(&input).unwrap();
+    let bytes = horizon_files::read(&input).unwrap();
     fs::write(root.0.join("entity-models.json"), &bytes).unwrap();
     assert_equivalent(&root.0);
     let model_count = optimized(&root.0).len();

@@ -34,6 +34,8 @@ pub(super) struct State {
     instance_vbuf_mask: usize,
     dirty_vbuf_mask: usize,
     active_first_instance: u32,
+    /// The base vertex the bound per-vertex data is offset by (WebGL 2 has no base vertex).
+    active_base_vertex: i32,
     first_instance_location: Option<glow::UniformLocation>,
     immediates_descs: ArrayVec<super::ImmediateDesc, { super::MAX_IMMEDIATES_COMMANDS }>,
     // The current state of the immediate data block.
@@ -64,6 +66,7 @@ impl Default for State {
             instance_vbuf_mask: Default::default(),
             dirty_vbuf_mask: Default::default(),
             active_first_instance: Default::default(),
+            active_base_vertex: 0,
             first_instance_location: Default::default(),
             immediates_descs: Default::default(),
             current_immediates_data: [0; super::MAX_IMMEDIATES],
@@ -146,7 +149,10 @@ impl super::CommandEncoder {
                     (_, _) => continue,
                 };
                 let instance_offset = match buffer_desc.step {
-                    wgt::VertexStepMode::Vertex => 0,
+                    wgt::VertexStepMode::Vertex => {
+                        (i64::from(self.state.active_base_vertex) * i64::from(buffer_desc.stride))
+                            as u32
+                    }
                     wgt::VertexStepMode::Instance => first_instance * buffer_desc.stride,
                 };
 
@@ -177,6 +183,11 @@ impl super::CommandEncoder {
                 attribute_desc.offset += vb.offset as u32;
                 if buffer_desc.step == wgt::VertexStepMode::Instance {
                     attribute_desc.offset += buffer_desc.stride * first_instance;
+                } else {
+                    // Base vertex, emulated by moving the attributes (WebGL 2 has none).
+                    attribute_desc.offset = (i64::from(attribute_desc.offset)
+                        + i64::from(self.state.active_base_vertex) * i64::from(buffer_desc.stride))
+                        as u32;
                 }
 
                 self.cmd_buffer.commands.push(C::SetVertexAttribute {
@@ -207,6 +218,20 @@ impl super::CommandEncoder {
         }
     }
 
+    /// Whether base vertex is emulated by offsetting the vertex data: the browser's WebGL 2.
+    const EMULATE_BASE_VERTEX: bool = cfg!(all(target_arch = "wasm32", target_os = "unknown"));
+    /// Moves the per-vertex data to `base_vertex` when it changed, and returns the base
+    /// vertex the draw call itself takes.
+    fn sync_base_vertex(&mut self, base_vertex: i32) -> i32 {
+        if !Self::EMULATE_BASE_VERTEX {
+            return base_vertex;
+        }
+        if base_vertex != self.state.active_base_vertex {
+            self.state.active_base_vertex = base_vertex;
+            self.state.dirty_vbuf_mask |= (1 << crate::MAX_VERTEX_BUFFERS) - 1;
+        }
+        0
+    }
     fn prepare_draw(&mut self, first_instance: u32) {
         // If we support fully featured instancing, we want to bind everything as normal
         // and let the draw call sort it out.
@@ -1079,6 +1104,7 @@ impl crate::CommandEncoder for super::CommandEncoder {
         first_instance: u32,
         instance_count: u32,
     ) {
+        self.sync_base_vertex(0);
         self.prepare_draw(first_instance);
         #[allow(
             clippy::clone_on_copy,
@@ -1101,6 +1127,7 @@ impl crate::CommandEncoder for super::CommandEncoder {
         first_instance: u32,
         instance_count: u32,
     ) {
+        let base_vertex = self.sync_base_vertex(base_vertex);
         self.prepare_draw(first_instance);
         let (index_size, index_type) = match self.state.index_format {
             wgt::IndexFormat::Uint16 => (2, glow::UNSIGNED_SHORT),

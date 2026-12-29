@@ -1,0 +1,17 @@
+[package]
+name = "horizon-web-proxy"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version = "1.90"
+description = "Relays a browser's WebSocket to a Minecraft server's TCP port, byte for byte, so the Horizon browser client can join Java Edition servers"
+
+[dependencies]
+# SRV lookups for the target (`_minecraft._tcp`), as the game does.
+horizon-protocol = { path = "../horizon-protocol" }
+# The WebSocket handshake (RFC 6455): Sec-WebSocket-Accept.
+sha1 = "0.10"
+base64 = "0.22"
+
+[lints]
+workspace = true

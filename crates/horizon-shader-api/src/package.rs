@@ -64,8 +64,8 @@ pub fn plain_path(path: &str) -> bool {
 /// Whether `path` is a pack of this format: a folder holding
 /// `horizon-shaders.toml`, or a `.hshader` file.
 pub fn is_pack(path: &Path) -> bool {
-    path.join(MANIFEST).is_file()
-        || (path.is_file() && path.extension().is_some_and(|e| e == EXTENSION))
+    horizon_files::is_file(path.join(MANIFEST))
+        || (horizon_files::is_file(path) && path.extension().is_some_and(|e| e == EXTENSION))
 }
 
 /// Whether `name` is a `[[resource]]` file, counted against [`MAX_DATA`], not [`MAX_TOTAL`].
@@ -107,7 +107,7 @@ impl Totals {
 
 /// Every file of the `.hshader` at `path`, by its path in the package.
 fn read_zip(path: &Path) -> Result<BTreeMap<String, Vec<u8>>, String> {
-    let file = std::fs::File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let file = horizon_files::File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let mut zip = zip::ZipArchive::new(file)
         .map_err(|e| format!("{}: not a .{EXTENSION} (zip): {e}", path.display()))?;
     if zip.len() > MAX_ENTRIES {
@@ -300,7 +300,7 @@ impl Pack {
     /// Reads `path`: a `.hshader` file, or a folder (its hidden files and
     /// folders, such as `.git`, are skipped).
     pub fn read(path: &Path) -> Result<Pack, String> {
-        let files = if path.is_dir() {
+        let files = if horizon_files::is_dir(path) {
             let mut files = BTreeMap::new();
             read_dir(path, "", &mut files, &mut Totals::default(), 0)?;
             files
@@ -453,7 +453,7 @@ fn read_dir(
         }
         let path = entry.path();
         let rel = format!("{prefix}{name}");
-        if path.is_dir() {
+        if horizon_files::is_dir(&path) {
             read_dir(&path, &format!("{rel}/"), files, totals, depth + 1)?;
         } else {
             let size = entry.metadata().map_err(|e| format!("{rel}: {e}"))?.len();
@@ -465,7 +465,7 @@ fn read_dir(
             if files.len() >= MAX_ENTRIES {
                 return Err(format!("over {MAX_ENTRIES} files in the package"));
             }
-            let bytes = std::fs::read(&path).map_err(|e| format!("{rel}: {e}"))?;
+            let bytes = horizon_files::read(&path).map_err(|e| format!("{rel}: {e}"))?;
             files.insert(rel, bytes);
         }
     }

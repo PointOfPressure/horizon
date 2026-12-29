@@ -12,7 +12,8 @@ use horizon_protocol::{
     payload_negotiation::{self as negotiation, Control},
 };
 use mod_api::{AttachmentCodec, AttachmentStore, AttachmentType, Host};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 const NAME: &str =
     "game::attachment_sync::transport_tests::attachment_sync_follows_the_negotiated_route";

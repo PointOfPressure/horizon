@@ -25,8 +25,9 @@ use std::{
     collections::HashMap,
     path::PathBuf,
     sync::Arc,
-    time::{Duration, Instant},
+    time::Duration,
 };
+use web_time::Instant;
 use wgpu::util::DeviceExt;
 use winit::window::Window;
 use world_features::QuadCounts;
@@ -1278,10 +1279,10 @@ struct SectionGpu {
     /// When it came in over the far terrain it replaces (drawn whole at once,
     /// `fade`): a section new where far tiles are drawn, which skips vanilla's
     /// fade-in. Meshed again, it stays as it was.
-    fading: Option<std::time::Instant>,
+    fading: Option<web_time::Instant>,
     /// When it began to fade out, its column gone over far terrain that
     /// stays behind it (`Renderer::leave_section`); released once it has.
-    leaving: Option<std::time::Instant>,
+    leaving: Option<web_time::Instant>,
     /// Animated sprite layers present in this section.
     animated_layers: Box<[u16]>,
     /// Its solid then its translucent quads' looks, one a quad, when it was uploaded while the
@@ -2134,6 +2135,8 @@ pub struct Renderer {
     display_fresh: bool,
     window: Arc<Window>,
     pub device: wgpu::Device,
+    /// Whether running in compatibility mode for Firefox/Safari with reduced WebGPU features.
+    compat_mode: bool,
     /// The shader modules, layouts and pipelines kept for the next renderer on
     /// this device ([`reuse`]).
     reuse: Arc<reuse::Reuse>,
@@ -2497,7 +2500,7 @@ pub struct Renderer {
     /// Removed sections of `lod_cutout` columns, released once tiles cover them.
     lod_retiring: crate::fast_hash::FxHashSet<SectionKey>,
     /// Removed sections fading out over far terrain (`leave_section`).
-    lod_leaving: Vec<(SectionKey, std::time::Instant)>,
+    lod_leaving: Vec<(SectionKey, web_time::Instant)>,
     /// Finished tile meshes `upload_lods` has yet to upload.
     lod_pending: Option<lod::Pending>,
     /// Tracks dying, stand-in, and unshown far tiles so calm frames
@@ -2579,13 +2582,13 @@ pub struct Renderer {
     block_entity_marks: std::cell::RefCell<BlockEntityMarks>,
     /// When each section was first uploaded (`RenderSection.uploadedTime`): kept across meshing
     /// it again, gone with its column. Sections that fade in over far terrain are not in it.
-    section_uploaded: FxHashMap<SectionKey, std::time::Instant>,
+    section_uploaded: FxHashMap<SectionKey, web_time::Instant>,
     /// When `section_uploaded` last gained a section: once the fade time has passed since,
     /// every section is whole and frames skip the per-section lookups.
-    newest_upload: Option<std::time::Instant>,
+    newest_upload: Option<web_time::Instant>,
     /// When a section last began to fade in over far terrain (`SectionGpu::fading`), for the
     /// same shortcut.
-    newest_lod_fade: Option<std::time::Instant>,
+    newest_lod_fade: Option<web_time::Instant>,
     /// Changes whenever `block_entities` does (unique across renderers).
     block_entity_revision: u64,
     /// The light sources of each section and their revision, for `block_light`.
@@ -2613,7 +2616,7 @@ pub struct Renderer {
     /// An output that failed to apply, not tried again until something it needs changes.
     output_rejected: Option<output_apply::Rejected>,
     /// Since when Auto keeps HDR on through the display's loss of its report.
-    auto_off_since: Option<std::time::Instant>,
+    auto_off_since: Option<web_time::Instant>,
     /// The output applied (`update_output`), with the frame every pipeline that draws it
     /// targets: the swapchain's 8-bit format, or `LINEAR_FRAME` (`frame_format`). A float frame
     /// with HDR off since reaches the swapchain through `readback`.
@@ -3492,6 +3495,7 @@ fn mip_chain_layers(
     }
 }
 mod device;
+use device::note_skipped_frame;
 pub use device::*;
 /// Logs a step of the renderer's start, for a native crash in the graphics
 /// driver: it leaves no panic or crash report, so the log's last line is the
@@ -3500,6 +3504,32 @@ pub use device::*;
 fn startup_step(step: std::fmt::Arguments) {
     log::info!("Horizon renderer: {step}");
     log::logger().flush();
+}
+/// The error an error scope caught (`ErrorScopeGuard::pop`), for code that
+/// makes a pipeline or buffer and falls back when the device rejects it.
+/// Native error scopes resolve at once. The browser's WebGPU resolves them on
+/// its event loop, which this synchronous code cannot wait for (blocking would
+/// stop the loop that resolves them): there the object counts as made, and an
+/// error is logged under `what` when it arrives.
+pub(crate) fn scope_error(
+    scope: impl std::future::Future<Output = Option<wgpu::Error>> + 'static,
+    what: &str,
+) -> Option<wgpu::Error> {
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+    {
+        let _ = what;
+        pollster::block_on(scope)
+    }
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    {
+        let what = what.to_owned();
+        wasm_bindgen_futures::spawn_local(async move {
+            if let Some(error) = scope.await {
+                log::error!("Horizon renderer: {what}: {error}");
+            }
+        });
+        None
+    }
 }
 /// How far the first frame on a new device got, for `startup_step`.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -3512,6 +3542,14 @@ fn on_off(on: bool) -> &'static str {
     if on { "on" } else { "off" }
 }
 impl Renderer {
+    /// Whether this renderer was made in compatibility mode (Firefox/Safari's WebGPU).
+    pub fn compat_mode(&self) -> bool {
+        self.compat_mode
+    }
+    /// The adapter the device was opened on (the browser shell shows it).
+    pub fn adapter_info(&self) -> wgpu::AdapterInfo {
+        self.adapter.get_info()
+    }
     /// Uploads one generation of prepared geometry. A failed upload leaves the previous
     /// generation in place.
     pub fn install_prepared_models(
@@ -3611,6 +3649,7 @@ impl Renderer {
         settings: &crate::graphics::Graphics,
         request: output::FrameRequest,
         display: output::DisplayReading,
+        compat_mode: bool,
     ) -> Result<Self> {
         shader_loop_proofs();
         let mut target = window.into();
@@ -3763,7 +3802,8 @@ impl Renderer {
         let offscreen = surface
             .is_none()
             .then(|| Self::offscreen_target(&device, &config));
-        let float_ok = draws_frame(adapter.get_texture_format_features(LINEAR_FRAME));
+        let float_ok =
+            !compat_mode && draws_frame(adapter.get_texture_format_features(LINEAR_FRAME));
         if request.linear_pack && !float_ok {
             log::warn!(
                 "Horizon renderer: the device can't draw a float frame; the shader API 0.2 pack runs on the 8-bit one"
@@ -3807,7 +3847,16 @@ impl Renderer {
         let pipelines_step = crate::spans::startup::step("renderer.pipelines_textures");
         let shown_panorama = previous.map(|renderer| &renderer.panorama);
         let terrain_step = crate::spans::startup::step("renderer.terrain_pipelines");
-        let gpu_timer = timing::GpuTimer::new(&device, &queue);
+        // The GPU frame timer is debug instrumentation: it resolves a timestamp query
+        // set and maps a readback buffer every frame. In compatibility mode (the browser
+        // path for Firefox/Safari, whose WebGPU exposes TIMESTAMP_QUERY but handles the
+        // per-frame query resolve + buffer mapping poorly) that overhead buys nothing a
+        // player needs, so leave it off there. Chrome and the native dev builds keep it.
+        let gpu_timer = if compat_mode {
+            None
+        } else {
+            timing::GpuTimer::new(&device, &queue)
+        };
         let shader = kept.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("Horizon terrain"),
             source: wgpu::ShaderSource::Wgsl(terrain_shader().into()),
@@ -4183,8 +4232,9 @@ impl Renderer {
             }
             (solid, solid_opaque, solid_cutout, solid_mirror, flipped)
         };
+        // Also in compatibility mode: WebGL 2 has no storage buffers for the flat bindings.
         let flat_wanted = flat::wanted(&adapter, &device);
-        let compute = animate::SpriteAnimator::compute(&adapter, &device);
+        let compute = !compat_mode && animate::SpriteAnimator::compute(&adapter, &device);
         together! { parallel;
         let fluid_pipeline = fluid::pipeline(
             &device,
@@ -4587,7 +4637,7 @@ impl Renderer {
             | wgpu::TextureUsages::COPY_DST
             // COPY_SRC: a shader pack's weather copies the rain and snow sprites out.
             | wgpu::TextureUsages::COPY_SRC;
-        if animate::SpriteAnimator::compute(&adapter, &device) {
+        if !compat_mode && animate::SpriteAnimator::compute(&adapter, &device) {
             // STORAGE_BINDING: animated HUD/item/entity sprites update on the GPU (hud/animate.wgsl).
             atlas_usage |= wgpu::TextureUsages::STORAGE_BINDING;
         }
@@ -5749,7 +5799,7 @@ impl Renderer {
         crate::lod::packed::far_narrow_quads(far_narrow_quads);
         let visbuf = flat
             .as_ref()
-            .filter(|_| visbuffer::wanted(&device))
+            .filter(|_| !compat_mode && visbuffer::wanted(&device))
             .map(|f| {
                 log::info!(
                     "Horizon: solid terrain through a visibility buffer (HORIZON_VISBUFFER)"
@@ -5762,9 +5812,10 @@ impl Renderer {
                     &sprite_constants,
                 )
             });
-        let multi_draw = device
-            .features()
-            .contains(wgpu::Features::INDIRECT_FIRST_INSTANCE)
+        let multi_draw = !compat_mode
+            && device
+                .features()
+                .contains(wgpu::Features::INDIRECT_FIRST_INSTANCE)
             && indirect_execution;
         let multi_draw_limit = native_multi_draw_limit(&adapter, multi_draw);
         // Where flat page groups exist, translucent draws read their vertices or records
@@ -5876,7 +5927,7 @@ impl Renderer {
         // does not publish GPU Culling as available and conflict with flat_frame.
         let gpu_culling_offer = gpu_culling::offer(
             &adapter_info,
-            gpu_culling::supported(
+            !compat_mode && gpu_culling::supported(
                 &adapter_info,
                 device.features(),
                 adapter.get_downlevel_capabilities().flags,
@@ -5963,6 +6014,7 @@ impl Renderer {
             ray_scene: rt::scene::RayScene::forced(&device, settings.ray_tracing),
             looks_layout: None,
             device,
+            compat_mode,
             reuse,
             queue: submit::Queue::new(queue, submit_thread),
             deferred: None,
@@ -7217,8 +7269,8 @@ impl Renderer {
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
             surface.configure(device, config);
         }
-        let memory = pollster::block_on(memory.pop());
-        if let Some(e) = memory.or(pollster::block_on(validation.pop())) {
+        let memory = crate::gfx::scope_error(memory.pop(), "gpu");
+        if let Some(e) = memory.or(crate::gfx::scope_error(validation.pop(), "gpu")) {
             return Err(e.to_string());
         }
         if device_lost.load(std::sync::atomic::Ordering::Relaxed) {
@@ -8494,20 +8546,25 @@ impl Renderer {
             Some(wgpu::CurrentSurfaceTexture::Success(f)) => (Some(f), false),
             Some(wgpu::CurrentSurfaceTexture::Suboptimal(f)) => (Some(f), true),
             Some(wgpu::CurrentSurfaceTexture::Timeout) => {
+                note_skipped_frame("timeout");
                 return self.refuse(NotDrawn::AcquireTimeout);
             }
             Some(wgpu::CurrentSurfaceTexture::Occluded) => {
+                note_skipped_frame("occluded");
                 return self.refuse(NotDrawn::Occluded);
             }
             Some(wgpu::CurrentSurfaceTexture::Outdated) => {
+                note_skipped_frame("outdated, reconfiguring");
                 self.configure_surface();
                 return self.refuse(NotDrawn::Outdated);
             }
             Some(wgpu::CurrentSurfaceTexture::Lost) => {
+                note_skipped_frame("lost, recreating the surface");
                 self.recreate_surface()?;
                 return self.refuse(NotDrawn::Lost);
             }
             Some(wgpu::CurrentSurfaceTexture::Validation) => {
+                note_skipped_frame("validation error");
                 // Acquire caught a validation error: the swapchain cannot be
                 // used as configured (wgpu reports a configuration raced with
                 // a submission this way). Give it a fresh configuration like
@@ -9155,7 +9212,7 @@ impl Renderer {
             !gpu_frame || self.occlusion.generation() == graph_given,
             "the walk reads the graph GPU culling was given"
         );
-        let now = std::time::Instant::now();
+        let now = web_time::Instant::now();
         let mut visible_lods = std::mem::take(&mut self.visible_lods);
         visible_lods.clear();
         if frame.title {
@@ -14131,7 +14188,7 @@ impl Renderer {
             if self.hdr.is_some()
                 && let Some(marker) = self.hdr_marker.take()
             {
-                let _ = std::fs::remove_file(marker);
+                let _ = horizon_files::remove_file(marker);
                 log::info!("Horizon renderer: HDR output presented its first frame");
             }
             if reconfigure {
@@ -14627,8 +14684,8 @@ impl GpuChecks {
     }
     /// The out-of-memory scope's error and the validation scope's.
     fn errors(self) -> (Option<wgpu::Error>, Option<wgpu::Error>) {
-        let validation = pollster::block_on(self.validation.pop());
-        let memory = pollster::block_on(self.memory.pop());
+        let validation = crate::gfx::scope_error(self.validation.pop(), "gpu");
+        let memory = crate::gfx::scope_error(self.memory.pop(), "gpu");
         (memory, validation)
     }
 }
@@ -14934,7 +14991,7 @@ struct PackLoading {
     _cancel: CancelOnDrop,
     thread: std::thread::JoinHandle<PackBuildResult>,
     label: String,
-    started: std::time::Instant,
+    started: web_time::Instant,
 }
 
 /// Retired classic shader pack build threads whose results are no longer needed, kept so

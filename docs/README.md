@@ -21,6 +21,10 @@ To play, use [the launcher](../launcher/README.md); the project site is [playhor
 ## Client, graphics and features
 
 - [Native client](native-client.md): options, controls, musl Linux installation, the dedicated server, `horizon-ctl` scripting, packaging, architecture.
+- [Horizon Web build guide](browser-building.md): current WebAssembly setup, locating an owned 26.3 installation, local resource preparation, and the planned private single-HTML commands.
+- [Horizon Web implementation plan](browser-implementation-plan.md): dependency-ordered browser, WebGPU, proxy, resource-container, multiplayer, authentication and singleplayer milestones.
+- [Horizon Web architecture and legal boundary](browser-port-plan.md): platform seams and the separation between public code and private prepared Minecraft resources.
+- [Legal notes for the browser build](legal-web.md): what the web client, releases, mods and the resource package contain, what must stay private, building the package in CI, and what to do when a takedown notice arrives.
 - [Graphics](graphics.md): the graphics settings screen (pages, search, descriptions), the graphics benchmark and what it measured.
 - [HDR and render passes](hdr-passes.md): what a pass on the world's picture (upscaling, anti-aliasing, frame generation, post effects, captures) keeps so HDR works, and how to check it.
 - [Controllers](controllers.md): playing with PlayStation, Xbox and Nintendo Switch Pro controllers, Steam Deck built-in controls, analog movement, and the input layer.

@@ -22,7 +22,7 @@ pub fn data_dir_with(env: impl Fn(&str) -> Option<std::ffi::OsString>) -> PathBu
     } else if let Some(h) = &home {
         return h.join(".local/share");
     }
-    std::env::temp_dir()
+    horizon_files::temp_dir()
 }
 
 #[derive(Clone, Debug)]

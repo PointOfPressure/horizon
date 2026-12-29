@@ -574,7 +574,7 @@ pub struct Player {
     pub grace: GraceState,
     pub timer: timer::Balance,
     /// When `timer` was last given the time that passed.
-    pub timer_at: Option<std::time::Instant>,
+    pub timer_at: Option<web_time::Instant>,
     /// The server tick and height where the ground last held the player.
     pub ground: Option<(u64, f64)>,
     /// Where `ground` last dropped a claim of the ground.

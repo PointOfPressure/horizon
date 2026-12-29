@@ -386,8 +386,12 @@ pub fn days_from_civil(y: i64, m: u32, d: u32) -> i64 {
 
 /// Milliseconds since the epoch, now.
 pub fn now_millis() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+    use std::time::{SystemTime, UNIX_EPOCH};
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    use web_time::{SystemTime, UNIX_EPOCH};
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_millis() as i64)
 }
 
@@ -493,7 +497,10 @@ mod tests {
         for line in manifest.lines().map(str::trim) {
             if let Some(name) = line.strip_prefix('[').and_then(|l| l.strip_suffix(']')) {
                 table = name;
-            } else if table.contains("dependencies") && !line.is_empty() && !line.starts_with('#') {
+            } else if table.contains("dependencies") && !line.is_empty() && !line.starts_with('#')
+                // The browser's clock, in no native build.
+                && !(table.contains("wasm32") && line.starts_with("web-time "))
+            {
                 panic!("Cargo.toml lists a dependency in [{table}]: {line}");
             }
         }

@@ -1186,14 +1186,14 @@ mod tests {
         let (_, stood) = prepare(&mut rebuild, &input);
         assert_eq!(stood.offset()[0], -49.0);
         // The next mesh, of cell 4, takes over: 1 block behind.
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+        let deadline = web_time::Instant::now() + std::time::Duration::from_secs(30);
         loop {
             let (_, uniform) = prepare(&mut rebuild, &input);
             if uniform.offset()[0] == -1.0 {
                 break;
             }
             assert!(
-                std::time::Instant::now() < deadline,
+                web_time::Instant::now() < deadline,
                 "the next mesh never came"
             );
             std::thread::yield_now();

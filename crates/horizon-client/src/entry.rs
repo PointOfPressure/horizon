@@ -8,6 +8,7 @@ pub(crate) mod runtime_environment;
 pub struct Startup {
     launch: LaunchArguments,
     options: game::Options,
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
     _capture: Option<horizon_mod_package::output::Capture>,
 }
 
@@ -42,10 +43,11 @@ pub fn prepare() -> Startup {
     #[cfg(any(target_os = "linux", target_os = "macos", windows))]
     let capture = horizon_mod_package::holder::acquire(&launch);
     #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
-    let capture = None;
+    let capture = None::<()>;
     Startup {
         launch,
         options,
+        #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
         _capture: capture,
     }
 }
@@ -95,6 +97,26 @@ pub(crate) fn code_refusal(id: &str) -> Option<String> {
     CODE_RUNTIME.get().and_then(|runtime| (runtime.refusal)(id))
 }
 
+/// Registers the engine's own hooks and settings lines, then seals the hooks
+/// and loads the crates' text. [`start`] calls it, and so does the browser game,
+/// which has no entry of its own. Once.
+pub(crate) fn register_engine_parts() {
+    static DONE: std::sync::Once = std::sync::Once::new();
+    DONE.call_once(|| {
+        // Crates above the engine registered their hooks before this (horizon-official's `main`),
+        // then the Horizon parts still in this crate; none registers after this point.
+        game::player_hooks::register();
+        // `horizon-controller.txt` (platform, still in this crate's input until the controllers move
+        // out, layer plan M6), one player's side per seat.
+        if let Err(e) = horizon_hooks::settings::register(&horizon_client::gamepad::store::STORE) {
+            log::error!("Controllers: their settings came too late: {e}");
+        }
+        horizon_hooks::engine::seal();
+        // The text crates ship (`horizon_hooks::lang`), loaded with the game's own languages.
+        horizon_client::lang::install_crate_files(horizon_hooks::lang::engine::all());
+    });
+}
+
 /// Start the engine with dependency-ordered code supplied by the host.
 pub fn start<G>(
     mut native: horizon_mod_package::runtime::Runtime,
@@ -106,11 +128,12 @@ pub fn start<G>(
     startup: Startup,
 ) {
     // The startup spans count from here, before the allocator, hooks and languages are set up.
-    let started = std::time::Instant::now();
+    let started = web_time::Instant::now();
     let _ = CODE_RUNTIME.set(code);
     let Startup {
         launch,
         options,
+        #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
         _capture,
     } = startup;
     runtime_environment::capture(&launch);
@@ -127,17 +150,7 @@ pub fn start<G>(
     horizon_client::telemetry::mark_start();
     // Opt-in telemetry keeps each crash report (docs/telemetry.md), whatever the mode.
     crash::on_report(horizon_client::telemetry::keep_crash);
-    // Crates above the engine registered their hooks before this (horizon-official's `main`),
-    // then the Horizon parts still in this crate; none registers after this point.
-    game::player_hooks::register();
-    // `horizon-controller.txt` (platform, still in this crate's input until the controllers move
-    // out, layer plan M6), one player's side per seat.
-    if let Err(e) = horizon_hooks::settings::register(&horizon_client::gamepad::store::STORE) {
-        log::error!("Controllers: their settings came too late: {e}");
-    }
-    horizon_hooks::engine::seal();
-    // The text crates ship (`horizon_hooks::lang`), loaded with the game's own languages.
-    horizon_client::lang::install_crate_files(horizon_hooks::lang::engine::all());
+    register_engine_parts();
     horizon_client::spans::startup::init(started);
     logging::set_game_home(launch.context.home.clone());
     let is_convert = launch

@@ -153,7 +153,8 @@ mod tests {
 
     #[test]
     fn finds_both_folders_in_every_namespace() {
-        let root = std::env::temp_dir().join(format!("horizon-optifine-{}", std::process::id()));
+        let root =
+            horizon_files::temp_dir().join(format!("horizon-optifine-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         for f in [
             "assets/minecraft/optifine/ctm/glass/glass.properties",
@@ -181,7 +182,7 @@ mod tests {
     #[test]
     fn a_link_loop_is_read_once() {
         let root =
-            std::env::temp_dir().join(format!("horizon-optifine-loop-{}", std::process::id()));
+            horizon_files::temp_dir().join(format!("horizon-optifine-loop-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         let ctm = root.join("assets/minecraft/optifine/ctm");
         fs::create_dir_all(&ctm).unwrap();

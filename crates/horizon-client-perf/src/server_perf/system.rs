@@ -7,6 +7,13 @@ use std::sync::OnceLock;
 use super::WorldCounts;
 
 /// The disk the game runs from, where its worlds are saved: used and total MiB.
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+pub(super) fn disk_mb() -> Option<(u64, u64)> {
+    None
+}
+
+/// The disk the game runs from, where its worlds are saved: used and total MiB.
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 pub(super) fn disk_mb() -> Option<(u64, u64)> {
     const MIB: u64 = 1 << 20;
     let dir = std::env::current_dir().ok()?;
@@ -146,6 +153,10 @@ static HARDWARE: OnceLock<horizon_bench::Hardware> = OnceLock::new();
 
 /// Describes the hardware on a thread of its own: the probes run commands, which the tick must not wait for.
 pub fn warm_hardware() {
+    // A page has no threads, and no commands to probe the hardware with.
+    if cfg!(all(target_arch = "wasm32", target_os = "unknown")) {
+        return;
+    }
     std::thread::spawn(|| {
         HARDWARE.get_or_init(horizon_bench::Hardware::detect);
     });

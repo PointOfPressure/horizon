@@ -109,8 +109,8 @@ impl Game<'_> {
                     && !self.chunk_owned_elsewhere((x, z))
             })
             .collect();
-        let stamp = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
+        let stamp = web_time::SystemTime::now()
+            .duration_since(web_time::UNIX_EPOCH)
             .map_or(0, |d| d.as_secs());
         if !erasable.is_empty() {
             let copied = self

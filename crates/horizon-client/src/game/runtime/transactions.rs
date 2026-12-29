@@ -1961,7 +1961,8 @@ mod tests {
         Authority, BlockSide, BlockUpdateFlags, FLUIDS, FluidStack, ITEMS, ItemResource,
         Transaction,
     };
-    use std::{sync::Arc, time::Instant};
+    use std::{sync::Arc};
+    use web_time::Instant;
 
     #[test]
     #[ignore = "daily"]

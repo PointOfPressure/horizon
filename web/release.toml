@@ -1,0 +1,15 @@
+# The browser build's compiler settings, passed to cargo as `--config web/release.toml` by
+# web/build-single.py and tools/web_native_build.py. Native builds do not read it.
+
+# wasm SIMD: the lighting and terrain kernels run 2 to 3 times faster with it (horizon-simd). Every
+# browser with WebGPU or WebGL 2 and DecompressionStream has it. Appended to .cargo/config.toml's flags.
+[target.wasm32-unknown-unknown]
+rustflags = ["-Ctarget-feature=+simd128"]
+
+# Game code stays at release's opt-level 3: "s" saved a tenth of the page and made the game's load
+# almost twice as slow.
+
+# The generated mod vocabulary takes over half an hour of one core as a single codegen unit, and
+# runs rarely.
+[profile.release.package.horizon-mod-vocab]
+codegen-units = 16

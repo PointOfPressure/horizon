@@ -627,7 +627,9 @@ pub(super) struct VanillaLodSampler {
 impl VanillaLodSampler {
     pub(super) fn new(generator: Arc<VanillaTerrain>) -> Self {
         let worker = generator.generator.worker();
-        let builder = Some(Builder::new(generator.clone(), true));
+        // (A page has no thread to decorate far chunks on.)
+        let builder =
+            (!cfg!(target_arch = "wasm32")).then(|| Builder::new(generator.clone(), true));
         let vegetation = Arc::new(Vegetation::new(
             generator.generator.data(),
             &generator.biome_map,
@@ -1030,7 +1032,7 @@ mod tests {
             let wanted: Vec<_> = reference.keys().copied().collect();
             builder.request(&wanted, [0, 0]);
             let mut built: FxHashMap<(i32, i32), Arc<[Column; 256]>> = FxHashMap::default();
-            let started = std::time::Instant::now();
+            let started = web_time::Instant::now();
             while built.len() < wanted.len() {
                 assert!(
                     started.elapsed() < std::time::Duration::from_secs(900),
@@ -1256,17 +1258,17 @@ mod tests {
         }
         let key = (-64, 0);
         sampler.request_detail(&[key], [-1024, 0]);
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+        let deadline = web_time::Instant::now() + std::time::Duration::from_secs(30);
         let generated = loop {
             if let Some((_, columns)) = sampler.drain_details().into_iter().find(|(k, _)| *k == key)
             {
                 break columns;
             }
             assert!(
-                std::time::Instant::now() < deadline,
+                web_time::Instant::now() < deadline,
                 "decoration worker stalled"
             );
-            std::thread::sleep(std::time::Duration::from_millis(5));
+            horizon_threads::sleep(std::time::Duration::from_millis(5));
         };
         let count = |suffix: &str| {
             generated
@@ -1322,7 +1324,7 @@ mod tests {
         );
         drop(sampler);
         let mut worker = terrain.generator.worker();
-        let started = std::time::Instant::now();
+        let started = web_time::Instant::now();
         for x in 0..BATCH {
             for z in 0..BATCH {
                 decorated_region(&mut worker, (key.0 + x, key.1 + z), &AtomicBool::new(false))?
@@ -1330,7 +1332,7 @@ mod tests {
             }
         }
         let separate = started.elapsed();
-        let started = std::time::Instant::now();
+        let started = web_time::Instant::now();
         let mut emitted = FxHashMap::default();
         let region = decorated_batch(
             &mut worker,

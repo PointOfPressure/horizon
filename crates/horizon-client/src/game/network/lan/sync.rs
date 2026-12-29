@@ -391,6 +391,10 @@ pub(in crate::game) struct SyncPreload {
 /// Start reading the server's data beside the world's preparation; `None`
 /// when it is read already, or being read (`preload_world_data`).
 pub(in crate::game) fn preload_sync_data(item_data: &Arc<ItemData>) -> Option<SyncPreload> {
+    // A page has no thread to read it on: `sync_data` loads it when the world opens.
+    if cfg!(all(target_arch = "wasm32", target_os = "unknown")) {
+        return None;
+    }
     let generation = item_data.defaults().generation();
     if !SYNC.try_lock().is_ok_and(|sync| {
         sync.damage.is_none()

@@ -8,7 +8,8 @@ use crate::{
     text::Text,
 };
 use horizon_assets::resource_source::ResourceSource;
-use std::{collections::HashMap, sync::RwLock, time::Instant};
+use std::{collections::HashMap, sync::RwLock};
+use web_time::Instant;
 
 /// `GuiSpriteScaling.NineSlice`: the sprite's size in GUI pixels, whatever
 /// its texture's resolution, its borders (left, top, right, bottom) in the

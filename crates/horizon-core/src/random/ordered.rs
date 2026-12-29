@@ -111,8 +111,8 @@ impl OrderedDraws {
                 return;
             }
         }
-        let until = std::time::Instant::now() + YIELD_FOR;
-        while std::time::Instant::now() < until {
+        let until = web_time::Instant::now() + YIELD_FOR;
+        while web_time::Instant::now() < until {
             std::thread::yield_now();
             if ready() {
                 return;

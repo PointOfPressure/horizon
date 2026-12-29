@@ -285,14 +285,14 @@ mod tests {
     const DAY: i64 = 86_400_000;
 
     fn cache(text: &str) -> (UserCache, Vec<String>) {
-        let dir = std::env::temp_dir().join(format!(
+        let dir = horizon_files::temp_dir().join(format!(
             "horizon-usercache-{}-{}",
             std::process::id(),
             text.len()
         ));
-        std::fs::create_dir_all(&dir).unwrap();
+        horizon_files::create_dir_all(&dir).unwrap();
         let file = dir.join("usercache.json");
-        std::fs::write(&file, text).unwrap();
+        horizon_files::write(&file, text).unwrap();
         UserCache::load(file)
     }
 

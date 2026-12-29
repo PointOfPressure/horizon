@@ -6,7 +6,7 @@
 //! (`Files.createTempFile`, `Util.safeReplaceFile`), which replaces a link at the final name rather
 //! than writing where it points; these are the two opens that keep that true for Horizon's own
 //! temporaries and in-place files.
-use std::fs::{self, File, OpenOptions};
+use horizon_files::{self as fs, File, OpenOptions};
 use std::io;
 use std::path::Path;
 

@@ -55,7 +55,7 @@ pub fn native_living_fall(
 
 pub fn load(root: &Path, properties: &MovementProperties<'_>) -> Result<BlockLandingRegistry> {
     let raw: BTreeMap<String, serde_json::Value> =
-        serde_json::from_slice(&fs::read(root.join("landing-definitions.json"))?)?;
+        serde_json::from_slice(&horizon_files::read(root.join("landing-definitions.json"))?)?;
     let mut definitions = BTreeMap::new();
     for (name, d) in raw {
         let float = |key: &str| -> Result<f32> {

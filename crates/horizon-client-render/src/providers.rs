@@ -1,9 +1,10 @@
 //! Vanilla's `context_int_provider` and `context_float_provider` values (furnace
 //! fuel times, brewing times), evaluated from the data pack's JSON.
 use crate::items::{ItemStack, Items};
+use horizon_files as fs;
 use horizon_world::loot::PackOverlay;
 use serde_json::Value;
-use std::{collections::HashMap, fs, path::Path, sync::Arc};
+use std::{collections::HashMap, path::Path, sync::Arc};
 
 /// Evaluator for `context_int_provider` / `context_float_provider` values.
 pub struct Providers {
@@ -58,7 +59,7 @@ impl Providers {
                 .into_iter()
                 .flatten()
                 .flatten()
-                .filter(|entry| entry.path().is_dir())
+                .filter(|entry| fs::is_dir(entry.path()))
                 .map(|entry| entry.file_name().to_string_lossy().into_owned()),
         );
         for namespace in namespaces {
@@ -358,8 +359,8 @@ mod tests {
         let root = std::env::temp_dir().join(format!(
             "horizon-provider-entries-{}-{}",
             std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
+            web_time::SystemTime::now()
+                .duration_since(web_time::UNIX_EPOCH)
                 .unwrap()
                 .as_nanos(),
         ));
@@ -384,8 +385,8 @@ mod tests {
         let root = std::env::temp_dir().join(format!(
             "horizon-provider-overlay-{}-{}",
             std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
+            web_time::SystemTime::now()
+                .duration_since(web_time::UNIX_EPOCH)
                 .unwrap()
                 .as_nanos(),
         ));
@@ -455,8 +456,8 @@ mod tests {
         let scratch = std::env::temp_dir().join(format!(
             "horizon-world-pack-providers-{}-{}",
             std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
+            web_time::SystemTime::now()
+                .duration_since(web_time::UNIX_EPOCH)
                 .unwrap()
                 .as_nanos(),
         ));

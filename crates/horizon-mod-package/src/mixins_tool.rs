@@ -6,7 +6,7 @@
 //! deliberately not enabled; `xtask mixins-tool` retains the shared pin, patch applier and
 //! identity contract for source builds and delivery canaries.
 
-use std::fs;
+use horizon_files as fs;
 use std::io::Write;
 use std::path::Path;
 

@@ -21,7 +21,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 /// The values the player chose for pack `name`'s options (`shaderpacks/<name>.txt`).
 fn chosen_shader_options(name: &str) -> BTreeMap<String, String> {
     let file = Game::shader_packs_dir().join(horizon_shaders::chosen_file(name));
-    std::fs::read_to_string(file)
+    horizon_files::read_to_string(file)
         .map(|text| horizon_shaders::parse_chosen(&text))
         .unwrap_or_default()
 }
@@ -63,12 +63,12 @@ pub(super) fn read_shader_options(
 pub(super) fn write_shader_options(options: &ShaderOptions) {
     let file = Game::shader_packs_dir().join(horizon_shaders::chosen_file(&options.pack));
     let saved = if options.chosen.is_empty() {
-        std::fs::remove_file(&file).or_else(|e| match e.kind() {
+        horizon_files::remove_file(&file).or_else(|e| match e.kind() {
             std::io::ErrorKind::NotFound => Ok(()),
             _ => Err(e),
         })
     } else {
-        std::fs::write(&file, horizon_shaders::chosen_text(&options.chosen))
+        horizon_files::write(&file, horizon_shaders::chosen_text(&options.chosen))
     };
     if let Err(e) = saved {
         log::warn!("shader pack {}: {}: {e}", options.pack, file.display());
@@ -85,6 +85,10 @@ pub(super) fn dev_pack() -> Option<&'static str> {
 }
 
 pub(super) fn picked_pack(settings: &horizon_client::settings::Settings) -> &str {
+    // WebGL 2 runs no shader packs; the saved choice stays for a WebGPU visit.
+    if !horizon_client::graphics::shader_packs_available() {
+        return "";
+    }
     active_pack(
         dev_pack().unwrap_or(&settings.horizon.shader_pack),
         &settings.mods,
@@ -156,7 +160,7 @@ fn shape_on_disk(settings: &horizon_client::settings::Settings, picked: &str) ->
         && path
             .file_name()
             .is_none_or(|f| !active_pack(&f.to_string_lossy(), &settings.mods).is_empty());
-    let active = owned && path.exists() && outcome(&path) != Some(false);
+    let active = owned && horizon_files::exists(&path) && outcome(&path) != Some(false);
     // One whose manifest doesn't read is about to be refused: it asks as no pack does.
     let own = horizon_shader_api::package::is_pack(&path);
     // Read once, for the frame and ray tracing alike; a pack refused before is neither.
@@ -352,8 +356,8 @@ struct TaggedInputs {
 
 /// Bound the work a server can trigger with repeated changes to referenced tags.
 fn classic_retag_due(
-    last: Option<std::time::Instant>,
-    now: std::time::Instant,
+    last: Option<web_time::Instant>,
+    now: web_time::Instant,
     building: bool,
 ) -> bool {
     last.is_none_or(|last| {
@@ -407,7 +411,8 @@ mod tag_source_tests {
 
     #[test]
     fn classic_retag_waits_for_build_and_limits_rebuild_frequency() {
-        use std::time::{Duration, Instant};
+        use std::time::Duration;
+        use web_time::Instant;
         let now = Instant::now();
         assert!(classic_retag_due(None, now, false));
         assert!(classic_retag_due(None, now, true));
@@ -897,7 +902,7 @@ impl Game<'_> {
             && !refused(&path, fingerprint(&path))
         {
             let name = selected.as_str();
-            let started = std::time::Instant::now();
+            let started = web_time::Instant::now();
             // A pack is not the game's own code: one that makes the shader compiler (or our
             // translation of it) panic is turned off instead of crashing every world load (#3525).
             let mut no_room = false;
@@ -1039,7 +1044,7 @@ impl Game<'_> {
                         };
                         pack_ids.bind_plain_tags(world, synced);
                         self.pack_ids = Some(pack_ids);
-                        let started_ids = std::time::Instant::now();
+                        let started_ids = web_time::Instant::now();
                         let table = terrain_state_ids(self.pack.assets.registry, &ids);
                         log::info!(
                             "shader pack {name}: mc_Entity for {} of {} block states in {} ms",
@@ -1294,7 +1299,7 @@ impl Game<'_> {
         if !self.pack_ids.as_ref().is_some_and(|ids| ids.retag) {
             return;
         }
-        let now = std::time::Instant::now();
+        let now = web_time::Instant::now();
         let building = self
             .renderer
             .as_ref()
@@ -2087,19 +2092,20 @@ mod native_pack_tests {
 
     #[test]
     fn shaders_packs_and_packs_with_a_shadow_pass_draw_flat() {
-        let root = std::env::temp_dir().join(format!("horizon-flat-packs-{}", std::process::id()));
+        let root =
+            horizon_files::temp_dir().join(format!("horizon-flat-packs-{}", std::process::id()));
         // A folder without a manifest is a `shaders/` pack; with one, a pack of Horizon's own.
         let pack = |name: &str, manifest: Option<&str>| {
             let dir = root.join(name);
-            std::fs::create_dir_all(&dir).unwrap();
+            horizon_files::create_dir_all(&dir).unwrap();
             if let Some(extra) = manifest {
-                std::fs::write(dir.join("material.wgsl"), "").unwrap();
+                horizon_files::write(dir.join("material.wgsl"), "").unwrap();
                 let text = format!(
                     "schema = 1\nid = \"{name}\"\nname = \"{name}\"\nversion = \"1\"\napi = \"{}\"\n\
                      [material]\nfile = \"material.wgsl\"\n{extra}",
                     horizon_shader_api::API
                 );
-                std::fs::write(dir.join(horizon_shader_api::MANIFEST), text).unwrap();
+                horizon_files::write(dir.join(horizon_shader_api::MANIFEST), text).unwrap();
             }
             dir
         };
@@ -2114,7 +2120,7 @@ mod native_pack_tests {
             "displaced",
             Some("[displacement]\n")
         )));
-        std::fs::remove_dir_all(&root).ok();
+        horizon_files::remove_dir_all(&root).ok();
     }
 
     #[test]

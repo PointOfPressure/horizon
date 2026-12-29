@@ -41,6 +41,7 @@ use horizon_assets::{
     palette::PalettedPermutations,
     resolve::{MISSING_MODEL, ModelLibrary},
 };
+use horizon_files as fs;
 use horizon_core::nbt::Tag;
 use serde_json::Value;
 use std::{
@@ -2289,8 +2290,8 @@ mod tests {
         let scratch = Scratch(std::env::temp_dir().join(format!(
                 "horizon-real-item-source-{}-{}",
                 std::process::id(),
-                std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)?
+                web_time::SystemTime::now()
+                    .duration_since(web_time::UNIX_EPOCH)?
                     .as_nanos()
             )));
         fs::create_dir(&scratch.0)?;
@@ -2371,8 +2372,8 @@ mod tests {
         let folder = std::env::temp_dir().join(format!(
             "horizon-item-source-{}-{}",
             std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
+            web_time::SystemTime::now()
+                .duration_since(web_time::UNIX_EPOCH)
                 .unwrap()
                 .as_nanos()
         ));
@@ -2709,8 +2710,8 @@ mod tests {
     /// items.json still reports itself first.
     #[test]
     fn item_model_errors_wait_for_the_item_definitions() -> crate::Result<()> {
-        let root =
-            std::env::temp_dir().join(format!("horizon-item-model-errors-{}", std::process::id()));
+        let root = horizon_files::temp_dir()
+            .join(format!("horizon-item-model-errors-{}", std::process::id()));
         let model = root.join("assets/horizon/models/INVALID.json");
         fs::create_dir_all(model.parent().unwrap())?;
         fs::write(model, "{}")?;
@@ -2759,7 +2760,7 @@ mod tests {
     /// ModelEngine's `modelengine:postman/head` does.
     #[test]
     fn item_definitions_load_from_nested_folders() -> crate::Result<()> {
-        let root = std::env::temp_dir().join(format!(
+        let root = horizon_files::temp_dir().join(format!(
             "horizon-item-definitions-nested-{}",
             std::process::id()
         ));
@@ -2779,7 +2780,8 @@ mod tests {
     /// none of the client item definitions.
     #[test]
     fn a_server_keeps_prototypes_without_definitions() -> crate::Result<()> {
-        let root = std::env::temp_dir().join(format!("horizon-item-server-{}", std::process::id()));
+        let root =
+            horizon_files::temp_dir().join(format!("horizon-item-server-{}", std::process::id()));
         let definitions = root.join("assets/horizon/items");
         fs::create_dir_all(&definitions)?;
         fs::write(
@@ -2906,10 +2908,10 @@ mod tests {
             0x00, 0x03, 0x52, 0x29, 0x78, 0x8f, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44,
             0xae, 0x42, 0x60, 0x82,
         ];
-        let dir = std::env::temp_dir().join("horizon-trns-alpha");
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = horizon_files::temp_dir().join("horizon-trns-alpha");
+        horizon_files::create_dir_all(&dir).unwrap();
         let path = dir.join("indexed.png");
-        std::fs::write(&path, png).unwrap();
+        horizon_files::write(&path, png).unwrap();
         let (_w, _h, rgba) = crate::hud::decode(&path).unwrap();
         let partial = rgba.chunks(4).filter(|p| matches!(p[3], 1..=254)).count();
         assert!(partial > 0, "tRNS alpha was stripped: {rgba:?}");
@@ -2972,7 +2974,7 @@ mod tests {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../.local/horizon-client")
             .join(horizon_core::VANILLA_VERSION);
-        if !root.join("entity-models.json").exists() {
+        if !horizon_files::exists(root.join("entity-models.json")) {
             eprintln!("no prepared resources: skipped");
             return;
         }

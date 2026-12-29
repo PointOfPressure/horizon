@@ -909,7 +909,8 @@ mod tests {
     /// hanging) until another has started, and each item is still handled exactly once.
     #[test]
     fn chunks_overlap_and_run_once() {
-        use std::time::{Duration, Instant};
+        use std::time::Duration;
+        use web_time::Instant;
         let active = AtomicUsize::new(0);
         let overlapped = AtomicBool::new(false);
         let deadline = Instant::now() + Duration::from_secs(10);
@@ -1026,7 +1027,8 @@ mod tests {
     /// part waits, bounded, until another has started), and in order on the caller with one lane.
     #[test]
     fn frame_parts_run_once_each() {
-        use std::time::{Duration, Instant};
+        use std::time::Duration;
+        use web_time::Instant;
         let runs: Vec<AtomicUsize> = (0..64).map(|_| AtomicUsize::new(0)).collect();
         let (active, overlapped) = (AtomicUsize::new(0), AtomicBool::new(false));
         let deadline = Instant::now() + Duration::from_secs(10);
@@ -1176,7 +1178,8 @@ mod tests {
 
     #[test]
     fn release_helpers_answers_asks_on_all_workers_without_deadlock() {
-        use std::time::{Duration, Instant};
+        use std::time::Duration;
+        use web_time::Instant;
         let pool = pool();
         let expected = pool.current_num_threads();
         // Calling from inside a worker thread is a guarded no-op and never deadlocks.

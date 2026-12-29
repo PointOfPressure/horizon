@@ -190,7 +190,7 @@ impl Streaming {
         prioritize_chunk_updates: u8,
         nearby: &[(i32, i32, i32)],
     ) -> Vec<((i32, i32, i32), SectionMesh)> {
-        let start = std::time::Instant::now();
+        let start = web_time::Instant::now();
         let nearby: &[_] = if prioritize_chunk_updates >= 2 {
             nearby
         } else {

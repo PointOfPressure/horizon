@@ -13,6 +13,7 @@
 use crate::connected::{Overlay, Pick, TileLayer};
 use crate::models::StateModels;
 use crate::sprites::Sprites;
+use horizon_files as fs;
 use horizon_optifine::cem::json::Json;
 use horizon_optifine::ctm::connect::{self, Axes, Face};
 use horizon_optifine::fusion::{
@@ -564,7 +565,7 @@ mod tests {
     #[test]
     fn models_name_the_predicates_their_faces_draw() {
         let root =
-            std::env::temp_dir().join(format!("horizon-fusion-models-{}", std::process::id()));
+            horizon_files::temp_dir().join(format!("horizon-fusion-models-{}", std::process::id()));
         let models = root.join("assets/demo/models/block");
         fs::create_dir_all(&models).unwrap();
         // A pane arm over a template whose `particle` names the pane sheet but draws no face
@@ -614,7 +615,8 @@ mod tests {
 
     #[test]
     fn faces_of_one_sprite_join_by_their_own_keys() {
-        let root = std::env::temp_dir().join(format!("horizon-fusion-keys-{}", std::process::id()));
+        let root =
+            horizon_files::temp_dir().join(format!("horizon-fusion-keys-{}", std::process::id()));
         let models = root.join("assets/demo/models/block");
         fs::create_dir_all(&models).unwrap();
         // The wiki's example: four keys on one texture, two of them joining by `blue`.

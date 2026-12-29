@@ -84,7 +84,7 @@ fn region_path(directory: &Path, chunk: ChunkPos) -> PathBuf {
 /// every damage is a typed [`Strict`] refusal.
 pub fn read_chunk(directory: &Path, chunk: ChunkPos) -> Result<Option<NamedTag>, Strict> {
     let path = region_path(directory, chunk);
-    let mut file = fs::File::open(&path).map_err(|error| match error.kind() {
+    let mut file = horizon_files::File::open(&path).map_err(|error| match error.kind() {
         io::ErrorKind::NotFound => Strict::NoRegion,
         _ => Strict::Io(error.to_string()),
     })?;
@@ -124,7 +124,7 @@ pub fn read_chunk(directory: &Path, chunk: ChunkPos) -> Result<Option<NamedTag>,
         // must exist and hold at most what the writer caps.
         let external = directory.join(format!("c.{}.{}.mcc", chunk.x, chunk.z));
         let mut data = Vec::new();
-        fs::File::open(&external)
+        horizon_files::File::open(&external)
             .map_err(|error| match error.kind() {
                 io::ErrorKind::NotFound => Strict::ExternalMissing,
                 _ => Strict::Io(error.to_string()),

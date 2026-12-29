@@ -284,7 +284,8 @@ impl super::Game<'_> {
             .any(|action| self.keys.held(action))
                 || self
                     .input_move()
-                    .is_some_and(|[left, forward]| left.abs() > 0.3 || forward.abs() > 0.3))
+                    .is_some_and(|[left, forward]| left.abs() > 0.3 || forward.abs() > 0.3)
+                || self.touch_move().is_some())
         {
             self.tutorial.input();
         }

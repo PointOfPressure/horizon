@@ -7,8 +7,8 @@ use crate::{
 use std::{
     sync::mpsc,
     thread::JoinHandle,
-    time::{Duration, Instant},
-};
+    time::Duration};
+use web_time::Instant;
 
 const CHANNEL: &str = "wasm_fixture:busy";
 struct Case {

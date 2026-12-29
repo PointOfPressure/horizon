@@ -1539,7 +1539,8 @@ fn creative_tabs_leave_out_only_the_stacks_they_cannot_show() {
 /// vanilla item has fails the build.
 #[test]
 fn block_items_patch_their_template_item() {
-    let scratch = std::env::temp_dir().join(format!("horizon-block-item-{}", std::process::id()));
+    let scratch =
+        horizon_files::temp_dir().join(format!("horizon-block-item-{}", std::process::id()));
     let _ = fs::remove_dir_all(&scratch);
     let base = scratch.join("base");
     fs::create_dir_all(&base).unwrap();
@@ -1705,7 +1706,8 @@ fn a_mods_atlas_sources_follow_vanillas() {
 /// Registry IDs and state IDs must not depend on package discovery order.
 #[test]
 fn allocated_ids_follow_mod_and_entry_order_after_vanilla() {
-    let scratch = std::env::temp_dir().join(format!("horizon-mod-order-{}", std::process::id()));
+    let scratch =
+        horizon_files::temp_dir().join(format!("horizon-mod-order-{}", std::process::id()));
     let _ = fs::remove_dir_all(&scratch);
     let base = scratch.join("base");
     fs::create_dir_all(&base).unwrap();
@@ -1922,7 +1924,8 @@ fn allocated_ids_follow_mod_and_entry_order_after_vanilla() {
         let output = scratch.join(format!("output-{index}"));
         build_fixture(&base, Path::new(""), &mods, &output).unwrap();
         let built: serde_json::Value =
-            serde_json::from_slice(&fs::read(output.join("registries.json")).unwrap()).unwrap();
+            serde_json::from_slice(&horizon_files::read(output.join("registries.json")).unwrap())
+                .unwrap();
         assert_eq!(
             built, registry,
             "the built root must use the tested allocation"
@@ -1951,7 +1954,7 @@ fn prepared() -> Option<PathBuf> {
         manifest.join("../../../../.local/horizon-client/26.4.1"),
     ]
     .into_iter()
-    .find(|root| root.join("gameplay-facts.json").exists())
+    .find(|root| horizon_files::exists(root.join("gameplay-facts.json")))
 }
 
 fn content_files(
@@ -2095,7 +2098,8 @@ fn content_root_loads_with_every_table() {
     let Some(base) = prepared() else {
         return;
     };
-    let scratch = std::env::temp_dir().join(format!("horizon-mod-content-{}", std::process::id()));
+    let scratch =
+        horizon_files::temp_dir().join(format!("horizon-mod-content-{}", std::process::id()));
     let _ = fs::remove_dir_all(&scratch);
     let m = ruby_mod_with_pistons(&scratch.join("ruby"), true);
     // The base as a relative path (cargo runs tests in the crate's folder):
@@ -2502,7 +2506,8 @@ fn refuses_unknown_templates_and_vanilla_ids() {
     let Some(base) = prepared() else {
         return;
     };
-    let scratch = std::env::temp_dir().join(format!("horizon-mod-refuse-{}", std::process::id()));
+    let scratch =
+        horizon_files::temp_dir().join(format!("horizon-mod-refuse-{}", std::process::id()));
     let _ = fs::remove_dir_all(&scratch);
     let mut m = ruby_mod(&scratch.join("ruby"));
     m.content.blocks[0].template = "minecraft:not_a_block".into();
@@ -2566,7 +2571,8 @@ fn refuses_more_states_than_a_world_holds() {
     let Some(base) = prepared() else {
         return;
     };
-    let scratch = std::env::temp_dir().join(format!("horizon-mod-states-{}", std::process::id()));
+    let scratch =
+        horizon_files::temp_dir().join(format!("horizon-mod-states-{}", std::process::id()));
     let _ = fs::remove_dir_all(&scratch);
     let mut m = ruby_mod(&scratch.join("ruby"));
     // Redstone wire has 1296 states: 810 copies pass 2^20 with any game.
@@ -2598,7 +2604,8 @@ fn builds_past_sixteen_bit_states() {
     let Some(base) = prepared() else {
         return;
     };
-    let scratch = std::env::temp_dir().join(format!("horizon-mod-wide-{}", std::process::id()));
+    let scratch =
+        horizon_files::temp_dir().join(format!("horizon-mod-wide-{}", std::process::id()));
     let _ = fs::remove_dir_all(&scratch);
     let mut m = ruby_mod(&scratch.join("ruby"));
     // 40 redstone wires: 51,840 states, past 65,536 with vanilla's 35,723.
@@ -2638,7 +2645,7 @@ fn shared_behaviour_document_matches_independent_loaders() {
     let Some(root) = prepared() else { return };
     let assets = Assets::load(&root).expect("assets");
     let doc: serde_json::Value = serde_json::from_reader(std::io::BufReader::new(
-        std::fs::File::open(root.join("block-behaviours.json")).unwrap(),
+        horizon_files::File::open(root.join("block-behaviours.json")).unwrap(),
     ))
     .unwrap();
     let original = BlockFacts::load(&root, assets.registry).unwrap();
@@ -2704,18 +2711,19 @@ fn shared_behaviour_document_matches_independent_loaders() {
 #[ignore = "daily"]
 fn independent_reloads_read_changed_behaviour_json_and_report_invalid_files() {
     let Some(base) = prepared() else { return };
-    let scratch = std::env::temp_dir().join(format!("horizon-json-reloads-{}", std::process::id()));
+    let scratch =
+        horizon_files::temp_dir().join(format!("horizon-json-reloads-{}", std::process::id()));
     let _ = fs::remove_dir_all(&scratch);
     fs::create_dir_all(&scratch).unwrap();
     // Keep the remaining resource tree intact without copying a huge prepared client.
-    for entry in fs::read_dir(&base).unwrap() {
+    for entry in horizon_files::read_dir(&base).unwrap() {
         let entry = entry.unwrap();
         #[cfg(unix)]
         std::os::unix::fs::symlink(entry.path(), scratch.join(entry.file_name())).unwrap();
     }
     let assets = Assets::load(&base).unwrap();
     let registry = assets.registry;
-    let original = fs::read(base.join("block-behaviours.json")).unwrap();
+    let original = horizon_files::read(base.join("block-behaviours.json")).unwrap();
     fs::remove_file(scratch.join("block-behaviours.json")).unwrap();
     fs::write(scratch.join("block-behaviours.json"), &original).unwrap();
     // Independent facts and behaviours can load first, followed by paired data.
@@ -2806,7 +2814,7 @@ fn independent_reloads_read_changed_behaviour_json_and_report_invalid_files() {
     assert!(horizon_world::level::Behaviours::load(registry, &scratch).is_err());
     fs::write(
         scratch.join("gameplay-facts.json"),
-        fs::read(base.join("gameplay-facts.json")).unwrap(),
+        horizon_files::read(base.join("gameplay-facts.json")).unwrap(),
     )
     .unwrap();
     assert_eq!(
@@ -2828,7 +2836,8 @@ fn content_root_is_reused_until_a_mod_changes() {
     let Some(base) = prepared() else {
         return;
     };
-    let scratch = std::env::temp_dir().join(format!("horizon-mod-reuse-{}", std::process::id()));
+    let scratch =
+        horizon_files::temp_dir().join(format!("horizon-mod-reuse-{}", std::process::id()));
     let _ = fs::remove_dir_all(&scratch);
     let mut m = ruby_mod(&scratch.join("ruby"));
     let cache = scratch.join("cache");
@@ -2846,7 +2855,7 @@ fn content_root_is_reused_until_a_mod_changes() {
     let lang = scratch.join("ruby/assets/ruby/lang/en_us.json");
     fs::write(&lang, r#"{"block.ruby.ruby_block": "Ruby Block"}"#).unwrap();
     let file = fs::File::options().write(true).open(&lang).unwrap();
-    file.set_modified(std::time::SystemTime::now() + std::time::Duration::from_secs(5))
+    file.set_modified(web_time::SystemTime::now() + std::time::Duration::from_secs(5))
         .unwrap();
     let changed =
         resource_root_fixture(&base, Path::new(""), std::slice::from_ref(&m), &cache).unwrap();
@@ -2926,7 +2935,8 @@ fn content_root_registers_a_mod_mob_effect() {
     let Some(base) = prepared() else {
         return;
     };
-    let scratch = std::env::temp_dir().join(format!("horizon-mod-effect-{}", std::process::id()));
+    let scratch =
+        horizon_files::temp_dir().join(format!("horizon-mod-effect-{}", std::process::id()));
     let _ = fs::remove_dir_all(&scratch);
     let m = folder_mod(
         &scratch.join("glow"),
@@ -2963,7 +2973,9 @@ fn content_root_registers_a_mod_mob_effect() {
         let ids = ids.as_array().unwrap();
         assert!(ids.contains(&"glow:radiance".into()) && ids.contains(&"minecraft:speed".into()));
     }
-    assert!(root.join(crate::content_identity::MARKER).exists());
+    assert!(horizon_files::exists(
+        root.join(crate::content_identity::MARKER)
+    ));
     fs::remove_dir_all(&scratch).unwrap();
 }
 
@@ -3051,7 +3063,8 @@ fn content_root_with_only_an_item_checks_its_identity() {
     let Some(base) = prepared() else {
         return;
     };
-    let scratch = std::env::temp_dir().join(format!("horizon-mod-item-{}", std::process::id()));
+    let scratch =
+        horizon_files::temp_dir().join(format!("horizon-mod-item-{}", std::process::id()));
     let _ = fs::remove_dir_all(&scratch);
     let m = folder_mod(
         &scratch.join("gem"),
@@ -3133,7 +3146,8 @@ fn content_root_registers_a_mod_entity_type() {
     let Some(base) = prepared() else {
         return;
     };
-    let scratch = std::env::temp_dir().join(format!("horizon-mod-entity-{}", std::process::id()));
+    let scratch =
+        horizon_files::temp_dir().join(format!("horizon-mod-entity-{}", std::process::id()));
     let _ = fs::remove_dir_all(&scratch);
     let m = folder_mod(
         &scratch.join("example"),
@@ -3191,7 +3205,9 @@ fn content_root_registers_a_mod_entity_type() {
         attributes["minecraft:zombie"]["minecraft:movement_speed"]
     };
     assert_eq!(speed(&root).to_bits(), speed(&base).to_bits());
-    assert!(root.join(crate::content_identity::MARKER).exists());
+    assert!(horizon_files::exists(
+        root.join(crate::content_identity::MARKER)
+    ));
     let identity = crate::content_identity::identity;
     let defaults = horizon_world::item_defaults::read(&root).unwrap();
     let base_defaults = horizon_world::item_defaults::read(&base).unwrap();
@@ -3210,7 +3226,8 @@ fn content_root_registers_a_mod_menu_type() {
     let Some(base) = prepared() else {
         return;
     };
-    let scratch = std::env::temp_dir().join(format!("horizon-mod-menu-{}", std::process::id()));
+    let scratch =
+        horizon_files::temp_dir().join(format!("horizon-mod-menu-{}", std::process::id()));
     let _ = fs::remove_dir_all(&scratch);
     let m = folder_mod(
         &scratch.join("example"),
@@ -3238,7 +3255,9 @@ fn content_root_registers_a_mod_menu_type() {
     let count = (0..).take_while(|&i| vanilla.name(i).is_some()).count() as i32;
     assert_eq!(ids.id("example:press"), Some(count));
     assert_eq!(ids.id("minecraft:furnace"), vanilla.id("minecraft:furnace"));
-    assert!(root.join(crate::content_identity::MARKER).exists());
+    assert!(horizon_files::exists(
+        root.join(crate::content_identity::MARKER)
+    ));
     let identity = crate::content_identity::identity;
     let defaults = horizon_world::item_defaults::read(&root).unwrap();
     let base_defaults = horizon_world::item_defaults::read(&base).unwrap();
@@ -3618,7 +3637,7 @@ fn listed_namespaces_join_the_root() {
     let Some(base) = prepared() else {
         return;
     };
-    let scratch = std::env::temp_dir().join(format!("horizon-mod-ns-{}", std::process::id()));
+    let scratch = horizon_files::temp_dir().join(format!("horizon-mod-ns-{}", std::process::id()));
     let _ = fs::remove_dir_all(&scratch);
     let toml = manifest("towers", "\"kaisyn\"");
     let m = folder_mod(
@@ -3643,12 +3662,15 @@ fn listed_namespaces_join_the_root() {
     build_fixture(&base, Path::new(""), &[m], &root).unwrap();
     assert_eq!(namespaces(&root), ["kaisyn", "towers"]);
     assert!(tag_namespaces(&root).contains(&"kaisyn".to_owned()));
-    let lists: BTreeMap<String, String> =
-        serde_json::from_slice(&fs::read(root.join("worldgen/processor_lists.json")).unwrap())
-            .unwrap();
+    let lists: BTreeMap<String, String> = serde_json::from_slice(
+        &horizon_files::read(root.join("worldgen/processor_lists.json")).unwrap(),
+    )
+    .unwrap();
     assert!(lists.contains_key("kaisyn:mossy"));
-    let tags: BTreeMap<String, String> =
-        serde_json::from_slice(&fs::read(root.join("worldgen/biome_tags.json")).unwrap()).unwrap();
+    let tags: BTreeMap<String, String> = serde_json::from_slice(
+        &horizon_files::read(root.join("worldgen/biome_tags.json")).unwrap(),
+    )
+    .unwrap();
     assert!(tags.contains_key("kaisyn:has_tower"));
     let _ = fs::remove_dir_all(&scratch);
 }
@@ -3659,7 +3681,8 @@ fn a_content_root_appends_a_mods_atlas_sources() {
     let Some(base) = prepared() else {
         return;
     };
-    let scratch = std::env::temp_dir().join(format!("horizon-mod-atlas-{}", std::process::id()));
+    let scratch =
+        horizon_files::temp_dir().join(format!("horizon-mod-atlas-{}", std::process::id()));
     let _ = fs::remove_dir_all(&scratch);
     let m = folder_mod(
         &scratch.join("gauge"),
@@ -3703,7 +3726,8 @@ fn a_content_root_appends_a_mods_atlas_sources() {
 /// or both list it) are refused together, naming both.
 #[test]
 fn mods_sharing_a_namespace_are_refused() {
-    let scratch = std::env::temp_dir().join(format!("horizon-mod-clash-{}", std::process::id()));
+    let scratch =
+        horizon_files::temp_dir().join(format!("horizon-mod-clash-{}", std::process::id()));
     let _ = fs::remove_dir_all(&scratch);
     let towers = folder_mod(
         &scratch.join("towers"),
@@ -3823,7 +3847,8 @@ fn a_replacing_mod_tag_reaches_the_root() {
     let Some(base) = prepared() else {
         return;
     };
-    let scratch = std::env::temp_dir().join(format!("horizon-mod-replace-{}", std::process::id()));
+    let scratch =
+        horizon_files::temp_dir().join(format!("horizon-mod-replace-{}", std::process::id()));
     let _ = fs::remove_dir_all(&scratch);
     let file = "data/minecraft/tags/worldgen/biome/has_structure/village_plains.json";
     let adds = folder_mod(
@@ -3848,7 +3873,7 @@ fn a_replacing_mod_tag_reaches_the_root() {
         ],
     );
     let vanilla: serde_json::Value =
-        serde_json::from_slice(&fs::read(base.join(file)).unwrap()).unwrap();
+        serde_json::from_slice(&horizon_files::read(base.join(file)).unwrap()).unwrap();
     assert!(vanilla["values"].as_array().unwrap().len() > 1, "{vanilla}");
     let root = resource_root_fixture(
         &base,
@@ -3859,14 +3884,16 @@ fn a_replacing_mod_tag_reaches_the_root() {
     .unwrap();
     let expected = serde_json::json!(["minecraft:plains", "minecraft:savanna"]);
     let tag: serde_json::Value =
-        serde_json::from_slice(&fs::read(root.join(file)).unwrap()).unwrap();
+        serde_json::from_slice(&horizon_files::read(root.join(file)).unwrap()).unwrap();
     assert_eq!(tag["values"], expected);
-    let tags: BTreeMap<String, String> =
-        serde_json::from_slice(&fs::read(root.join("worldgen/biome_tags.json")).unwrap()).unwrap();
+    let tags: BTreeMap<String, String> = serde_json::from_slice(
+        &horizon_files::read(root.join("worldgen/biome_tags.json")).unwrap(),
+    )
+    .unwrap();
     let bundled: serde_json::Value =
         serde_json::from_str(&tags["minecraft:has_structure/village_plains"]).unwrap();
     assert_eq!(bundled["values"], expected);
-    let warnings = fs::read_to_string(root.join(WARNINGS)).unwrap();
+    let warnings = horizon_files::read_to_string(root.join(WARNINGS)).unwrap();
     assert!(
         warnings.starts_with("mod towns replaces data/minecraft/tags/worldgen/biome/has_structure/village_plains.json: vanilla's entries and those of adds are left out"),
         "{warnings}"
@@ -4216,7 +4243,8 @@ fn creative_tabs_come_on_their_own_page() {
     let Some(base) = prepared() else {
         return;
     };
-    let scratch = std::env::temp_dir().join(format!("horizon-mod-tabs-{}", std::process::id()));
+    let scratch =
+        horizon_files::temp_dir().join(format!("horizon-mod-tabs-{}", std::process::id()));
     let _ = fs::remove_dir_all(&scratch);
     let dir = scratch.join("gems");
     for (name, text) in [
@@ -4343,7 +4371,8 @@ fn block_base(tag: &str, declarations: &[&str]) -> (PathBuf, Vec<ContentMod>) {
 /// the plan reads are built from its state count, so a template can have one
 /// state and no properties of its own (a `stone`) as easily as two.
 fn block_base_of(tag: &str, declarations: &[&str], facts: &str) -> (PathBuf, Vec<ContentMod>) {
-    let scratch = std::env::temp_dir().join(format!("horizon-mod-{tag}-{}", std::process::id()));
+    let scratch =
+        horizon_files::temp_dir().join(format!("horizon-mod-{tag}-{}", std::process::id()));
     let _ = fs::remove_dir_all(&scratch);
     let base = scratch.join("base");
     fs::create_dir_all(&base).unwrap();
@@ -4517,7 +4546,8 @@ fn blocks_and_items_declared_in_code_get_ids() {
     let Some(base) = prepared() else {
         return;
     };
-    let scratch = std::env::temp_dir().join(format!("horizon-mod-declared-{}", std::process::id()));
+    let scratch =
+        horizon_files::temp_dir().join(format!("horizon-mod-declared-{}", std::process::id()));
     let _ = fs::remove_dir_all(&scratch);
     let known = known_components(&base).unwrap();
     let block = |id: &str| Block {
@@ -4692,7 +4722,8 @@ fn signs_take_their_form_wood_and_wall_block_from_their_declaration() {
     let Some(base) = prepared() else {
         return;
     };
-    let scratch = std::env::temp_dir().join(format!("horizon-mod-signs-{}", std::process::id()));
+    let scratch =
+        horizon_files::temp_dir().join(format!("horizon-mod-signs-{}", std::process::id()));
     let _ = fs::remove_dir_all(&scratch);
     let m = folder_mod(
         &scratch.join("signs"),
@@ -5231,7 +5262,7 @@ fn a_feature_gives_a_mods_sign_its_block_entity() {
         return;
     };
     let scratch =
-        std::env::temp_dir().join(format!("horizon-mod-sign-feature-{}", std::process::id()));
+        horizon_files::temp_dir().join(format!("horizon-mod-sign-feature-{}", std::process::id()));
     let _ = fs::remove_dir_all(&scratch);
     let m = folder_mod(
         &scratch.join("post"),
@@ -5342,7 +5373,7 @@ fn tree(root: &Path) -> BTreeMap<String, Option<Vec<u8>>> {
                 .unwrap()
                 .to_string_lossy()
                 .replace('\\', "/");
-            if path.is_dir() {
+            if horizon_files::is_dir(&path) {
                 out.insert(rel, None);
                 walk(root, &path, out);
             } else {
@@ -5370,7 +5401,8 @@ fn edit_in_place(path: &Path, bytes: &[u8]) {
 /// holding copies of them.
 #[test]
 fn the_overlay_shares_the_base_files() {
-    let scratch = std::env::temp_dir().join(format!("horizon-mod-share-{}", std::process::id()));
+    let scratch =
+        horizon_files::temp_dir().join(format!("horizon-mod-share-{}", std::process::id()));
     let _ = fs::remove_dir_all(&scratch);
     let (base, out) = (scratch.join("base"), scratch.join("root"));
     small_base(&base);
@@ -5392,7 +5424,8 @@ fn the_overlay_shares_the_base_files() {
 /// files of the overlay still follow the base.
 #[test]
 fn writing_into_the_overlay_leaves_the_base_alone() {
-    let scratch = std::env::temp_dir().join(format!("horizon-mod-write-{}", std::process::id()));
+    let scratch =
+        horizon_files::temp_dir().join(format!("horizon-mod-write-{}", std::process::id()));
     let _ = fs::remove_dir_all(&scratch);
     let (base, out) = (scratch.join("base"), scratch.join("root"));
     small_base(&base);
@@ -5430,7 +5463,8 @@ fn writing_into_the_overlay_leaves_the_base_alone() {
 /// on Windows; where it can, the file is linked.
 #[test]
 fn a_file_is_linked_or_else_copied() {
-    let scratch = std::env::temp_dir().join(format!("horizon-mod-linkfile-{}", std::process::id()));
+    let scratch =
+        horizon_files::temp_dir().join(format!("horizon-mod-linkfile-{}", std::process::id()));
     let _ = fs::remove_dir_all(&scratch);
     fs::create_dir_all(&scratch).unwrap();
     let target = scratch.join("base.json");
@@ -5464,7 +5498,8 @@ fn a_file_is_linked_or_else_copied() {
 #[cfg(unix)]
 #[test]
 fn a_symlink_file_is_copied_through() {
-    let scratch = std::env::temp_dir().join(format!("horizon-mod-symfile-{}", std::process::id()));
+    let scratch =
+        horizon_files::temp_dir().join(format!("horizon-mod-symfile-{}", std::process::id()));
     let _ = fs::remove_dir_all(&scratch);
     fs::create_dir_all(&scratch).unwrap();
     fs::write(scratch.join("real.json"), b"real").unwrap();
@@ -5625,7 +5660,7 @@ fn a_data_mod_loads_unloads_and_loads_again() {
         true,
     );
 
-    let started = std::time::Instant::now();
+    let started = web_time::Instant::now();
     let on =
         resource_root_fixture(&base, Path::new(""), std::slice::from_ref(&glint), &cache).unwrap();
     eprintln!("content root built in {} ms", started.elapsed().as_millis());
@@ -5653,7 +5688,7 @@ fn a_data_mod_loads_unloads_and_loads_again() {
     // On again: the same root, not built again.
     let sentinel = on.join("sentinel");
     fs::write(&sentinel, b"").unwrap();
-    let started = std::time::Instant::now();
+    let started = web_time::Instant::now();
     let again =
         resource_root_fixture(&base, Path::new(""), std::slice::from_ref(&glint), &cache).unwrap();
     eprintln!(
@@ -5691,7 +5726,7 @@ fn roots_unused_for_a_day_are_removed() {
         let stamp = dir.join(STAMP);
         fs::write(&stamp, b"x").unwrap();
         let file = fs::File::options().write(true).open(&stamp).unwrap();
-        file.set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(age_s))
+        file.set_modified(web_time::SystemTime::now() - std::time::Duration::from_secs(age_s))
             .unwrap();
         dir
     };
@@ -5706,7 +5741,7 @@ fn roots_unused_for_a_day_are_removed() {
         .write(true)
         .open(used_path(&stale))
         .unwrap();
-    file.set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(2 * 86400))
+    file.set_modified(web_time::SystemTime::now() - std::time::Duration::from_secs(2 * 86400))
         .unwrap();
     drop(file);
     // Not a root's name: never touched while the folder has no root of the old layout.

@@ -921,7 +921,7 @@ impl StationRecipes {
             }
         }
         let mut trim_materials = Vec::new();
-        let mut tm: Vec<_> = fs::read_dir(root.join("data/minecraft/trim_material"))
+        let mut tm: Vec<_> = horizon_files::read_dir(root.join("data/minecraft/trim_material"))
             .into_iter()
             .flatten()
             .flatten()
@@ -929,7 +929,7 @@ impl StationRecipes {
             .collect();
         tm.sort();
         for p in tm {
-            if let Ok(bytes) = fs::read(&p)
+            if let Ok(bytes) = horizon_files::read(&p)
                 && let Ok(v) = serde_json::from_slice::<Value>(&bytes)
             {
                 let id = format!(
@@ -2019,7 +2019,7 @@ mod tests {
         let root = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../.local/horizon-client")
             .join(horizon_core::VANILLA_VERSION);
-        if !root.join("items.json").exists() {
+        if !horizon_files::exists(root.join("items.json")) {
             return;
         }
         let defaults = horizon_world::item_defaults::read(&root).unwrap();

@@ -13,7 +13,8 @@ use horizon_client::{
 };
 use horizon_hooks::pregen::{Action, Host, Message, Outcome, StallReport, Task};
 use horizon_protocol::packets::play::{self, Clientbound as C};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 /// The engine-owned state of a running `/pregen` task, paired with the runner's `Task`.
 pub(in crate::game) struct PregenState {

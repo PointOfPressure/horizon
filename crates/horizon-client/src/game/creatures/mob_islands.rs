@@ -735,8 +735,8 @@ impl Unbounded {
     fn log(&self) {
         use std::sync::atomic::{AtomicU64, Ordering};
         static LAST: AtomicU64 = AtomicU64::new(0);
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
+        let now = web_time::SystemTime::now()
+            .duration_since(web_time::UNIX_EPOCH)
             .map_or(0, |d| d.as_secs());
         let last = LAST.load(Ordering::Relaxed);
         if now < last.saturating_add(60)

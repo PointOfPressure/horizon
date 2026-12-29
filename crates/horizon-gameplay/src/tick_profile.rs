@@ -13,8 +13,8 @@ use std::{
         Arc,
         atomic::{AtomicU8, Ordering},
     },
-    time::Instant,
 };
+use web_time::Instant;
 
 /// One server tick in this many is sampled while a report records.
 pub const SAMPLE_EVERY: usize = 4;

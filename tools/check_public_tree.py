@@ -13,7 +13,8 @@ import tempfile
 import time
 
 PRIVATE_ROOTS = {".local", "decompiled", "minecraft", "assets", "run", "logs"}
-PRIVATE_EXTENSIONS = {".jar", ".class", ".jfr", ".hprof", ".java"}
+# .hwp: the browser client's resource package, made from the player's own Minecraft.
+PRIVATE_EXTENSIONS = {".jar", ".class", ".jfr", ".hprof", ".java", ".hwp"}
 ORIGINAL_JDK_TOOLS = {
     # Original observer of public Paper API events, with no server implementation code.
     "tools/fixtures/paper-trace-plugin/PaperTrace.java",
@@ -46,10 +47,13 @@ def prohibited(path):
     # Original Horizon mod sources may also be tracked.
     if parsed.suffix == ".java" and path.startswith(("mods/horizon/src/", "mods/horizon-lab/src/")):
         return not ("/dev/horizonlab/" in path)
+    # voltan*.html: a single-file page made by web/build-single.py, which holds the player's resource package.
+    single_page = parsed.suffix.lower() == ".html" and parsed.name.lower().startswith("voltan")
     return (
         bool(parsed.parts and parsed.parts[0] in PRIVATE_ROOTS)
         or parsed.suffix.lower() in PRIVATE_EXTENSIONS
         or parsed.name in PRIVATE_NAMES
+        or single_page
     )
 
 

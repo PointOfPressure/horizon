@@ -1,7 +1,7 @@
 //! Resource pack selection bound to the game: the pack screen lists, and a
 //! full resource reload after a change, while playing.
 use super::{
-    Game, PackResources, Resources, Screen, UiResources, build_renderer, prepare_renderer_textures,
+    Game, PackResources, Screen, Resources, UiResources, build_renderer_async, prepare_renderer_textures,
 };
 use horizon_client::{
     assets::Assets,
@@ -19,20 +19,27 @@ use mod_api::__private::game::*;
 use mod_api::{__private::reload::ReloadFiles, FileToIdConverter, Identifier};
 use std::{
     path::{Path, PathBuf},
-    sync::Arc,
-    time::Instant,
-};
+    sync::Arc};
+use web_time::Instant;
 
 /// Where overlay roots are built (beside options.txt).
 pub fn cache_dir() -> PathBuf {
-    std::env::current_dir()
+    horizon_files::current_dir()
         .unwrap_or_default()
         .join(".horizon-cache/resourcepacks")
 }
 pub fn packs_dir() -> PathBuf {
-    std::env::current_dir()
+    horizon_files::current_dir()
         .unwrap_or_default()
         .join("resourcepacks")
+}
+
+/// "Open Pack Folder": the system file manager on the folder, or in a browser
+/// the page's file picker to add files to it.
+pub fn open_pack_folder(dir: &Path) {
+    if !horizon_files::request_upload(dir) {
+        open_folder(dir);
+    }
 }
 /// `Blaze3D.openPath`: the desktop's handler on the folder (the default file manager).
 pub fn open_folder(dir: &Path) {
@@ -140,7 +147,7 @@ fn vanilla_info(vanilla: &Path) -> PackInfo {
         description_style: Style::default(),
         source: PackSource::BuiltIn,
         compat: Compat::Compatible,
-        icon: std::fs::read(vanilla.join("pack.png"))
+        icon: horizon_files::read(vanilla.join("pack.png"))
             .ok()
             .as_deref()
             .and_then(pack_screen::load_icon),
@@ -206,7 +213,7 @@ impl Game<'_> {
     pub(super) fn drop_pack_file(&mut self, path: &Path) {
         // `MouseHandler.onDrop` logs the input with the framerate tracker, so
         // a drop resets the inactivity limit like any other input.
-        self.last_input = std::time::Instant::now();
+        self.last_input = web_time::Instant::now();
         let size = self.gui_size();
         // `Screen.onFilesDrop` does nothing but on a pack screen.
         if self.screen == super::Screen::Options {
@@ -468,6 +475,26 @@ impl Game<'_> {
         let was_hidden = self.reload_overlay_hidden;
         self.reload_overlay_hidden = false;
         self.reload_overlay_draw = None;
+        // A browser opens the renderer on its event loop: the page finishes it
+        // (`browser::BrowserGame::finish_pack`).
+        if cfg!(all(target_arch = "wasm32", target_os = "unknown")) {
+            match staged {
+                Ok(staged) => {
+                    self.staged_pack = Some(staged);
+                    if kind == ReloadKind::Server {
+                        self.finish_pack_reload(true);
+                    }
+                }
+                Err(e) => match kind {
+                    ReloadKind::Selection => self.selection_reload_failed(&e),
+                    ReloadKind::Server => {
+                        log::warn!("Horizon: server resource pack reload failed: {e}");
+                        self.finish_pack_reload(false);
+                    }
+                },
+            }
+            return;
+        }
         let result =
             staged.and_then(|staged| self.apply_staged_pack(staged).map_err(|e| e.to_string()));
         match kind {
@@ -500,7 +527,86 @@ impl Game<'_> {
     }
     /// The render-thread half: the renderer on the new pack's textures, then
     /// the swap (`ReloadInstance`'s application listeners).
-    pub(super) fn apply_staged_pack(&mut self, staged: StagedPack) -> horizon_client::Result<()> {
+    pub(super) fn apply_staged_pack(
+        &mut self,
+        mut staged: StagedPack,
+    ) -> horizon_client::Result<()> {
+        let renderer = self.build_staged_renderer(&mut staged)?;
+        self.commit_staged_pack(staged, renderer)
+    }
+    /// The GPU half's first step: the renderer on the new pack's textures,
+    /// handing the window surface over from the old one.
+    pub(super) fn build_staged_renderer(
+        &mut self,
+        staged: &mut StagedPack,
+    ) -> horizon_client::Result<Option<horizon_client::gfx::Renderer>> {
+        pollster::block_on(self.build_staged_renderer_async(staged))
+    }
+    /// `build_staged_renderer` for a target that cannot block on the device.
+    pub(super) async fn build_staged_renderer_async(
+        &mut self,
+        staged: &mut StagedPack,
+    ) -> horizon_client::Result<Option<horizon_client::gfx::Renderer>> {
+        let textures = staged.textures.take();
+        let (gui, pack) = (&staged.gui, &staged.pack);
+        // Keep the working GPU resources, and hand its window surface over.
+        if let Some(renderer) = &mut self.renderer {
+            renderer.release_surface();
+        }
+        // A pack change keeps the renderer's compatibility mode (Firefox/Safari).
+        let compat_mode = self.renderer.as_ref().is_some_and(|r| r.compat_mode());
+        let built = match self.window.clone() {
+            Some(window) => Some(
+                build_renderer_async(
+                    window,
+                    self.options.offscreen,
+                    pack,
+                    gui,
+                    self.renderer.as_ref(),
+                    textures,
+                    self.settings.horizon.effective_api(),
+                    self.settings.horizon.translucent_batching,
+                    self.settings.vsync,
+                    &self.settings.horizon,
+                    {
+                        let mut shape = super::shader_packs::picked_pack_shape(&self.settings);
+                        shape.draws_flat &= !compat_mode;
+                        shape
+                    },
+                    self.renderer
+                        .as_ref()
+                        .map(|r| r.display_reading())
+                        .unwrap_or_default(),
+                    (
+                        self.settings.file.int("textureFiltering"),
+                        self.settings.file.int("maxAnisotropyBit"),
+                    ),
+                    compat_mode,
+                )
+                .await,
+            ),
+            None => None,
+        };
+        match built.transpose() {
+            Ok(renderer) => Ok(renderer),
+            Err(error) => {
+                if let Some(renderer) = &mut self.renderer {
+                    renderer.recreate_surface().map_err(|restore| {
+                        format!(
+                            "{error}; could not restore the previous rendering surface: {restore}"
+                        )
+                    })?;
+                }
+                Err(error)
+            }
+        }
+    }
+    /// Switch over to the staged pack and its renderer.
+    pub(super) fn commit_staged_pack(
+        &mut self,
+        staged: StagedPack,
+        renderer: Option<horizon_client::gfx::Renderer>,
+    ) -> horizon_client::Result<()> {
         let StagedPack {
             root,
             root_feature_flags,
@@ -508,7 +614,7 @@ impl Game<'_> {
             creative,
             gui,
             pack,
-            textures,
+            textures: _,
             cem,
             block_entity_shapes,
             waypoint_styles,
@@ -521,50 +627,6 @@ impl Game<'_> {
         let loop_context = self.prepare_loop_context(&root)?;
         let standalone_geometry =
             super::native_block_entity_draw::StandaloneGeometry::new(&pack, &gui);
-        // Keep the working GPU resources, and hand its window surface over.
-        if let Some(renderer) = &mut self.renderer {
-            renderer.release_surface();
-        }
-        let renderer = match self
-            .window
-            .clone()
-            .map(|window| {
-                build_renderer(
-                    window,
-                    self.options.offscreen,
-                    &pack,
-                    &gui,
-                    self.renderer.as_ref(),
-                    Some(textures),
-                    self.settings.horizon.effective_api(),
-                    self.settings.horizon.translucent_batching,
-                    self.settings.vsync,
-                    &self.settings.horizon,
-                    super::shader_packs::picked_pack_shape(&self.settings),
-                    self.renderer
-                        .as_ref()
-                        .map(|r| r.display_reading())
-                        .unwrap_or_default(),
-                    (
-                        self.settings.file.int("textureFiltering"),
-                        self.settings.file.int("maxAnisotropyBit"),
-                    ),
-                )
-            })
-            .transpose()
-        {
-            Ok(renderer) => renderer,
-            Err(error) => {
-                if let Some(renderer) = &mut self.renderer {
-                    renderer.recreate_surface().map_err(|restore| {
-                        format!(
-                            "{error}; could not restore the previous rendering surface: {restore}"
-                        )
-                    })?;
-                }
-                return Err(error);
-            }
-        };
         // Everything loaded: switch over.
         [
             self.frame_model,
@@ -761,6 +823,27 @@ pub(super) fn stage_pack(
     let mod_image = super::resource_tables::mod_image_slot();
     // The sound events, the GUI sprites' metadata and the language are read here too, not in
     // the frame that applies the reload (about 20 ms of it).
+    // The browser has no threads (`thread::scope`'s spawn panics there): the
+    // atlas, panorama, sound events, metadata and language all read in this
+    // frame, one after another. Natively they load side by side.
+    let small_load = || {
+        (
+            horizon_client::sound_events::SoundRegistry::load(&source),
+            horizon_client::ui::read_metadata(&source),
+            lang::Language::load(&[&source], &lang::code()),
+        )
+    };
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    let (render, atlas, panorama, (sounds, ui_metadata, language)) = (
+        assets.reload(&resource_root),
+        HudAtlas::build_over_with_image(&source, &source, mod_image).map_err(|e| e.to_string()),
+        Ok::<_, std::convert::Infallible>(horizon_client::gfx::panorama::Faces::load(
+            &source,
+            &source,
+        )),
+        small_load(),
+    );
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
     let (render, atlas, panorama, (sounds, ui_metadata, language)) = std::thread::scope(|s| {
         let atlas = super::resource_load::named_scope(s, "pack-assets", || {
             HudAtlas::build_over_with_image(&source, &source, mod_image).map_err(|e| e.to_string())
@@ -768,13 +851,7 @@ pub(super) fn stage_pack(
         let panorama = super::resource_load::named_scope(s, "pack-assets", || {
             horizon_client::gfx::panorama::Faces::load(&source, &source)
         });
-        let small = super::resource_load::named_scope(s, "pack-assets", || {
-            (
-                horizon_client::sound_events::SoundRegistry::load(&source),
-                horizon_client::ui::read_metadata(&source),
-                lang::Language::load(&[&source], &lang::code()),
-            )
-        });
+        let small = super::resource_load::named_scope(s, "pack-assets", small_load);
         (
             assets.reload(&resource_root),
             atlas.join(),
@@ -785,12 +862,19 @@ pub(super) fn stage_pack(
         )
     });
     let render = Arc::new(render?);
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    let mut atlas = atlas?;
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
     let mut atlas = atlas.unwrap_or_else(|p| std::panic::resume_unwind(p))?;
     atlas.font.uniform = force_unicode;
     atlas.font.japanese = japanese;
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    let panorama = panorama.unwrap_or_else(|e| match e {});
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+    let panorama = panorama.unwrap_or_else(|p| std::panic::resume_unwind(p));
     let gui = UiResources {
         atlas,
-        panorama: Arc::new(panorama.unwrap_or_else(|p| std::panic::resume_unwind(p))),
+        panorama: Arc::new(panorama),
         // `Game::apply_staged_pack` fills it with the client's setting.
         splashes: Arc::from(""),
     };
@@ -825,7 +909,7 @@ pub(super) fn stage_pack(
         creative,
         gui,
         pack,
-        textures,
+        textures: Some(textures),
         cem,
         block_entity_shapes,
         waypoint_styles,
@@ -851,7 +935,8 @@ pub(super) struct StagedPack {
     pub creative: Creative,
     pub gui: UiResources,
     pub pack: PackResources,
-    pub textures: PreparedTextures,
+    /// Taken by the renderer build (`build_staged_renderer`).
+    pub textures: Option<PreparedTextures>,
     /// The packs' custom entity models (OptiFine CEM).
     pub cem: Arc<horizon_client::mobs::cem::CemModels>,
     /// The block entities' models, the packs' custom entity models over vanilla's.
@@ -899,7 +984,7 @@ type StageResult = std::result::Result<StagedPack, String>;
 pub(super) struct PackReload {
     pub(super) progress: super::Progress,
     kind: ReloadKind,
-    handle: Option<std::thread::JoinHandle<StageResult>>,
+    handle: Option<horizon_threads::JoinHandle<StageResult>>,
     pub(super) overlay: horizon_client::level_loading::ReloadOverlay,
 }
 impl PackReload {
@@ -910,9 +995,14 @@ impl PackReload {
     ) -> std::io::Result<Self> {
         let progress = super::Progress::with(&RELOAD_LINES);
         let worker = progress.clone();
+        // (A page has no threads: the stage runs here, now, and is done at once.)
+        #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+        let handle = horizon_threads::spawn_named("pack-reload", move || stage(&worker))?;
+        #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
         let handle = horizon_guest_stack::builder()
             .name("pack-reload".into())
-            .spawn(move || stage(&worker))?;
+            .spawn(move || stage(&worker))?
+            .into();
         Ok(Self {
             progress,
             kind,
@@ -1141,7 +1231,7 @@ mod tests {
             if reload.handle.as_ref().unwrap().is_finished() {
                 return;
             }
-            std::thread::sleep(Duration::from_millis(10));
+            horizon_threads::sleep(Duration::from_millis(10));
         }
         panic!("the reload worker never finished");
     }

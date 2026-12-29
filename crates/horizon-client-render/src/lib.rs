@@ -1,6 +1,9 @@
 //! The client's world data, rendering and screens: chunks, meshing, light, streaming, the renderer,
 //! the HUD, menus and settings. Gameplay (horizon-client) builds on it; nothing here reaches gameplay.
 #![forbid(unsafe_code)]
+// The browser build's HTTP: requests that fail as with no network (horizon-ureq-web).
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+extern crate horizon_ureq_web as ureq;
 pub mod android_gamepad;
 pub mod android_runtime;
 pub mod assets;
@@ -40,6 +43,7 @@ pub mod connected;
 pub mod containers;
 pub mod controller_ui;
 pub mod core_shader;
+pub mod corner_layout;
 pub mod crash;
 pub mod custom_sky;
 pub mod datapack;

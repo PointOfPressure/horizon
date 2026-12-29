@@ -12,10 +12,8 @@ use super::{ServerState, capture_log};
 use crate::game::Game;
 use horizon_client::lan::{arrivals, hub::ViewCenterRefusal};
 use serde_json::{Value, json};
-use std::{
-    sync::atomic::Ordering,
-    time::{Duration, Instant},
-};
+use std::{sync::atomic::Ordering, time::Duration};
+use web_time::Instant;
 
 /// The window the tick rate is measured over.
 const TPS_WINDOW: Duration = Duration::from_secs(5);
@@ -420,7 +418,7 @@ mod tests {
             empty_ticks: 0,
             empty_since: None,
             given_back: 0,
-            released_at: std::time::Instant::now(),
+            released_at: web_time::Instant::now(),
             pause_when_empty_seconds: 0,
             ticks: Default::default(),
             paused: false,
@@ -430,7 +428,7 @@ mod tests {
             report: None,
             memory_due: None,
             perf: horizon_client::server_perf::ServerPerf::new(0.0, SLOW_TICK_MS),
-            perf_epoch: std::time::Instant::now(),
+            perf_epoch: web_time::Instant::now(),
             horizon: horizon_client::server_perf::horizon_options(0, 0, false),
             view: (2, 2),
             max_players: 20,

@@ -953,7 +953,7 @@ fn client_shows_slots_only_in_survival_inventory_and_sends_menu_extra_pickup() {
 
         // Reconfiguring drops the old server's inventory extra slots cleanly.
         writer.send(&C::StartConfiguration(Empty).encode()).unwrap();
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        let deadline = web_time::Instant::now() + std::time::Duration::from_secs(5);
         loop {
             game.poll_remote().unwrap();
             if game
@@ -966,7 +966,7 @@ fn client_shows_slots_only_in_survival_inventory_and_sends_menu_extra_pickup() {
                 break;
             }
             assert!(
-                std::time::Instant::now() < deadline,
+                web_time::Instant::now() < deadline,
                 "reconfiguration was not received"
             );
             std::thread::yield_now();

@@ -8,7 +8,8 @@ use crate::game::Game;
 use horizon_cosmetics::emote_wheel as geometry;
 use horizon_hooks::screens::{Canvas, Entry, Host, Key, OverlayScreen};
 use std::sync::{Mutex, PoisonError};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 /// Emotes on the wheel.
 pub(in crate::game) const SLOTS: usize = geometry::SLOTS;

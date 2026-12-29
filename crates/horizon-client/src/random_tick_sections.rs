@@ -878,7 +878,7 @@ mod tick_parity {
                 let local = manifest
                     .join("../../.local/horizon-client")
                     .join(horizon_core::VANILLA_VERSION);
-                if local.join("gameplay-facts.json").exists() {
+                if horizon_files::exists(local.join("gameplay-facts.json")) {
                     local
                 } else {
                     // The branch worktree lives below the main checkout.
@@ -887,7 +887,7 @@ mod tick_parity {
                         .join(horizon_core::VANILLA_VERSION)
                 }
             });
-        if !root.join("gameplay-facts.json").exists() {
+        if !horizon_files::exists(root.join("gameplay-facts.json")) {
             eprintln!(
                 "skipping resource-backed random-tick parity: {}",
                 root.display()

@@ -3,6 +3,7 @@
 //! banners, and the loom rules of `LoomMenu` (selectable patterns, the
 //! six-layer limit and the result stack).
 use crate::{block_entity_render::DYES, items::ItemStack, items::Items};
+use horizon_files as fs;
 use horizon_core::{identifier::parse_or_keep, nbt::Tag};
 use horizon_world::{loot::PackOverlay, tag_layers::TagLayers};
 use serde_json::Value;
@@ -646,8 +647,8 @@ mod tests {
         let dir = std::env::temp_dir().join(format!(
             "horizon-banner-pack-test-{}-{}",
             std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
+            web_time::SystemTime::now()
+                .duration_since(web_time::UNIX_EPOCH)
                 .unwrap()
                 .as_nanos()
         ));

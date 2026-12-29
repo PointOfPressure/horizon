@@ -134,7 +134,7 @@ mod tests {
     static NEXT: AtomicU64 = AtomicU64::new(0);
 
     fn fixture() -> (PathBuf, SaveDir) {
-        let dir = std::env::temp_dir().join(format!(
+        let dir = horizon_files::temp_dir().join(format!(
             "gateway-migration-{}-{}",
             std::process::id(),
             NEXT.fetch_add(1, Ordering::Relaxed)
@@ -180,7 +180,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(save.migrate_end_gateway_exits().unwrap(), 1);
-        assert!(!dir.join(LEGACY_FILE).exists());
+        assert!(!horizon_files::exists(dir.join(LEGACY_FILE)));
         let saved = read(&save);
         assert_eq!(
             decode_end_gateway(entity(&saved, 1)).exit_portal,

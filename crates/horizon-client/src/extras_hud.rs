@@ -2,12 +2,51 @@
 //! boxes in GUI pixels stacked per corner (`docs/extras.md`), and the layers crates above the
 //! engine register (`horizon_hooks::hud`).
 use crate::{
+    corner_layout::{HudLayout, Placed},
     extras::Corner,
     hud::{HudAtlas, HudBatch, Rect, rgba},
     minimap::PlacedMarker,
 };
 use horizon_hooks::hud;
 pub use mod_api::client::extras_hud::Corners;
+
+/// Boxes per corner the player can move or hide.
+const BOXES: usize = 64;
+
+/// The player's HUD box layout on [`Corners`], which lives in the mod vocabulary and can't name it.
+pub trait PlayerLayout {
+    /// The same with the player's layout applied to every box placed.
+    fn with_layout(self, layout: &HudLayout) -> Self;
+    /// The boxes placed so far, in the order they were placed.
+    fn take_placed(&mut self) -> Vec<Placed>;
+}
+
+impl PlayerLayout for Corners {
+    fn with_layout(mut self, layout: &HudLayout) -> Self {
+        let mut tweaks = Vec::new();
+        for (i, corner) in Corner::ALL.into_iter().enumerate() {
+            for nth in 0..BOXES {
+                let t = layout.tweak(corner, nth);
+                if t != Default::default() {
+                    let hidden = f32::from(u8::from(t.hidden));
+                    tweaks.push(((nth * 4 + i) as u32, [t.dx, t.dy, hidden]));
+                }
+            }
+        }
+        self.set_tweaks(tweaks);
+        self
+    }
+    fn take_placed(&mut self) -> Vec<Placed> {
+        self.take_placed_boxes()
+            .into_iter()
+            .map(|(key, rect)| Placed {
+                corner: Corner::ALL[key as usize % 4],
+                nth: key as usize / 4,
+                rect,
+            })
+            .collect()
+    }
+}
 
 const BACKGROUND: u32 = 0x7800_0000;
 
@@ -293,5 +332,58 @@ mod tests {
             "the debug screen covers the top left"
         );
         assert!(batch.vertices.len() > empty, "the shown box is drawn");
+    }
+}
+
+#[cfg(test)]
+mod layout_tests {
+    use super::*;
+
+    fn corners() -> Corners {
+        Corners::new(400.0, 300.0, 0.0)
+    }
+
+    #[test]
+    fn boxes_stack_from_the_edge_and_are_named_by_their_place() {
+        let mut c = corners();
+        assert_eq!(c.place(Corner::TopLeft, 50.0, 10.0), (2.0, 2.0));
+        assert_eq!(c.place(Corner::TopLeft, 50.0, 10.0), (2.0, 14.0));
+        assert_eq!(c.place(Corner::BottomRight, 40.0, 10.0), (358.0, 288.0));
+        let placed = c.take_placed();
+        assert_eq!(placed.len(), 3);
+        assert_eq!((placed[1].corner, placed[1].nth), (Corner::TopLeft, 1));
+        assert_eq!((placed[2].corner, placed[2].nth), (Corner::BottomRight, 0));
+        assert!(c.take_placed().is_empty(), "taking clears them");
+    }
+
+    #[test]
+    fn a_nudge_moves_one_box_and_the_next_still_stacks_from_the_natural_edge() {
+        let mut layout = HudLayout::default();
+        layout.nudge(Corner::TopLeft, 0, 10.0, 20.0);
+        let mut c = corners().with_layout(&layout);
+        assert_eq!(c.place(Corner::TopLeft, 50.0, 10.0), (12.0, 22.0));
+        assert_eq!(c.place(Corner::TopLeft, 50.0, 10.0), (2.0, 14.0));
+        assert_eq!(c.take_placed()[0].rect, [12.0, 22.0, 50.0, 10.0]);
+    }
+
+    #[test]
+    fn a_hidden_box_goes_off_screen_takes_no_room_and_is_still_listed() {
+        let mut layout = HudLayout::default();
+        layout.toggle_hidden(Corner::TopLeft, 0);
+        let mut c = corners().with_layout(&layout);
+        let (x, y) = c.place(Corner::TopLeft, 50.0, 10.0);
+        assert!(x < -1000.0 && y < -1000.0);
+        assert_eq!(
+            c.place(Corner::TopLeft, 50.0, 10.0),
+            (2.0, 2.0),
+            "the next one takes its place"
+        );
+        let placed = c.take_placed();
+        assert_eq!(placed.len(), 2);
+        assert_eq!(
+            placed[0].rect,
+            [2.0, 2.0, 50.0, 10.0],
+            "listed where it would be"
+        );
     }
 }

@@ -372,6 +372,16 @@ impl SaveDir {
             chunks,
             complete: false,
         });
+        // A page has no writer thread: the writer's loop runs here until the channel
+        // is empty.
+        if cfg!(target_arch = "wasm32") {
+            let (send, receive) = mpsc::channel::<Submission>();
+            send.send(submission)
+                .map_err(|_| "the region writer stopped")?;
+            drop(send);
+            self.writer_loop()(receive);
+            return Ok(());
+        }
         let mut writer = self.writer.lock().map_err(|_| "writer poisoned")?;
         let writer = writer.get_or_insert_with(|| self.start_writer());
         if writer.send.send(submission).is_err() {
@@ -381,6 +391,14 @@ impl SaveDir {
     }
     fn start_writer(&self) -> Writer {
         let (send, receive) = mpsc::channel::<Submission>();
+        let run = self.writer_loop();
+        // Encoding a record can enter a wasm mod, which needs the guest stack.
+        let thread = horizon_guest_stack::spawn("horizon-region-writer".into(), move || run(receive))
+            .expect("spawn region writer");
+        Writer { send, thread }
+    }
+    /// What the writer does with the submissions of one channel until it closes.
+    fn writer_loop(&self) -> impl FnOnce(mpsc::Receiver<Submission>) + Send + 'static {
         let root = self.root.clone();
         let (regions, entity_regions, poi_regions) = (
             self.regions.clone(),
@@ -393,8 +411,7 @@ impl SaveDir {
         let outstanding = self.outstanding.clone();
         let backend = self.backend.clone();
         let damaged_entities = self.damaged_entities.clone();
-        // Encoding a record can enter a wasm mod, which needs the guest stack.
-        let thread = horizon_guest_stack::spawn("horizon-region-writer".into(), move || {
+        move |receive| {
             let mut buffer: std::collections::VecDeque<Submission> =
                 std::collections::VecDeque::new();
             const MAX_BATCH_CHUNKS: usize = 64;
@@ -410,6 +427,12 @@ impl SaveDir {
                     receipt,
                 } = if let Some(next) = buffer.pop_front() {
                     next
+                } else if cfg!(target_arch = "wasm32") {
+                    // `recv_timeout` reads a clock the page lacks.
+                    match receive.try_recv() {
+                        Ok(next) => next,
+                        Err(_) => break,
+                    }
                 } else {
                     match receive.recv_timeout(horizon_threads::RELEASE_POLL) {
                         Ok(next) => next,
@@ -657,9 +680,7 @@ impl SaveDir {
                 receipt.complete = true;
                 drop(receipt);
             }
-        })
-        .expect("spawn region writer");
-        Writer { send, thread }
+        }
     }
     /// Terrain and POI snapshots still needing a save. Entity saves are
     /// selected independently of the level's dirty terrain.

@@ -852,8 +852,8 @@ fn saved_preset_editor_stems_supply_shapes_and_facts_below_pack_stems() {
     let dir = std::env::temp_dir().join(format!(
         "horizon-preset-shapes-{}-{}",
         std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
+        web_time::SystemTime::now()
+            .duration_since(web_time::UNIX_EPOCH)
             .unwrap()
             .as_nanos()
     ));
@@ -2612,7 +2612,7 @@ fn saved_far_surface_reads_a_section_once_not_once_a_block() {
     // The fastest of several runs of each, taken in turns, so that a busy
     // machine does not decide.
     let time = |run: &dyn Fn()| {
-        let started = std::time::Instant::now();
+        let started = web_time::Instant::now();
         run();
         started.elapsed()
     };
@@ -7544,7 +7544,7 @@ fn a_fenced_write_that_wakes_late_leaves_the_file_to_the_writer_that_took_over()
         std::thread::scope(|scope| {
             let late = scope.spawn(|| write(ext, 1, Some(&let_go)));
             let newer = scope.spawn(|| write(ext, 2, Some(&live)));
-            let start = std::time::Instant::now();
+            let start = web_time::Instant::now();
             while names("_new-").len() < 2 {
                 assert!(start.elapsed().as_secs() < 30, "staged: {:?}", names(""));
                 std::thread::yield_now();

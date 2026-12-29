@@ -17,8 +17,8 @@ use horizon_world::registry::BlockRegistry;
 use std::{
     collections::VecDeque,
     sync::{Arc, atomic::Ordering},
-    time::Instant,
 };
+use web_time::Instant;
 
 /// The fewest queued columns a player's batch looks at before resuming at the next one on its next
 /// tick (it looks further the more it needs). Waiting or missing chunks cannot block the rest of
@@ -508,7 +508,7 @@ mod tests {
     ) -> Far {
         let mut far = Far::reading(16, read_one);
         let save = Arc::new(SaveDir::new(
-            std::env::temp_dir().join("horizon-far-ring-test"),
+            horizon_files::temp_dir().join("horizon-far-ring-test"),
             LevelShape::OVERWORLD,
         ));
         let encoder = ChunkEncoder::new(
@@ -525,7 +525,7 @@ mod tests {
     fn read(far: &mut Far, x: i32, z: i32) -> Saved {
         for _ in 0..1000 {
             match far.saved(x, z) {
-                Saved::Waiting => std::thread::sleep(Duration::from_millis(1)),
+                Saved::Waiting => horizon_threads::sleep(Duration::from_millis(1)),
                 done => return done,
             }
         }

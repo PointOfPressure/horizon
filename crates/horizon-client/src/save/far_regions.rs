@@ -15,7 +15,8 @@
 //! where the stamp says that nothing was written since it was read.
 use super::*;
 use horizon_world::region::RegionHeader;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 /// How long a far read trusts a kept header that this process did not write
 /// under: what another program saved shows in the far view this long after.

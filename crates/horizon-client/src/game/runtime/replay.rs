@@ -14,6 +14,7 @@ use std::{
     path::{Path, PathBuf},
     time::Duration,
 };
+use web_time::{SystemTime, UNIX_EPOCH};
 
 /// The control socket's `studio` commands, for `help`.
 pub(super) const HELP: &[&str] = &[
@@ -50,7 +51,7 @@ pub(super) struct Replay {
     pub(super) previous_camera_type: Option<horizon_client::camera::CameraType>,
     /// Replay opened from the title screen owns the synthetic remote session.
     pub(super) standalone: bool,
-    pub(super) last_tick: Option<std::time::Instant>,
+    pub(super) last_tick: Option<web_time::Instant>,
     pub(super) virtual_tick_ms: f32,
     /// The registries the replay was recorded with, when its file kept them: a standalone
     /// replay applies them in place of the vanilla ones, on open and after each seek.
@@ -535,7 +536,7 @@ impl Game<'_> {
             return Ok(());
         }
         self.reset_studio_playback_ticks();
-        self.replay.last_tick = Some(std::time::Instant::now());
+        self.replay.last_tick = Some(web_time::Instant::now());
         self.replay.seek_report = true;
         Ok(())
     }
@@ -637,11 +638,11 @@ impl Game<'_> {
 
     /// Advance active replay playback by elapsed frame time and dispatch ready packets.
     pub(super) fn advance_studio_replay(&mut self) -> Result<()> {
-        self.advance_studio_replay_at(std::time::Instant::now())
+        self.advance_studio_replay_at(web_time::Instant::now())
     }
 
     /// [`Self::advance_studio_replay`] for a frame drawn at `now`.
-    pub(super) fn advance_studio_replay_at(&mut self, now: std::time::Instant) -> Result<()> {
+    pub(super) fn advance_studio_replay_at(&mut self, now: web_time::Instant) -> Result<()> {
         let status = self
             .remote
             .as_ref()
@@ -909,7 +910,7 @@ impl Game<'_> {
         if r.session.is_recording() {
             return Err(StudioRecordError::Active);
         }
-        let _ = std::fs::create_dir_all(dir);
+        let _ = horizon_files::create_dir_all(dir);
         let path = dir.join(file_name);
         let server_address = if r.session.address.is_empty() {
             "local".to_owned()
@@ -945,7 +946,7 @@ impl Game<'_> {
                     .and_then(|status| status.error)
                 {
                     let _ = r.session.stop_recording();
-                    let _ = std::fs::remove_file(&path);
+                    let _ = horizon_files::remove_file(&path);
                     return Err(StudioRecordError::Disk(std::io::Error::other(error)));
                 }
                 Ok(path)

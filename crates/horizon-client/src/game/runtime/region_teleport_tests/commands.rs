@@ -511,9 +511,9 @@ fn the_consoles_stop_brings_no_region_home_and_each_region_saves_its_players_and
             2,
             "no region came home for the stop"
         );
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        let deadline = web_time::Instant::now() + std::time::Duration::from_secs(10);
         while bots.iter().any(|b| b.seen.lock().unwrap().left.is_none())
-            && std::time::Instant::now() < deadline
+            && web_time::Instant::now() < deadline
         {
             std::thread::sleep(std::time::Duration::from_millis(50));
         }

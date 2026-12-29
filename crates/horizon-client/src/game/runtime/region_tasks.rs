@@ -30,7 +30,8 @@ use horizon_core::fast_hash::FxHashMap;
 use std::collections::VecDeque;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 /// The region queue of the server thread's own game: what no region owns.
 pub(super) const SERVER: RegionId = 0;

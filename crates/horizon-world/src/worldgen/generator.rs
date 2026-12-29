@@ -59,7 +59,7 @@ use serde_json::Value;
 use std::{
     any::Any,
     collections::{BTreeMap, BTreeSet},
-    fs, io,
+    io,
     path::Path,
     sync::{Arc, Mutex, OnceLock, RwLock},
 };
@@ -254,19 +254,38 @@ pub(crate) fn quantize_parameter_report(json: &str) -> Result<String, GeneratorE
     }
     Ok(Value::Array(entries).to_string())
 }
+/// A loading job: a thread's, or in a browser (which has none) its result,
+/// as the job ran when it was started.
+enum Loading<T> {
+    #[cfg(not(target_arch = "wasm32"))]
+    Thread(std::thread::JoinHandle<T>),
+    #[cfg(target_arch = "wasm32")]
+    Done(T),
+}
 /// `load` on a thread of its own ("Worldgen loader").
-fn loading<T: Send + 'static>(
-    load: impl FnOnce() -> T + Send + 'static,
-) -> io::Result<std::thread::JoinHandle<T>> {
-    std::thread::Builder::new()
-        .name("Worldgen loader".into())
-        .spawn(load)
+fn loading<T: Send + 'static>(load: impl FnOnce() -> T + Send + 'static) -> io::Result<Loading<T>> {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        std::thread::Builder::new()
+            .name("Worldgen loader".into())
+            .spawn(load)
+            .map(Loading::Thread)
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        Ok(Loading::Done(load()))
+    }
 }
 /// A loading thread's result; its panic goes on in this thread.
-fn joined<T>(thread: std::thread::JoinHandle<T>) -> T {
-    thread
-        .join()
-        .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+fn joined<T>(loading: Loading<T>) -> T {
+    match loading {
+        #[cfg(not(target_arch = "wasm32"))]
+        Loading::Thread(thread) => thread
+            .join()
+            .unwrap_or_else(|panic| std::panic::resume_unwind(panic)),
+        #[cfg(target_arch = "wasm32")]
+        Loading::Done(value) => value,
+    }
 }
 
 /// A generated chunk with its quart biomes. Blocks and heightmaps live in
@@ -1338,7 +1357,7 @@ where
         let unfilled = std::mem::take(&mut worker.unfilled);
         let data = &self.data;
         let (min, height) = (self.settings.noise_min_y, self.settings.noise_height);
-        let mut clock = std::time::Instant::now();
+        let mut clock = web_time::Instant::now();
         // The biome ids present, as a bitset: ascending like a sorted set. The
         // registry's ordinary ids fit in the stack array; retain a spill only
         // for unusually large modded registries.
@@ -2474,8 +2493,8 @@ impl<R: RandomSource> MaterialSurfaceQueries for SurfaceQueries<'_, '_, R> {
     }
 }
 
-fn lap(clock: &mut std::time::Instant) -> std::time::Duration {
-    let now = std::time::Instant::now();
+fn lap(clock: &mut web_time::Instant) -> std::time::Duration {
+    let now = web_time::Instant::now();
     let elapsed = now - *clock;
     *clock = now;
     elapsed
@@ -4371,6 +4390,7 @@ mod region_tests;
 mod sibling_tests;
 #[cfg(test)]
 mod tests {
+    use std::fs;
     use super::super::biome_chunk::BiomeRegion;
     use super::super::biome_chunks::CACHE_LIMIT;
     use super::*;
@@ -5220,7 +5240,7 @@ mod tests {
             sample.water.is_some(),
             "fixture includes underwater terrain"
         );
-        let started = std::time::Instant::now();
+        let started = web_time::Instant::now();
         let mut exact = Vec::new();
         for z in 0..8 {
             for x in 0..8 {
@@ -5228,7 +5248,7 @@ mod tests {
             }
         }
         let dense_time = started.elapsed();
-        let started = std::time::Instant::now();
+        let started = web_time::Instant::now();
         let direct = worker.lod_grid(-1024, 0, 32, 8, false).unwrap();
         for z in 0..8 {
             for x in 0..8 {
@@ -6644,7 +6664,7 @@ mod tests {
             use std::collections::hash_map::RandomState;
             use std::hash::BuildHasher;
             use std::sync::atomic::{AtomicU64, Ordering};
-            use std::time::{SystemTime, UNIX_EPOCH};
+            use web_time::{SystemTime, UNIX_EPOCH};
 
             static SEQ: AtomicU64 = AtomicU64::new(0);
 

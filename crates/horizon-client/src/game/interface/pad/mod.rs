@@ -18,7 +18,8 @@ use horizon_client::{
 };
 use horizon_client_input::radial;
 use serde_json::{Value, json};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 use winit::event::MouseButton;
 use winit::keyboard::KeyCode;
 
@@ -465,9 +466,7 @@ impl Game<'_> {
             self.pad_output_off();
             self.pad_cancel_inputs(event_loop);
             // The radial menu closed with the pad: its overlay fades out, as for a cancel.
-            self.pad
-                .radial_look
-                .observe(None, std::time::Instant::now());
+            self.pad.radial_look.observe(None, web_time::Instant::now());
             self.pad.state = PadState::default();
             self.pad.taps_kept.reset();
             self.pad.in_use = false;
@@ -803,7 +802,7 @@ impl Game<'_> {
 
     /// A bound action: a vanilla mapping acts as its default key or mouse
     /// button, like a rebound keyboard key.
-    fn pad_action(&mut self, action: &str, down: bool) -> Result<()> {
+    pub(super) fn pad_action(&mut self, action: &str, down: bool) -> Result<()> {
         let Some(route) = gamepad::route(action) else {
             log::warn!("Horizon: controller action {action} has no handler");
             return Ok(());
@@ -962,6 +961,7 @@ impl Game<'_> {
     }
 
     /// The left stick as the move vector, while playing.
+    /// (The touch joystick is not one: it acts as the W/A/S/D keys, `touch_move`.)
     pub(super) fn pad_move(&self) -> Option<[f32; 2]> {
         gamepad::move_vector(
             self.pad_move_axes()?,

@@ -336,6 +336,7 @@ pub use horizon_client_core::key_display::{
 #[cfg(not(target_os = "android"))]
 pub fn learn_layout(event: &winit::event::KeyEvent) {
     use winit::keyboard::{Key, PhysicalKey};
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
     use winit::platform::modifier_supplement::KeyEventExtModifierSupplement;
     let PhysicalKey::Code(code) = event.physical_key else {
         return;
@@ -344,7 +345,13 @@ pub fn learn_layout(event: &winit::event::KeyEvent) {
         return;
     };
     let learn = horizon_client_core::key_display::learn_layout;
-    match event.key_without_modifiers() {
+    // The browser's key events carry no unmodified key: the logical one, which
+    // is the same while no modifier is held (`KeyboardEvent.key`).
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    let key = event.logical_key.clone();
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+    let key = event.key_without_modifiers();
+    match key {
         Key::Character(text) => learn(name, &text),
         Key::Dead(Some(c)) => learn(name, c.encode_utf8(&mut [0; 4])),
         _ => {}
@@ -399,7 +406,7 @@ pub fn raw_key_code(physical: winit::keyboard::PhysicalKey) -> u32 {
             NativeKeyCode::MacOS(c) | NativeKeyCode::Windows(c) => c.into(),
             NativeKeyCode::Unidentified => 0,
         },
-        #[cfg(not(target_os = "android"))]
+        #[cfg(not(any(target_os = "android", all(target_arch = "wasm32", target_os = "unknown"))))]
         PhysicalKey::Code(_) => {
             use winit::platform::scancode::PhysicalKeyExtScancode;
             physical.to_scancode().unwrap_or(0)
@@ -407,6 +414,9 @@ pub fn raw_key_code(physical: winit::keyboard::PhysicalKey) -> u32 {
         // Android does not expose winit's platform scancode extension.
         #[cfg(target_os = "android")]
         PhysicalKey::Code(_) => 0,
+        // A page has no scan codes: winit's own numbering tells the keys apart.
+        #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+        PhysicalKey::Code(code) => code as u32 + 1,
     }
 }
 

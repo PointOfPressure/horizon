@@ -31,7 +31,7 @@ use horizon_world::{
     level::flags,
     worldgen::structure::{Mirror, Rotation, StructureTemplate},
 };
-use std::time::Instant;
+use web_time::Instant;
 
 type Pos = (i32, i32, i32);
 
@@ -1805,7 +1805,7 @@ pub(in crate::game) mod tests {
             None,
             &root,
             &settings,
-            std::time::Instant::now(),
+            web_time::Instant::now(),
             false,
             execution_role::ExecutionRole::IntegratedServer,
             &Progress::new(),
@@ -1861,7 +1861,7 @@ pub(in crate::game) mod tests {
             None,
             &root,
             &settings,
-            std::time::Instant::now(),
+            web_time::Instant::now(),
             false,
             role,
             &Progress::new(),

@@ -25,7 +25,8 @@
 //! The reading is cached for [`REFRESH`], so [`pressure`] is an atomic load on the caller's thread and
 //! one thread in a second reads three small files (on Windows, makes two system calls).
 use std::sync::atomic::{AtomicU8, AtomicU64, Ordering};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 /// How much memory the game may take of what is left. Ordered: a higher value is tighter.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]

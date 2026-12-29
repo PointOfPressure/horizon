@@ -409,7 +409,7 @@ pub(super) struct RegionState {
     /// landed: [`Game::save_entities`] warns when it then writes none.
     pub(super) entities_before_save: Option<usize>,
     /// Until when regions that are let go wait for their last writes: one wait for all let go in one pass.
-    last_writes_by: Option<std::time::Instant>,
+    last_writes_by: Option<web_time::Instant>,
     /// What native mods sent to players who are away in a region (a clientbound packet, whether it is for a
     /// Horizon client only): delivered to the region's player before its next tick.
     pub(super) away_out: Vec<(u128, horizon_protocol::packets::play::Clientbound, bool)>,
@@ -979,7 +979,7 @@ pub(super) struct Slot {
     /// Where its players stood, as it last reported: the areas the server keeps loaded for them.
     pub(super) places: Vec<(i32, i32)>,
     /// When the watchdog last told of a long tick.
-    pub(super) told: Option<std::time::Instant>,
+    pub(super) told: Option<web_time::Instant>,
     /// How many chunks it held, as it last reported.
     pub(super) chunks: usize,
     /// Just lent or split off: its game takes the tick's settings.
@@ -1151,13 +1151,13 @@ impl Slot {
     /// `until` (or for good when None); false while it still ticks. Err when its last tick failed.
     pub(super) fn home(
         &mut self,
-        until: Option<std::time::Instant>,
+        until: Option<web_time::Instant>,
     ) -> std::result::Result<bool, String> {
         if self.game.is_some() {
             return Ok(true);
         }
         let wait = match until {
-            Some(t) if t <= std::time::Instant::now() => None,
+            Some(t) if t <= web_time::Instant::now() => None,
             other => Some(other),
         };
         match self.cell.take(wait)? {
@@ -1179,7 +1179,7 @@ impl Slot {
 
     /// Takes the game now if it is between two ticks; asks the region to park after the tick it is in otherwise.
     pub(super) fn at_rest(&mut self) -> bool {
-        let rest = self.home(Some(std::time::Instant::now())).unwrap_or(false);
+        let rest = self.home(Some(web_time::Instant::now())).unwrap_or(false);
         if !rest {
             self.cell.want();
         }
@@ -2087,7 +2087,7 @@ impl Game<'_> {
             return Ok(());
         }
         let dim = self.dim;
-        let entered = std::time::Instant::now();
+        let entered = web_time::Instant::now();
         // `/tick step` counts the ticks it runs; a region on its own schedule would not. A step that arrives with
         // the freeze finds the regions still out.
         if self.clock.frozen() {
@@ -2367,7 +2367,7 @@ impl Game<'_> {
                 return None;
             }
             // Regions within the merge radius of each other, both between two ticks: one absorbs the other.
-            let merging = std::time::Instant::now();
+            let merging = web_time::Instant::now();
             if self.merge_regions(&mut set) {
                 self.regions.prof.add(Step::Split, merging);
             }
@@ -2400,8 +2400,8 @@ impl Game<'_> {
             self.regions.entity_id_end = self.next_entity;
         }
         self.refill_entity_ids(&pool);
-        let copying = std::time::Instant::now();
-        let now = std::time::Instant::now();
+        let copying = web_time::Instant::now();
+        let now = web_time::Instant::now();
         let save = self.save_ask();
         let dim_id = self.dim.id();
         let wake = self
@@ -2607,7 +2607,7 @@ impl Game<'_> {
                             .told
                             .is_none_or(|t| t.elapsed() >= std::time::Duration::from_secs(5))
                     {
-                        slot.told = Some(std::time::Instant::now());
+                        slot.told = Some(web_time::Instant::now());
                         let at = slot.places.first().copied().unwrap_or_default();
                         log::warn!(
                             "region {} near chunk {},{} has ticked for {:.1} s ({} players)",
@@ -2649,7 +2649,7 @@ impl Game<'_> {
             .store(true, std::sync::atomic::Ordering::Release);
         slot.cell.retire();
         let uid = slot.uid;
-        let now = std::time::Instant::now();
+        let now = web_time::Instant::now();
         let by = *(self.regions.last_writes_by).get_or_insert(now + LAST_WRITES);
         if !(self.save).wait_for_saves_together(by.saturating_duration_since(now)) {
             // Whoever reads what it queued gets it from the queue.
@@ -2825,7 +2825,7 @@ impl Game<'_> {
         // One still ticking is waited for (the watchdog's limit at most: one that hangs or failed is let go alone),
         // and the regions it split off are among the set.
         self.regions.last_writes_by = None;
-        let until = std::time::Instant::now() + super::region_cell::hang_limit();
+        let until = web_time::Instant::now() + super::region_cell::hang_limit();
         let mut k = 0;
         while k < set.games.len() {
             match set.games[k].home(Some(until)) {
@@ -3188,7 +3188,7 @@ impl Game<'_> {
     pub(super) fn stop_regions(&mut self) {
         let home = self.dim;
         self.regions.last_writes_by = None;
-        let until = std::time::Instant::now() + super::region_cell::hang_limit();
+        let until = web_time::Instant::now() + super::region_cell::hang_limit();
         let dims: Vec<Dim> = self.regions.resident.keys().copied().collect();
         let park = horizon_client::spans::startup::quiet_step("stop.regions.park");
         // Pass 1: park every worker region across every dimension, repeatedly adopting any child
@@ -3800,7 +3800,7 @@ impl Game<'_> {
                 carved_all = false;
                 break;
             };
-            let started = std::time::Instant::now();
+            let started = web_time::Instant::now();
             match self.carve_into(dest, cut.area_of(g), &link) {
                 Ok(born) => {
                     log::info!(
@@ -4214,7 +4214,7 @@ impl Game<'_> {
             if self.regions.tasks.merge_would_repeat(a, b) {
                 continue;
             }
-            let now = std::time::Instant::now();
+            let now = web_time::Instant::now();
             for i in [ia, ib] {
                 let _ = set.games[i].home(Some(now));
             }
@@ -4999,7 +4999,7 @@ mod ownership_tests {
             if (x, z) == (1, 0) {
                 chunk.set(0, 64, 0, self.saved.load(Ordering::SeqCst));
                 self.reads.fetch_add(1, Ordering::SeqCst);
-                let start = std::time::Instant::now();
+                let start = web_time::Instant::now();
                 while self.closed.load(Ordering::SeqCst) && start.elapsed().as_secs() < 30 {
                     std::thread::sleep(std::time::Duration::from_millis(1));
                 }
@@ -5025,7 +5025,7 @@ mod ownership_tests {
             streaming.radius = 0;
             streaming.center = (1, 0);
             let mut world = World::new(horizon_world::registry::BlockStateId(0), 0);
-            let start = std::time::Instant::now();
+            let start = web_time::Instant::now();
             let mut run = |streaming: &mut Streaming, until: &dyn Fn(&World) -> bool| {
                 while !until(&world) {
                     assert!(start.elapsed().as_secs() < 25, "the chunk never came");
@@ -9037,7 +9037,8 @@ pub(super) mod tests {
     #[ignore = "daily"]
     fn region_worker_thread_installs_block_state_tls_and_fires_block_hooks() {
         use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-        use std::time::{Duration, Instant};
+        use std::time::Duration;
+        use web_time::Instant;
 
         const PROTECTED: [i32; 3] = [2, 64, 2];
         const ALLOWED: [i32; 3] = [4, 64, 2];

@@ -1003,7 +1003,7 @@ impl Chat {
     /// start the chat's history (`ChatComponent`'s constructor).
     pub fn load_history(&mut self, game_folder: &std::path::Path) {
         let file = game_folder.join(COMMAND_HISTORY_FILE);
-        if let Ok(text) = std::fs::read_to_string(&file) {
+        if let Ok(text) = horizon_files::read_to_string(&file) {
             self.commands = text.lines().map(str::to_owned).collect();
             self.recent.extend(self.commands.iter().cloned());
         }
@@ -1026,7 +1026,7 @@ impl Chat {
             if let Some(file) = &self.history_file {
                 let mut text = self.commands.join("\n");
                 text.push('\n');
-                if let Err(e) = std::fs::write(file, text) {
+                if let Err(e) = horizon_files::write(file, text) {
                     log::error!(
                         "Failed to write {COMMAND_HISTORY_FILE}, command history will be missing: {e}"
                     );
@@ -1729,7 +1729,7 @@ pub struct ChatScreen {
     pub layout: SuggestLayout,
     /// `MouseHandler.lastClick`: a click within 250 ms of the last one on
     /// this screen is a double click.
-    last_click: Option<std::time::Instant>,
+    last_click: Option<web_time::Instant>,
     /// The left button is held after a press in the input box (`EditBox.onDrag`).
     input_drag: bool,
 }
@@ -2466,7 +2466,7 @@ impl ChatScreen {
     }
     /// A live left click: `MouseHandler` recognizes a double click after a handled click.
     pub fn click(&mut self, m: &Measure, c: &Commands, x: f64, y: f64) -> bool {
-        let now = std::time::Instant::now();
+        let now = web_time::Instant::now();
         let double = self
             .last_click
             .is_some_and(|at| now.duration_since(at).as_millis() < 250);

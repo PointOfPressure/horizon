@@ -29,7 +29,19 @@ impl Game<'_> {
         pack: &PackResources,
         gui: &UiResources,
     ) -> Result<Renderer> {
-        build_renderer(
+        pollster::block_on(self.renderer_for_async(window, pack, gui))
+    }
+    async fn renderer_for_async(
+        &self,
+        window: Arc<Window>,
+        pack: &PackResources,
+        gui: &UiResources,
+    ) -> Result<Renderer> {
+        // Made again, a renderer keeps its compatibility mode (a browser's Firefox/Safari).
+        let compat_mode = self.renderer.as_ref().is_some_and(Renderer::compat_mode);
+        let mut shader_pack = shader_packs::picked_pack_shape(&self.settings);
+        shader_pack.draws_flat &= !compat_mode;
+        build_renderer_async(
             window,
             self.options.offscreen,
             pack,
@@ -40,7 +52,7 @@ impl Game<'_> {
             self.settings.horizon.translucent_batching,
             self.settings.vsync,
             &self.settings.horizon,
-            shader_packs::picked_pack_shape(&self.settings),
+            shader_pack,
             self.renderer
                 .as_ref()
                 .map(|r| r.display_reading())
@@ -49,7 +61,9 @@ impl Game<'_> {
                 self.settings.file.int("textureFiltering"),
                 self.settings.file.int("maxAnisotropyBit"),
             ),
+            compat_mode,
         )
+        .await
     }
     /// The frame follows what draws the picture (docs/design/hdr-linear-light.md, "When it
     /// changes"): when HDR or the pick (unless refused) call for another frame than the
@@ -131,14 +145,28 @@ impl Game<'_> {
     /// pipelines that come out the same and the world the old one holds (`Renderer::take_world`):
     /// only what draws in the frame is made again, and no section is meshed again.
     fn rebuild_renderer(&mut self) -> Result<()> {
+        // A browser cannot block on the device: the page finishes it
+        // (`browser::BrowserGame::finish_pack`).
+        if cfg!(all(target_arch = "wasm32", target_os = "unknown")) {
+            self.rebuild_waiting = true;
+            return Ok(());
+        }
+        pollster::block_on(self.rebuild_renderer_async())
+    }
+
+    pub(in crate::game) async fn rebuild_renderer_async(&mut self) -> Result<()> {
+        self.rebuild_waiting = false;
         let Some(window) = self.window.clone() else {
             return Ok(());
         };
-        let started = std::time::Instant::now();
+        let started = web_time::Instant::now();
         if let Some(renderer) = &mut self.renderer {
             renderer.release_surface();
         }
-        let mut renderer = match self.renderer_for(window, &self.pack, &self.gui) {
+        let built = self
+            .renderer_for_async(window, &self.pack, &self.gui)
+            .await;
+        let mut renderer = match built {
             Ok(renderer) => renderer,
             Err(error) => {
                 if let Some(renderer) = &mut self.renderer {
@@ -421,7 +449,7 @@ fn track_far_distance_shrink(
     applied_far_distance: &mut u32,
     far: u32,
     release_when_settled: &mut bool,
-    release_last_unload: &mut Option<std::time::Instant>,
+    release_last_unload: &mut Option<web_time::Instant>,
 ) -> bool {
     let shrank = far < *applied_far_distance;
     if shrank {
@@ -437,7 +465,7 @@ fn track_far_distance_shrink(
 #[cfg(test)]
 mod tests {
     use super::{FrameAttempt, track_far_distance_shrink};
-    use std::time::Instant;
+    use web_time::Instant;
 
     /// The server's view distance caps the option, and only a reported one
     /// does (`Options.getEffectiveRenderDistance`).

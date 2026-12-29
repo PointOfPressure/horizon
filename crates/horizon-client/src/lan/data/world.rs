@@ -161,7 +161,7 @@ impl Definitions {
         let Some(index) = files.iter().position(|(key, ..)| key == id) else {
             return false;
         };
-        let own = std::fs::read(root.join(&path)).ok();
+        let own = horizon_files::read(root.join(&path)).ok();
         match own.and_then(|bytes| serde_json::from_slice(&bytes).ok()) {
             Some(own) if files[index].1 != own => files[index].1 = own,
             _ => {

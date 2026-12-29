@@ -500,7 +500,7 @@ mod tests {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../.local/horizon-client")
             .join(horizon_core::VANILLA_VERSION);
-        if !root.join("entity-types.json").exists() {
+        if !horizon_files::exists(root.join("entity-types.json")) {
             return None;
         }
         let data = horizon_client::mobs::MobTypes::load(&root).ok()?;

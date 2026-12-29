@@ -211,14 +211,14 @@ pub fn holds(path: &Path) -> bool {
 /// a bundle that is not native is refused.
 pub fn read_manifest(path: &Path) -> Result<crate::Manifest, String> {
     let mut text = String::new();
-    if path.is_dir() {
-        std::fs::File::open(path.join(crate::manifest::MANIFEST))
+    if horizon_files::is_dir(&path) {
+        horizon_files::File::open(path.join(crate::manifest::MANIFEST))
             .map_err(|e| format!("{}: {e}", crate::manifest::MANIFEST))?
             .take(crate::manifest::MAX_MANIFEST + 1)
             .read_to_string(&mut text)
             .map_err(|e| format!("{}: {e}", crate::manifest::MANIFEST))?;
     } else {
-        let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
+        let file = horizon_files::File::open(path).map_err(|e| e.to_string())?;
         let mut zip = zip::ZipArchive::new(file).map_err(|e| e.to_string())?;
         zip.by_name(crate::manifest::MANIFEST)
             .map_err(|e| format!("{}: {e}", crate::manifest::MANIFEST))?
@@ -243,7 +243,7 @@ pub fn read_manifest(path: &Path) -> Result<crate::Manifest, String> {
 /// Whether the `.hmod` at `path` is a native mod in the format from before the `.hmod` SDK
 /// ([`crate::manifest::LEGACY_PATHS`]): it can't be built until its author makes it again.
 pub fn legacy_format(path: &Path) -> bool {
-    let Ok(file) = std::fs::File::open(path) else {
+    let Ok(file) = horizon_files::File::open(path) else {
         return false;
     };
     zip::ZipArchive::new(file).is_ok_and(|zip| {
@@ -260,7 +260,7 @@ pub fn declared_id(path: &Path) -> Option<String> {
 }
 
 fn manifest_table(path: &Path) -> Option<toml::Table> {
-    let mut zip = zip::ZipArchive::new(std::fs::File::open(path).ok()?).ok()?;
+    let mut zip = zip::ZipArchive::new(horizon_files::File::open(path).ok()?).ok()?;
     let mut text = String::new();
     zip.by_name(crate::manifest::MANIFEST)
         .ok()?
@@ -293,7 +293,7 @@ impl Bundle {
 
     /// [`Self::read`] under `rules`.
     pub fn read_with(path: &Path, rules: crate::manifest::Rules) -> Result<Self, String> {
-        let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
+        let file = horizon_files::File::open(path).map_err(|e| e.to_string())?;
         let mut zip = zip::ZipArchive::new(file).map_err(|e| e.to_string())?;
         let package = crate::Package::read_zip_with(&mut zip, rules)?;
         if !package.is_native() {

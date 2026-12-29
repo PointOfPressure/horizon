@@ -29,8 +29,9 @@ use std::{
         mpsc,
     },
     thread,
-    time::{Duration, Instant},
+    time::Duration,
 };
+use web_time::Instant;
 
 /// Frames to draw into: a pair being drawn, a pair waiting and a pair being shown.
 const FRAMES: usize = 6;
@@ -841,7 +842,7 @@ impl Presenter {
                         // if it shows uneven on some systems.
                         let due = shown + pair.interval / 2;
                         if let Some(wait) = due.checked_duration_since(Instant::now()) {
-                            thread::sleep(wait);
+                            horizon_threads::sleep(wait);
                         }
                     }
                     show(&pair.second);

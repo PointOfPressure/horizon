@@ -124,7 +124,7 @@ pub fn bobby_level_dir(
         return None;
     }
     let names = [bare.to_owned(), format!("{bare}_25565")];
-    let mut servers: Vec<PathBuf> = std::fs::read_dir(root)
+    let mut servers: Vec<PathBuf> = horizon_files::read_dir(root)
         .ok()?
         .flatten()
         .filter(|entry| {
@@ -139,7 +139,7 @@ pub fn bobby_level_dir(
     servers
         .into_iter()
         .map(|server| server.join(hashed_seed.to_string()).join(level_path(level)))
-        .find(|dir| dir.is_dir())
+        .find(|dir| horizon_files::is_dir(dir))
 }
 
 /// `<namespace>/<path>` of a level key.
@@ -235,7 +235,7 @@ impl ServerTerrain {
         bobby: Option<Bobby>,
         validate_cache: bool,
     ) -> Arc<Self> {
-        let validation_pending = validate_cache && (dir.is_dir() || bobby.is_some());
+        let validation_pending = validate_cache && (horizon_files::is_dir(&dir) || bobby.is_some());
         Arc::new(Self {
             dir,
             bobby,
@@ -487,7 +487,7 @@ impl ServerTerrain {
         state.pending.clear();
         self.invalidated.store(true, Ordering::Release);
         drop(state);
-        if let Err(error) = std::fs::remove_dir_all(&self.dir)
+        if let Err(error) = horizon_files::remove_dir_all(&self.dir)
             && error.kind() != std::io::ErrorKind::NotFound
         {
             self.warn_once(&error);
@@ -525,7 +525,7 @@ impl ServerTerrain {
             return Ok(());
         }
         if region(&mut state.regions, &self.dir, key).is_none() {
-            std::fs::create_dir_all(&self.dir)?;
+            horizon_files::create_dir_all(&self.dir)?;
             let file = RegionFile::open_writable(region_path(&self.dir, key), true)?;
             state.regions.insert(key, Some(Region::new(file)));
         }
@@ -624,8 +624,8 @@ fn remember(state: &mut State, key: (i32, i32), columns: Option<Columns>) {
 }
 
 fn now() -> u32 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
+    web_time::SystemTime::now()
+        .duration_since(web_time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs() as u32)
 }
 
@@ -1120,8 +1120,8 @@ mod tests {
     }
 
     fn scratch(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("horizon-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = horizon_files::temp_dir().join(format!("horizon-{name}-{}", std::process::id()));
+        let _ = horizon_files::remove_dir_all(&dir);
         dir
     }
 
@@ -1143,7 +1143,7 @@ mod tests {
         assert_eq!(sampler.column(0, 0), Column::default());
         // One chunk doesn't stand for a far cell of 64 × 64.
         assert_eq!(sampler.reduced_column(-64 * 16, 0, 1024), Column::default());
-        std::fs::remove_dir_all(&dir).unwrap();
+        horizon_files::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
@@ -1276,7 +1276,7 @@ mod tests {
             sampler.reduced_column(0, 0, 64),
             Column::reduced(&columns, 0, 0, 16)
         );
-        std::fs::remove_dir_all(&dir).unwrap();
+        horizon_files::remove_dir_all(&dir).unwrap();
     }
 
     /// Far terrain samples a cell before the server sent its chunk, then
@@ -1299,7 +1299,7 @@ mod tests {
             other.reduced_column(-16, 32, 16),
             Column::reduced(&columns, 0, 0, 16)
         );
-        std::fs::remove_dir_all(&dir).unwrap();
+        horizon_files::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
@@ -1312,7 +1312,7 @@ mod tests {
             "localhost_25566/-7181178862026813658/minecraft/overworld",
             "Play.Example.net_25565/5/minecraft/overworld",
         ] {
-            std::fs::create_dir_all(root.join(dir)).unwrap();
+            horizon_files::create_dir_all(root.join(dir)).unwrap();
         }
         let find = |address: &str, seed: i64, level: &str| {
             bobby_level_dir(&root, address, seed, level)
@@ -1372,12 +1372,12 @@ mod tests {
             bobby_level_dir(&root.join("none"), "127.0.0.1", 0, overworld),
             None
         );
-        std::fs::remove_dir_all(&root).unwrap();
+        horizon_files::remove_dir_all(&root).unwrap();
     }
 
     /// A Bobby-shaped region of chunk records, written with `version`.
     fn bobby_region(dir: &Path, chunks: &[(i32, i32)], version: i32) {
-        std::fs::create_dir_all(dir).unwrap();
+        horizon_files::create_dir_all(dir).unwrap();
         let (rx, rz) = (chunks[0].0 >> 5, chunks[0].1 >> 5);
         let mut file = RegionFile::open_writable(region_path(dir, (rx, rz)), true).unwrap();
         for &(x, z) in chunks {
@@ -1418,7 +1418,7 @@ mod tests {
         bobby_region(&theirs, &[(-3, 5), (-2, 5), (-1, 6)], DATA_VERSION);
         bobby_region(&theirs.join("old"), &[(-3, 5)], DATA_VERSION - 1);
         let region = region_path(&theirs, (-1, 0));
-        let before = std::fs::read(&region).unwrap();
+        let before = horizon_files::read(&region).unwrap();
         // State 0 air, state 1 a kept block (`lod::state_kinds`).
         let bobby = |dir: &Path| Bobby {
             dir: dir.to_owned(),
@@ -1447,11 +1447,11 @@ mod tests {
         let kept = ServerTerrain::new(own.clone());
         assert_eq!(kept.chunk(-2, 5), Some(expected));
         assert_eq!(kept.chunk(-3, 5), None);
-        assert_eq!(std::fs::read(&region).unwrap(), before);
+        assert_eq!(horizon_files::read(&region).unwrap(), before);
         // Another game version's chunk is none.
         let old = ServerTerrain::with_bobby(dir.join("own-old"), Some(bobby(&theirs.join("old"))));
         assert_eq!(old.chunk(-3, 5), None);
-        std::fs::remove_dir_all(&dir).unwrap();
+        horizon_files::remove_dir_all(&dir).unwrap();
     }
 
     #[derive(Default)]

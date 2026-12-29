@@ -229,7 +229,8 @@ fn a_save_right_after_a_floor_keeps_no_daylight_under_it() {
 fn a_large_light_backlog_keeps_no_block_from_the_disk() {
     use crate::game::native_entity_refs::tests::with_game;
     use horizon_client::{block_edit::Run, streaming::SaveStep};
-    use std::time::{Duration, Instant};
+    use std::time::Duration;
+    use web_time::Instant;
 
     with_game(|game| {
         open_sky(game, 10);

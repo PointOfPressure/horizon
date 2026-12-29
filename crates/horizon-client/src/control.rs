@@ -23,8 +23,8 @@ use std::{
         mpsc,
     },
     thread,
-    time::Instant,
 };
+use web_time::Instant;
 
 #[cfg(unix)]
 pub use std::os::unix::net::{UnixListener, UnixStream};
@@ -93,7 +93,7 @@ pub fn uses_tcp(path: &Path) -> bool {
 
 /// The TCP endpoint file: (port, token).
 fn read_endpoint(path: &Path) -> io::Result<(u16, String)> {
-    let text = std::fs::read_to_string(path)?;
+    let text = horizon_files::read_to_string(path)?;
     let bad = || io::Error::new(io::ErrorKind::InvalidData, "not a control endpoint file");
     let v: serde_json::Value = serde_json::from_str(&text).map_err(|_| bad())?;
     let port = v["port"]
@@ -185,12 +185,12 @@ pub fn default_path() -> PathBuf {
         return path.into();
     }
     if !cfg!(unix) {
-        return std::env::temp_dir().join("horizon-control.json");
+        return horizon_files::temp_dir().join("horizon-control.json");
     }
     let dir = std::env::var_os("XDG_RUNTIME_DIR")
         .map(PathBuf::from)
         .or_else(fallback_dir)
-        .unwrap_or_else(std::env::temp_dir);
+        .unwrap_or_else(horizon_files::temp_dir);
     dir.join("horizon-control.sock")
 }
 
@@ -596,7 +596,7 @@ fn spawn_listener<S: Send + 'static>(
                     return;
                 }
                 let Ok(stream) = next else {
-                    thread::sleep(std::time::Duration::from_millis(10));
+                    horizon_threads::sleep(std::time::Duration::from_millis(10));
                     continue;
                 };
                 if pending.fetch_add(1, Ordering::AcqRel) >= max_pending {
@@ -630,11 +630,11 @@ fn spawn_listener<S: Send + 'static>(
 fn authenticate(stream: &mut Stream, token: &str, timeout: std::time::Duration) -> bool {
     let mut line = Vec::new();
     let mut byte = [0u8; 1];
-    let deadline = std::time::Instant::now() + timeout;
+    let deadline = web_time::Instant::now() + timeout;
     // Read the line byte by byte so nothing after it is buffered away.
     while line.len() < 256 {
         // A deadline for the whole line, so a client sending a byte at a time cannot hold on.
-        let left = deadline.saturating_duration_since(std::time::Instant::now());
+        let left = deadline.saturating_duration_since(web_time::Instant::now());
         if left.is_zero() || stream.set_read_timeout(Some(left)).is_err() {
             return false;
         }
@@ -688,7 +688,7 @@ impl Drop for Server {
             }
             return;
         }
-        let _ = std::fs::remove_file(&self.path);
+        let _ = horizon_files::remove_file(&self.path);
     }
 }
 

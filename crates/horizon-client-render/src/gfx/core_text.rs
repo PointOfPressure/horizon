@@ -380,8 +380,8 @@ impl CoreText {
                 multiview_mask: None,
                 cache: None,
             });
-            let internal = pollster::block_on(internal.pop());
-            let validation = pollster::block_on(validation.pop());
+            let internal = crate::gfx::scope_error(internal.pop(), "core_text");
+            let validation = crate::gfx::scope_error(validation.pop(), "core_text");
             if let Some(e) = internal.or(validation) {
                 log::warn!("{label} is not used: {e}");
                 None

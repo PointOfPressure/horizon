@@ -15,9 +15,8 @@ use horizon_client::Result;
 use std::{
     ffi::CString,
     hash::{DefaultHasher, Hash, Hasher},
-    io::Write as _,
-    time::Instant,
-};
+    io::Write as _};
+use web_time::Instant;
 
 mod chunks;
 mod commands;

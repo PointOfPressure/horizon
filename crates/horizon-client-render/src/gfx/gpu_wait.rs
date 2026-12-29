@@ -5,7 +5,8 @@
 //! GPU inside wgpu and panics when that wait ends early, so a slow GPU stopped the game.
 //! The waits here go on in short slices instead.
 use super::device::device_open_timeout;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 /// How long one OpenGL wait keeps the context from the other threads.
 const SLICE: Duration = Duration::from_millis(100);

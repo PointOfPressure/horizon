@@ -17,7 +17,7 @@ use std::{cell::RefCell, collections::HashMap, path::Path};
 /// (`key:value` lines), so vanilla's options file stays exactly as vanilla
 /// writes it.
 pub fn preference(dir: &Path, key: &str) -> Option<String> {
-    let text = std::fs::read_to_string(dir.join("horizon.txt")).ok()?;
+    let text = horizon_files::read_to_string(dir.join("horizon.txt")).ok()?;
     text.lines().find_map(|l| {
         let (k, v) = l.split_once(':')?;
         (k.trim() == key).then(|| v.trim().to_owned())
@@ -26,7 +26,7 @@ pub fn preference(dir: &Path, key: &str) -> Option<String> {
 /// Set (or with None remove) one preference, keeping the others.
 pub(crate) fn set_preference(dir: &Path, key: &str, value: Option<&str>) {
     let path = dir.join("horizon.txt");
-    let text = match std::fs::read_to_string(&path) {
+    let text = match horizon_files::read_to_string(&path) {
         Ok(text) => text,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
         Err(_) => return,
@@ -753,7 +753,7 @@ impl<'a> Ui<'a> {
 const BOOT_GLOW: u32 = 0x5AB4FF;
 
 /// When the first boot frame was drawn: the animation's clock.
-static BOOT_START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+static BOOT_START: std::sync::OnceLock<web_time::Instant> = std::sync::OnceLock::new();
 
 /// The boot screen while the menu is not ready yet: on pure black, the
 /// wordmark decodes from glowing blocks into its letters, left to right, then
@@ -773,7 +773,7 @@ pub fn draw_boot(atlas: &HudAtlas, batch: &mut HudBatch, volume: f32, root: &Pat
                     device.to_owned(),
                 );
             }
-            std::time::Instant::now()
+            web_time::Instant::now()
         })
         .elapsed()
         .as_secs_f32();

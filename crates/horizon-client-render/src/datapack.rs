@@ -150,7 +150,7 @@ pub(crate) fn discover_folder_with(
     dir: &Path,
     validator: &crate::packs::DirectoryValidator,
 ) -> Vec<DataPack> {
-    let Ok(entries) = std::fs::read_dir(dir) else {
+    let Ok(entries) = horizon_files::read_dir(dir) else {
         return Vec::new();
     };
     let mut packs = Vec::new();
@@ -174,7 +174,7 @@ pub(crate) fn discover_folder_with(
         // The metadata is read once here: the gate's parsed value is handed
         // to `with_overlays`, so a zip's `pack.mcmeta` is not charged to the
         // archive's shared unpack budget a second time.
-        let (source, meta) = if path.is_dir() {
+        let (source, meta) = if horizon_files::is_dir(&path) {
             let Some(meta) = folder_metadata(&path) else {
                 continue;
             };
@@ -241,7 +241,7 @@ fn with_overlays(
 /// separate from format compatibility. The parsed metadata rides along to
 /// `with_overlays`, which does not read it again.
 fn folder_metadata(path: &Path) -> Option<serde_json::Value> {
-    let meta = std::fs::read(path.join("pack.mcmeta"))
+    let meta = horizon_files::read(path.join("pack.mcmeta"))
         .ok()
         .and_then(|bytes| crate::packs::parse_meta(&bytes))?;
     metadata_admissible(&meta).then_some(meta)
@@ -295,14 +295,15 @@ pub(crate) fn metadata_admissible(meta: &serde_json::Value) -> bool {
 /// `pack.mcmeta`, a feature pack (`PackSource.FEATURE`). Off until a world
 /// selects them.
 pub fn feature_packs(resources: &Path) -> Vec<DataPack> {
-    let Ok(entries) = std::fs::read_dir(resources.join("data").join("minecraft").join("datapacks"))
+    let Ok(entries) =
+        horizon_files::read_dir(resources.join("data").join("minecraft").join("datapacks"))
     else {
         return Vec::new();
     };
     let mut packs = Vec::new();
     for e in entries.flatten() {
         let path = e.path();
-        let Some(meta) = std::fs::read(path.join("pack.mcmeta"))
+        let Some(meta) = horizon_files::read(path.join("pack.mcmeta"))
             .ok()
             .and_then(|bytes| crate::packs::parse_meta(&bytes))
         else {
@@ -417,7 +418,7 @@ pub fn screen_packs(dir: &Path, resources: &Path) -> Vec<crate::pack_screen::Pac
         description_style: Style::default(),
         source: Source::BuiltIn,
         compat: Compat::Compatible,
-        icon: std::fs::read(resources.join("pack.png"))
+        icon: horizon_files::read(resources.join("pack.png"))
             .ok()
             .as_deref()
             .and_then(load_icon),
@@ -461,8 +462,8 @@ pub fn seed_create_world(game_dir: &Path) -> Option<(PathBuf, Vec<String>)> {
 /// `game_dir`'s [`NEW_WORLD_PACKS`]. The game turns on every pack it finds in a world.
 pub fn install_new_world_packs(game_dir: &Path, world: &Path) -> Result<(), String> {
     let from = game_dir.join(NEW_WORLD_PACKS);
-    let exists = |name: &str| world.join(name).exists();
-    if !from.is_dir() || exists("level.dat") || exists("level.dat_old") {
+    let exists = |name: &str| horizon_files::exists(world.join(name));
+    if !horizon_files::is_dir(&from) || exists("level.dat") || exists("level.dat_old") {
         return Ok(());
     }
     copy(&from, &world.join("datapacks"))
@@ -471,18 +472,18 @@ pub fn install_new_world_packs(game_dir: &Path, world: &Path) -> Result<(), Stri
 /// A new empty folder for Create World's packs
 /// (`Files.createTempDirectory("mcworld-")`).
 pub fn temp_folder() -> std::io::Result<PathBuf> {
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
+    let nanos = web_time::SystemTime::now()
+        .duration_since(web_time::UNIX_EPOCH)
         .unwrap_or_default()
         .as_nanos();
-    let dir = std::env::temp_dir().join(format!("mcworld-{}-{nanos}", std::process::id()));
-    std::fs::create_dir_all(&dir)?;
+    let dir = horizon_files::temp_dir().join(format!("mcworld-{}-{nanos}", std::process::id()));
+    horizon_files::create_dir_all(&dir)?;
     Ok(dir)
 }
 /// What's in a folder of packs, to notice packs added or removed while the
 /// screen shows it (`PackSelectionScreen.Watcher`).
-pub fn folder_stamp(dir: &Path) -> Vec<(String, Option<std::time::SystemTime>)> {
-    let mut stamp: Vec<_> = std::fs::read_dir(dir)
+pub fn folder_stamp(dir: &Path) -> Vec<(String, Option<web_time::SystemTime>)> {
+    let mut stamp: Vec<_> = horizon_files::read_dir(dir)
         .into_iter()
         .flatten()
         .flatten()
@@ -501,7 +502,7 @@ pub fn folder_stamp(dir: &Path) -> Vec<(String, Option<std::time::SystemTime>)> 
 pub fn install(dir: &Path, world: &Path) -> Result<(), String> {
     let err = |p: &Path, e: std::io::Error| format!("{}: {e}", p.display());
     let target = world.join("datapacks");
-    std::fs::create_dir_all(&target).map_err(|e| err(&target, e))?;
+    horizon_files::create_dir_all(&target).map_err(|e| err(&target, e))?;
     for pack in crate::packs::folder(dir, horizon_core::version::DATA_PACK_FORMAT) {
         let from = match &pack.source {
             crate::packs::Source::Dir(from) | crate::packs::Source::Zip(from) => from,
@@ -528,7 +529,7 @@ pub const LEGACY_SELECTION_FILE: &str = "datapacks.json";
 /// the selection to level.dat and removes the file.
 pub fn legacy_selection(world: &Path) -> Option<Selection> {
     let saved: serde_json::Value =
-        serde_json::from_slice(&std::fs::read(world.join(LEGACY_SELECTION_FILE)).ok()?).ok()?;
+        serde_json::from_slice(&horizon_files::read(world.join(LEGACY_SELECTION_FILE)).ok()?).ok()?;
     let list = |key: &str| -> Vec<String> {
         saved[key]
             .as_array()
@@ -570,7 +571,7 @@ pub fn write_selection(
 ) -> Result<(), String> {
     let json = serde_json::json!({ "enabled": enabled, "disabled": disabled });
     let file = world.join("datapacks.json");
-    std::fs::write(&file, json.to_string()).map_err(|e| format!("{}: {e}", file.display()))
+    horizon_files::write(&file, json.to_string()).map_err(|e| format!("{}: {e}", file.display()))
 }
 /// Re-Create World's packs from a saved world: a new folder holding a copy of
 /// its `datapacks` (`CreateWorldScreen.createTempDataPackDirFromExistingWorld`; `None` when the
@@ -594,7 +595,7 @@ pub fn for_recreate(world: &Path, saved: Option<&Selection>) -> (Option<PathBuf>
         if copy(&world.join("datapacks"), &dir).is_ok() {
             Some(dir)
         } else {
-            let _ = std::fs::remove_dir_all(&dir);
+            let _ = horizon_files::remove_dir_all(&dir);
             None
         }
     });
@@ -603,11 +604,11 @@ pub fn for_recreate(world: &Path, saved: Option<&Selection>) -> (Option<PathBuf>
 /// A file, or a folder and everything in it.
 fn copy(from: &Path, to: &Path) -> Result<(), String> {
     let err = |e: std::io::Error| format!("{} -> {}: {e}", from.display(), to.display());
-    if !from.is_dir() {
-        return std::fs::copy(from, to).map(drop).map_err(err);
+    if !horizon_files::is_dir(from) {
+        return horizon_files::copy(from, to).map(drop).map_err(err);
     }
-    std::fs::create_dir_all(to).map_err(err)?;
-    for e in std::fs::read_dir(from).map_err(err)?.flatten() {
+    horizon_files::create_dir_all(to).map_err(err)?;
+    for e in horizon_files::read_dir(from).map_err(err)?.flatten() {
         copy(&e.path(), &to.join(e.file_name()))?;
     }
     Ok(())
@@ -1716,13 +1717,13 @@ pub fn select_safe_mode_with_mods(
         .filter(|id| id.as_str() == "vanilla" || id.starts_with("mod/"))
         .collect();
     let file = world.join("datapacks.json");
-    let before = match std::fs::read(&file) {
+    let before = match horizon_files::read(&file) {
         Ok(bytes) => Some(save_original_selection(world, &bytes)?),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
         Err(e) => return Err(e),
     };
     let disabled: Vec<&str> = packs.iter().map(|p| p.id.as_str()).collect();
-    std::fs::create_dir_all(world)?;
+    horizon_files::create_dir_all(world)?;
     replace_file(
         &file,
         serde_json::json!({"enabled": enabled, "disabled": disabled})
@@ -1731,7 +1732,7 @@ pub fn select_safe_mode_with_mods(
     )
     .inspect_err(|_| {
         if let Some(saved) = &before {
-            let _ = std::fs::remove_file(saved);
+            let _ = horizon_files::remove_file(saved);
         }
     })?;
     Ok(before)
@@ -1751,7 +1752,7 @@ fn save_original_selection(world: &Path, bytes: &[u8]) -> std::io::Result<PathBu
         let written = out.write_all(bytes).and_then(|()| out.sync_all());
         drop(out);
         written.inspect_err(|_| {
-            let _ = std::fs::remove_file(&saved);
+            let _ = horizon_files::remove_file(&saved);
         })?;
         horizon_world::fs_sync::sync_dir(world)?;
         return Ok(saved);
@@ -1763,8 +1764,8 @@ fn save_original_selection(world: &Path, bytes: &[u8]) -> std::io::Result<PathBu
 pub fn restore_safe_mode_selection(world: &Path, before: Option<&Path>) -> std::io::Result<()> {
     let file = world.join("datapacks.json");
     match before {
-        None => std::fs::remove_file(file),
-        Some(saved) => std::fs::rename(saved, file).map_err(|e| {
+        None => horizon_files::remove_file(file),
+        Some(saved) => horizon_files::rename(saved, file).map_err(|e| {
             std::io::Error::new(
                 e.kind(),
                 format!("{e}. Original selection saved at {}", saved.display()),
@@ -1777,10 +1778,10 @@ pub fn restore_safe_mode_selection(world: &Path, before: Option<&Path>) -> std::
 /// file whole.
 fn replace_file(file: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let tmp = file.with_extension("json.tmp");
-    std::fs::write(&tmp, bytes)
-        .and_then(|()| std::fs::rename(&tmp, file))
+    horizon_files::write(&tmp, bytes)
+        .and_then(|()| horizon_files::rename(&tmp, file))
         .inspect_err(|_| {
-            let _ = std::fs::remove_file(&tmp);
+            let _ = horizon_files::remove_file(&tmp);
         })
 }
 
@@ -1950,7 +1951,7 @@ pub fn worldgen_overrides_in(
         overrides::MULTI_NOISE_PARAMETER_LISTS,
     ] {
         let path = resources.join(overrides::mod_layer_file(bundle));
-        let entries = match std::fs::read(&path) {
+        let entries = match horizon_files::read(&path) {
             Ok(bytes) => serde_json::from_slice::<BTreeMap<String, String>>(&bytes)
                 .map_err(|e| e.to_string()),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
@@ -1968,7 +1969,7 @@ pub fn worldgen_overrides_in(
         for bundle in overrides::MOD_TERRAIN {
             // The generator reports a bundle it can't read.
             let entries: BTreeMap<String, String> =
-                std::fs::read(resources.join(format!("worldgen/{bundle}.json")))
+                horizon_files::read(resources.join(format!("worldgen/{bundle}.json")))
                     .ok()
                     .and_then(|bytes| serde_json::from_slice(&bytes).ok())
                     .unwrap_or_default();
@@ -2683,12 +2684,13 @@ mod tests {
 
     #[test]
     fn a_pack_that_cannot_be_copied_is_reported() {
-        let root = std::env::temp_dir().join(format!("hz-datapack-copy-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
+        let root =
+            horizon_files::temp_dir().join(format!("hz-datapack-copy-{}", std::process::id()));
+        let _ = horizon_files::remove_dir_all(&root);
         let pack = root.join("pack");
-        std::fs::create_dir_all(pack.join("data")).unwrap();
-        std::fs::write(pack.join("pack.mcmeta"), "{}").unwrap();
-        std::fs::write(pack.join("data/functions.mcfunction"), "").unwrap();
+        horizon_files::create_dir_all(pack.join("data")).unwrap();
+        horizon_files::write(pack.join("pack.mcmeta"), "{}").unwrap();
+        horizon_files::write(pack.join("data/functions.mcfunction"), "").unwrap();
         // A file where the pack's folder goes: every copy under it fails.
         let blocked = root.join("blocked");
         std::fs::write(&blocked, "").unwrap();
@@ -2808,7 +2810,7 @@ mod tests {
             enabled_ids(legacy_selection(&dir).as_ref(), &packs, &[]),
             ["file/off"]
         );
-        let _ = std::fs::remove_dir_all(&dir);
+        let _ = horizon_files::remove_dir_all(&dir);
     }
     use horizon_core::nbt::parse_snbt;
 
@@ -3081,13 +3083,13 @@ mod tests {
 
     #[test]
     fn packs_provide_functions_and_tags() {
-        let dir = std::env::temp_dir().join(format!("hz-datapack-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = horizon_files::temp_dir().join(format!("hz-datapack-{}", std::process::id()));
+        let _ = horizon_files::remove_dir_all(&dir);
         let pack = dir.join("datapacks/mypack");
         let write = |p: &str, t: &str| {
             let path = pack.join(p);
-            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-            std::fs::write(path, t).unwrap();
+            horizon_files::create_dir_all(path.parent().unwrap()).unwrap();
+            horizon_files::write(path, t).unwrap();
         };
         write(
             "pack.mcmeta",
@@ -3192,7 +3194,7 @@ mod tests {
             .map(|i| (format!("t:f{}", i % 25_000), true, false))
             .collect();
         store.function_tags.insert("t:big".into(), big);
-        let start = std::time::Instant::now();
+        let start = web_time::Instant::now();
         let got = store.tag_functions("t:big");
         assert_eq!(got.len(), 25_000);
         assert_eq!(got[0], "t:f0");
@@ -3244,7 +3246,7 @@ mod tests {
             "d:24".into(),
             vec![("t:leaf".into(), true, false), ("t:a".into(), true, false)],
         );
-        let start = std::time::Instant::now();
+        let start = web_time::Instant::now();
         assert_eq!(store.tag_functions("d:0"), ["t:leaf", "t:a"]);
         assert!(start.elapsed() < std::time::Duration::from_secs(2));
         // A shared tag keeps working for a later removal of its members.
@@ -3560,8 +3562,9 @@ mod tests {
 
     #[test]
     fn folder_packs_list_the_needed_kinds_in_walk_order() {
-        let dir = std::env::temp_dir().join(format!("hz-datapack-kinds-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir =
+            horizon_files::temp_dir().join(format!("hz-datapack-kinds-{}", std::process::id()));
+        let _ = horizon_files::remove_dir_all(&dir);
         let pack = dir.join("datapacks/p");
         let files = [
             "data/b/function/z.mcfunction",
@@ -3579,10 +3582,10 @@ mod tests {
         ];
         for f in files {
             let path = pack.join(f);
-            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-            std::fs::write(path, "{}").unwrap();
+            horizon_files::create_dir_all(path.parent().unwrap()).unwrap();
+            horizon_files::write(path, "{}").unwrap();
         }
-        std::fs::write(pack.join("pack.mcmeta"), "{}").unwrap();
+        horizon_files::write(pack.join("pack.mcmeta"), "{}").unwrap();
         let p = DataPack::builtin(&pack);
         let kinds = ["function", "item_modifier", "predicate", "tags/function"];
         let wanted: Vec<String> = p
@@ -3595,18 +3598,19 @@ mod tests {
             .collect();
         assert_eq!(wanted.len(), 7);
         assert_eq!(p.list_kinds(&kinds), wanted);
-        let _ = std::fs::remove_dir_all(&dir);
+        let _ = horizon_files::remove_dir_all(&dir);
     }
 
     #[test]
     fn create_world_installs_its_packs() {
-        let root = std::env::temp_dir().join(format!("hz-datapack-install-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
+        let root =
+            horizon_files::temp_dir().join(format!("hz-datapack-install-{}", std::process::id()));
+        let _ = horizon_files::remove_dir_all(&root);
         let (dir, world) = (root.join("mcworld"), root.join("world"));
         let write = |pack: &str, p: &str, t: &str| {
             let path = dir.join(pack).join(p);
-            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-            std::fs::write(path, t).unwrap();
+            horizon_files::create_dir_all(path.parent().unwrap()).unwrap();
+            horizon_files::write(path, t).unwrap();
         };
         write(
             "fns",
@@ -3619,8 +3623,9 @@ mod tests {
             "pack.mcmeta",
             r#"{"pack":{"description":"fixture","min_format":129,"max_format":129}}"#,
         );
-        std::fs::create_dir_all(&dir).unwrap();
-        let mut zip = zip::ZipWriter::new(std::fs::File::create(dir.join("old.zip")).unwrap());
+        horizon_files::create_dir_all(&dir).unwrap();
+        let mut zip =
+            zip::ZipWriter::new(horizon_files::File::create(dir.join("old.zip")).unwrap());
         zip.start_file("pack.mcmeta", zip::write::SimpleFileOptions::default())
             .unwrap();
         std::io::Write::write_all(

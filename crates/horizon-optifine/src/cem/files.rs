@@ -128,7 +128,8 @@ mod tests {
 
     #[test]
     fn emf_files_win_and_a_flat_file_beats_its_folder() {
-        let root = std::env::temp_dir().join(format!("horizon-jem-files-{}", std::process::id()));
+        let root =
+            horizon_files::temp_dir().join(format!("horizon-jem-files-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         for path in [
             // EMF's folder form over OptiFine's flat file.

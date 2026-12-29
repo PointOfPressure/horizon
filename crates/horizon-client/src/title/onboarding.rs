@@ -7,7 +7,8 @@ use crate::{
     hud::{HudAtlas, HudBatch, rgba},
     lang,
 };
-use std::{cell::Cell, time::Instant};
+use std::cell::Cell;
+use web_time::Instant;
 
 /// `AccessibilityOnboardingScreen.TEXT_WIDGET_WIDTH`.
 const TEXT_WIDTH: f32 = 374.0;
@@ -164,15 +165,19 @@ impl Title {
         self.set_mode(Mode::Onboarding(Onboarding::new()));
     }
 
-    /// `onClose`: Escape and Continue fade the screen out.
-    pub(super) fn onboarding_close(&self) {
+    /// `onClose`: Escape and Continue fade the screen out. The player has
+    /// answered the screen from here on, so the owner is asked to store that
+    /// onboarding is finished now (`Options.onboardingAccessibilityFinished`)
+    /// rather than after the fade: a page left or closed during that second
+    /// would otherwise show the screen again on the next visit.
+    pub(super) fn onboarding_close(&mut self) {
         if let Mode::Onboarding(screen) = &self.mode {
             screen.close(Instant::now());
+            self.onboarding_finished = true;
         }
     }
 
-    /// Once the fade out is over the title follows and the owner stores that
-    /// onboarding is finished (`Options.onboardingAccessibilityFinished`).
+    /// Once the fade out is over the title follows.
     pub(super) fn poll_onboarding(&mut self, now: Instant) {
         if let Mode::Onboarding(screen) = &self.mode
             && screen.closed(now)
@@ -352,12 +357,14 @@ mod tests {
             "",
         );
         title.start_onboarding();
+        assert!(!title.onboarding_finished);
         title.escape();
+        // Answered: the flag is due at once, the title follows the fade.
+        assert!(title.onboarding_finished);
         assert!(matches!(title.mode, Mode::Onboarding(_)));
         title.poll_onboarding(Instant::now());
-        assert!(!title.onboarding_finished);
+        assert!(matches!(title.mode, Mode::Onboarding(_)));
         title.poll_onboarding(Instant::now() + Duration::from_secs(2));
         assert!(matches!(title.mode, Mode::Main));
-        assert!(title.onboarding_finished);
     }
 }

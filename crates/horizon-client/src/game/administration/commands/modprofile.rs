@@ -5,9 +5,8 @@ use horizon_client::{save, text::Text};
 use mod_platform::__private::profiler;
 use std::{
     path::{Path, PathBuf},
-    sync::atomic::{AtomicU64, Ordering},
-    time::{SystemTime, UNIX_EPOCH},
-};
+    sync::atomic::{AtomicU64, Ordering}};
+use web_time::{SystemTime, UNIX_EPOCH};
 
 #[derive(Clone, Copy)]
 enum Action {

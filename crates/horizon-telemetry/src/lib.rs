@@ -10,8 +10,11 @@
 //! The one exception is [`live`]: the anonymous "I'm playing" ping the game sends while it
 //! runs, for the live player count. It holds no install ID and nothing about the player.
 //! [`server_status`] asks a Minecraft server how many play on it (the official server's count).
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+extern crate horizon_ureq_web as ureq;
+
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
+use web_time::{SystemTime, UNIX_EPOCH};
 
 pub mod batch;
 pub mod consent;
@@ -105,11 +108,11 @@ pub(crate) fn random_hex_secure(bytes: usize) -> Option<String> {
 /// Writes `bytes` through a temporary file, so a reader never sees half of it.
 pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)?;
+        horizon_files::create_dir_all(parent)?;
     }
     let tmp = path.with_extension(format!("tmp-{}", random_hex(4)));
-    std::fs::write(&tmp, bytes)?;
-    std::fs::rename(&tmp, path)
+    horizon_files::write(&tmp, bytes)?;
+    horizon_files::rename(&tmp, path)
 }
 
 #[cfg(test)]
@@ -118,9 +121,9 @@ pub(crate) mod test_home {
 
     /// An empty folder of its own under the system's temporary folder.
     pub fn new(name: &str) -> PathBuf {
-        let dir =
-            std::env::temp_dir().join(format!("horizon-telemetry-{name}-{}", super::random_hex(6)));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = horizon_files::temp_dir()
+            .join(format!("horizon-telemetry-{name}-{}", super::random_hex(6)));
+        horizon_files::create_dir_all(&dir).unwrap();
         dir
     }
 }

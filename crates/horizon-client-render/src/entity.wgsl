@@ -427,19 +427,19 @@ fn entity_color(in: Out, front: bool) -> vec4<f32> {
         // 33: a translucent item with the glint.
         // Enchantment glint: item.fsh's GLINT path, sampled from
         // enchanted_glint_item at the `GLINT_TEXTURING` UV.
-        color = glint_over(color, textureSample(glint_tex, glint_sampler, glint_uv));
+        color = glint_over(color, textureSampleLevel(glint_tex, glint_sampler, glint_uv, 0.0));
     } else if overlay == 46u {
         // 46: a foil item faded by its caller (`FADED_GLINT_ITEM_OVERLAY`): the glint
         // adds its shimmer, but `glint_over`'s alpha floor (`max(color.a, GlintAlpha)`)
         // would stop the fade part-way, so the caller's alpha is kept.
         let faded_alpha = color.a;
-        color = glint_over(color, textureSample(glint_tex, glint_sampler, glint_uv));
+        color = glint_over(color, textureSampleLevel(glint_tex, glint_sampler, glint_uv, 0.0));
         color.a = faded_alpha;
     } else if overlay == 36u {
         // Enchanted armour (mobs::render::ARMOR_GLINT): enchanted_glint_armor at the scrolling model UV.
         color = glint_over(
             color,
-            textureSample(glint_armor_tex, glint_sampler, armor_glint_uv(glint_uv)),
+            textureSampleLevel(glint_armor_tex, glint_sampler, armor_glint_uv(glint_uv), 0.0),
         );
     }
     let f = max(linear_fog(in.back_fog_x.w, globals.fog.x, globals.fog.y),
@@ -476,7 +476,9 @@ fn hdr_entity_mark(in: Out) -> f32 {
         let wrap = out_wrap(in);
         uv.y = wrap.x + fract(uv.y) * wrap.y;
     }
-    let texel = textureSample(atlas, atlas_sampler, uv);
+    // An explicit level: this is reached from non-uniform branches, where WebGPU refuses
+    // `textureSample`. The atlas has one level, so the texel is the same.
+    let texel = textureSampleLevel(atlas, atlas_sampler, uv, 0.0);
     let tier = out_tier(in);
     // What gives no light stays unmarked.
     if texel.a < 0.1 || tier == 0u { return 1.0; }
@@ -489,6 +491,9 @@ fn hdr_entity_mark(in: Out) -> f32 {
 }
 
 fn celestial_color(in: Out) -> vec4<f32> {
+    // The atlas sample is taken in uniform control flow (WebGPU requires it of
+    // `textureSample`), before the overlay branch that uses it or not.
+    let sampled = textureSample(atlas, atlas_sampler, in.uv_glint.xy);
     let overlay = out_overlay(in);
     // RenderPipelines.DRAGON_RAYS / rendertype_lightning.fsh: untextured
     // vertex colour, with fog fading both RGB and alpha before additive blending.
@@ -497,7 +502,7 @@ fn celestial_color(in: Out) -> vec4<f32> {
                       linear_fog(in.light_fog_y.w, globals.fog.z, globals.fog.w));
         return in.color * (1.0 - fog);
     }
-    let color = textureSample(atlas, atlas_sampler, in.uv_glint.xy) * in.color * vec4(in.light_fog_y.xyz, in.light_alpha);
+    let color = sampled * in.color * vec4(in.light_fog_y.xyz, in.light_alpha);
     if overlay == 45u {
         // An additive particle (mod `ParticleBlend::Additive` or Polytone `additive_translucent`):
         // the fog over its colour, as vanilla's particle.fsh, under the additive blend (no alpha
@@ -576,20 +581,21 @@ fn sun_weight(in: Out, added: vec3<f32>) -> f32 {
 // it to the frame. The light bytes carry the sprite's origin and the colour bytes its size, both
 // as breaking::stage_light packs them.
 fn energy_swirl_base(in: Out) -> vec4<f32> {
+    // Explicit levels in these branches: WebGPU refuses `textureSample` there.
     let overlay = out_overlay(in);
     let uv = in.uv_glint.xy;
     if overlay == 47u {
-        if textureSample(atlas, atlas_sampler, uv).a < 0.1 { discard; }
+        if textureSampleLevel(atlas, atlas_sampler, uv, 0.0).a < 0.1 { discard; }
         let alpha = globals.fog_ends.w;
         let g = alpha * tinted_glint(
-            textureSample(glint_armor_tex, glint_sampler, armor_glint_uv(in.uv_glint.zw)),
+            textureSampleLevel(glint_armor_tex, glint_sampler, armor_glint_uv(in.uv_glint.zw), 0.0),
             globals.colored_count.z,
         );
         return vec4(g.rgb * g.rgb, 1.0);
     }
     let bytes = round(in.color * 255.0);
     let size = vec2(bytes.x + bytes.y * 256.0, bytes.z + bytes.w * 256.0) / 65535.0;
-    let color = textureSample(atlas, atlas_sampler, crumbling_uv(uv, out_wrap(in), size, textureDimensions(atlas)));
+    let color = textureSampleLevel(atlas, atlas_sampler, crumbling_uv(uv, out_wrap(in), size, textureDimensions(atlas)), 0.0);
     if color.a < 0.1 { discard; }
     return vec4(color.rgb * (128.0 / 255.0), color.a);
 }
@@ -652,7 +658,7 @@ fn weather_double_plus_float(base: vec2<u32>, delta: f32) -> f32 {
     }
     let e = max(be, de);
     // Leading significand bit at 61, with room for addition and guard bits.
-    var a = vec2(base.x << 9u, ((base.y & 0xfffffu) | 0x100000u) << 9u | (base.x >> 23u));
+    var a = vec2(base.x << 9u, (((base.y & 0xfffffu) | 0x100000u) << 9u) | (base.x >> 23u));
     var b = vec2(0u, dm << 6u);
     a = weather_shr_jam(a, u32(e - be));
     b = weather_shr_jam(b, u32(e - de));

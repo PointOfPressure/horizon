@@ -5,7 +5,9 @@
 //! it from accepted packages, and every data reader shares that generation.
 use mod_vocab::Side;
 use serde::{Deserialize, Serialize};
-use std::{collections::BTreeMap, fs, io, path::Path};
+// std::fs natively; the mounted files in the browser.
+use horizon_files as fs;
+use std::{collections::BTreeMap, io, path::Path};
 
 /// The enabled-package snapshot stored beside generated registry tables.
 pub const MARKER: &str = "horizon-enabled-mods.json";

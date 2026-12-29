@@ -386,7 +386,7 @@ mod dimension_key_tests {
 /// Whether the world folder has either `level.dat` or `level.dat_old`:
 /// a backup alone still counts as an existing world.
 pub fn has_level_data(world: &Path) -> bool {
-    world.join("level.dat").exists() || world.join("level.dat_old").exists()
+    horizon_files::exists(&world.join("level.dat")) || horizon_files::exists(&world.join("level.dat_old"))
 }
 
 /// Whether a generator-settings tag carries a seed and a usable dimension map.

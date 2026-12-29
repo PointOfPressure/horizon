@@ -431,7 +431,15 @@ impl Post {
                 cache: None,
             })
         };
-        let taa_resources = {
+        // The OpenGL backend's GLSL translator does not support textureLoad
+        // from depth textures: on devices running through OpenGL (such as older
+        // Intel GPUs on Linux), TAA cannot compile its pipeline.
+        // Error scopes resolve late in the browser, so WebGL 2 is skipped up front.
+        let taa_resources = if crate::graphics::web_backend()
+            == Some(crate::graphics::WebBackend::WebGl)
+        {
+            None
+        } else {
             let taa_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
                 label: Some("Horizon TAA bindings"),
                 entries: &[
@@ -467,8 +475,8 @@ impl Post {
             let validation = device.push_error_scope(wgpu::ErrorFilter::Validation);
             let internal = device.push_error_scope(wgpu::ErrorFilter::Internal);
             let taa_pipeline = taa_pipeline(device, &shader, &taa_pipeline_layout, false);
-            let internal = pollster::block_on(internal.pop());
-            match internal.or(pollster::block_on(validation.pop())) {
+            let internal = crate::gfx::scope_error(internal.pop(), "TAA");
+            match internal.or(crate::gfx::scope_error(validation.pop(), "world_post")) {
                 None => {
                     let uniform = device.create_buffer(&wgpu::BufferDescriptor {
                         label: Some("Horizon TAA"),
@@ -759,7 +767,8 @@ impl Post {
             let validation = device.push_error_scope(wgpu::ErrorFilter::Validation);
             let memory = device.push_error_scope(wgpu::ErrorFilter::OutOfMemory);
             let target = self.build_target(device, size, history_size);
-            let error = pollster::block_on(memory.pop()).or(pollster::block_on(validation.pop()));
+            let error = crate::gfx::scope_error(memory.pop(), "gpu")
+                .or(crate::gfx::scope_error(validation.pop(), "gpu"));
             if error.is_none() {
                 // New textures: no history yet.
                 self.taa_this_frame.jitter[2] = 1.0;
@@ -926,7 +935,7 @@ impl Post {
                     texture_binding_view_dimension: None,
                 })
                 .create_view(&Default::default());
-            let error = pollster::block_on(memory.pop()).or(pollster::block_on(validation.pop()));
+            let error = crate::gfx::scope_error(memory.pop(), "gpu").or(crate::gfx::scope_error(validation.pop(), "gpu"));
             if let Some(error) = error {
                 log::warn!(
                     "Horizon renderer: no video memory for the shader pack's FXAA or sharpening at {size:?}; drawing it without ({error})"

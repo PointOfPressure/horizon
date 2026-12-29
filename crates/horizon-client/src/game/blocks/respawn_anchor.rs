@@ -779,8 +779,8 @@ mod connected_spawnpoint_rotation_tests {
         let scratch = std::env::temp_dir().join(format!(
             "horizon-forced-spawn-{}-{}",
             std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
+            web_time::SystemTime::now()
+                .duration_since(web_time::UNIX_EPOCH)
                 .unwrap()
                 .as_nanos()
         ));

@@ -64,7 +64,7 @@ struct Channel {
     /// Its world (`Mixer::world_id`; 0 none).
     world: u32,
     /// The sound file it started and when, to tell another player's copy of it.
-    started: Option<(String, std::time::Instant)>,
+    started: Option<(String, web_time::Instant)>,
     /// Its sound event plays clearly through a mod's muffle (`Audio::muffle`).
     unmuffled: bool,
     /// Where the mixer left it at the end of its last buffer, gliding to `gain` and `pitch`;
@@ -250,7 +250,7 @@ enum Lost {
 impl Mixer {
     /// An error from the stream at `now`; `gone` when it said its device is
     /// (`DeviceNotAvailable`), otherwise a backend error such as ALSA's POLLERR.
-    fn stream_error(&mut self, gone: bool, now: std::time::Instant) {
+    fn stream_error(&mut self, gone: bool, now: web_time::Instant) {
         let lost = if gone {
             Some(Lost::Device)
         } else {
@@ -316,7 +316,7 @@ fn buffer_frames(steps: u32) -> u32 {
 #[derive(Default)]
 struct StreamErrors {
     /// When the current run of errors began, and how many it holds.
-    since: Option<std::time::Instant>,
+    since: Option<web_time::Instant>,
     count: u32,
 }
 #[cfg(any(feature = "audio", test))]
@@ -330,7 +330,7 @@ impl StreamErrors {
     /// stands for it. One alone is a hiccup the stream recovers from.
     const DEAD_AFTER: u32 = 3;
     /// One more backend error at `now`: whether the stream counts as dead.
-    fn dead(&mut self, now: std::time::Instant) -> bool {
+    fn dead(&mut self, now: web_time::Instant) -> bool {
         match self.since {
             Some(since) if now.duration_since(since) <= Self::WINDOW => self.count += 1,
             _ => {
@@ -442,6 +442,9 @@ impl MuffleFade {
 }
 /// The mixer side of the engine (`Backend`).
 pub struct MixerBackend {
+    /// Streamed sounds (music) whose file the page is still fetching.
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    awaited: Vec<(StreamDecode, String, bool)>,
     mixer: Arc<Mutex<Mixer>>,
     root: ResourceSource,
     cache: Arc<Mutex<SoundCache>>,
@@ -633,7 +636,7 @@ impl StreamPcm {
         cancelled: &impl Fn() -> bool,
     ) -> Option<usize> {
         let mut state = self.budget.samples.lock().ok()?;
-        let deadline = std::time::Instant::now() + std::time::Duration::from_millis(500);
+        let deadline = web_time::Instant::now() + std::time::Duration::from_millis(500);
         loop {
             let available = self.budget.max_samples.saturating_sub(state.used);
             let next = preferred.min(self.capacity + available);
@@ -651,7 +654,7 @@ impl StreamPcm {
                 return None;
             }
             state.trim_requested = true;
-            let now = std::time::Instant::now();
+            let now = web_time::Instant::now();
             if now >= deadline {
                 return None;
             }
@@ -746,18 +749,39 @@ impl Drop for StreamDecode {
 /// A thread of its own holds cpal's stream: CoreAudio's is not `Send`, and a `Game`, which holds its
 /// `Audio`, has to be, since regions move server games between threads. Dropping this stops that
 /// thread and waits for it, so the device is let go before a new stream opens, as before.
-#[cfg(feature = "audio")]
+#[cfg(all(
+    feature = "audio",
+    not(all(target_arch = "wasm32", target_os = "unknown"))
+))]
 struct Stream {
     stop: Option<std::sync::mpsc::Sender<()>>,
     thread: Option<std::thread::JoinHandle<()>>,
 }
-#[cfg(feature = "audio")]
+#[cfg(all(
+    feature = "audio",
+    not(all(target_arch = "wasm32", target_os = "unknown"))
+))]
 impl Drop for Stream {
     fn drop(&mut self) {
         drop(self.stop.take());
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
         }
+    }
+}
+/// The page has no thread to hold the stream, and a WebAudio stream is not `Send`: it stays in the
+/// page's one thread's table, which this names.
+#[cfg(all(feature = "audio", target_arch = "wasm32", target_os = "unknown"))]
+struct Stream(u32);
+#[cfg(all(feature = "audio", target_arch = "wasm32", target_os = "unknown"))]
+thread_local! {
+    static STREAMS: std::cell::RefCell<(u32, HashMap<u32, cpal::Stream>)> = Default::default();
+}
+#[cfg(all(feature = "audio", target_arch = "wasm32", target_os = "unknown"))]
+impl Drop for Stream {
+    fn drop(&mut self) {
+        let stream = STREAMS.with_borrow_mut(|(_, open)| open.remove(&self.0));
+        drop(stream);
     }
 }
 #[cfg(not(feature = "audio"))]
@@ -1103,7 +1127,7 @@ impl MixerBackend {
             if twin {
                 c.state = State::Stopped;
             } else {
-                c.started = Some((key.to_owned(), std::time::Instant::now()));
+                c.started = Some((key.to_owned(), web_time::Instant::now()));
             }
         }
         twin
@@ -1144,6 +1168,40 @@ impl MixerBackend {
         })
     }
 }
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+static STREAM_FETCH: std::sync::OnceLock<fn(&str) -> bool> = std::sync::OnceLock::new();
+
+/// The page keeps the music out of memory, as empty files, until a track is played:
+/// `fetch(path)` asks for one and is true once no more of it is coming.
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+pub fn set_stream_fetch(fetch: fn(&str) -> bool) {
+    let _ = STREAM_FETCH.set(fetch);
+}
+
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+fn file_is_here(root: &ResourceSource, path: &str) -> bool {
+    // Only an empty file is waited for: a missing one fails in the decoder, as anywhere.
+    root.read(path).map_or(true, |bytes| !bytes.is_empty())
+        || STREAM_FETCH.get().is_none_or(|fetch| fetch(path))
+}
+
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+impl MixerBackend {
+    /// Decodes the streamed sounds whose files have arrived.
+    fn run_awaited(&mut self) {
+        for (job, path, looping) in std::mem::take(&mut self.awaited) {
+            if job.cancelled() {
+                continue;
+            }
+            if file_is_here(&self.root, &path) {
+                job.run(&self.root, &path, looping);
+            } else {
+                self.awaited.push((job, path, looping));
+            }
+        }
+    }
+}
+
 impl Backend for MixerBackend {
     fn create(&mut self, _streaming: bool) -> Option<ChannelId> {
         self.next += 1;
@@ -1314,7 +1372,16 @@ impl Backend for MixerBackend {
                 let (namespace, path) = sound.path();
                 let path = format!("assets/{namespace}/{path}");
                 let root = self.root.clone();
+                // The browser has no thread to decode on: it decodes in the frame (one
+                // song or ambient loop at a time, so the stall is slight and rare).
+                #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+                if file_is_here(&root, &path) {
+                    job.run(&root, &path, looping);
+                } else {
+                    self.awaited.push((job, path, looping));
+                }
                 // A failed spawn drops the captured job, refusing its channel.
+                #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
                 let _ = std::thread::Builder::new()
                     .name("sound stream decoder".into())
                     .spawn(move || job.run(&root, &path, looping));
@@ -1330,53 +1397,70 @@ impl Backend for MixerBackend {
         let (namespace, path) = sound.path();
         let path = format!("assets/{namespace}/{path}");
         let key = key.into_owned();
-        if self.decoder.is_none() {
-            let (send, receive) =
-                std::sync::mpsc::sync_channel::<Decode>(crate::sound_engine::STATIC_CHANNELS);
-            let (mixer, cache) = (self.mixer.clone(), self.cache.clone());
-            if std::thread::Builder::new()
-                .name("sound decoder".into())
-                .spawn(move || {
-                    for job in receive {
-                        if !mixer.lock().is_ok_and(|m| {
-                            m.channels
-                                .get(&job.channel)
-                                .is_some_and(|c| matches!(c.state, State::Initial | State::Held))
-                        }) {
-                            continue;
-                        }
-                        // Queued twice before the first decode finished.
-                        let cached = cache.lock().ok().and_then(|mut c| c.get(&job.key));
-                        let samples = cached.unwrap_or_else(|| {
-                            let samples =
-                                decode(&job.source, &job.path, DecodeLimits::STATIC, None, || {
-                                    false
-                                })
-                                .map(|(s, r, c)| (Arc::new(s), r, c));
-                            if let Ok(mut c) = cache.lock() {
-                                c.insert(job.key, samples.clone());
-                            }
-                            samples
-                        });
-                        attach(&mixer, job.channel, samples, job.looping);
-                    }
-                })
-                .is_err()
-            {
-                self.stop(channel);
-                return;
+        // The browser has no decoder thread: decode the static sound in the
+        // frame, caching it so the stall is once per sound.
+        #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+        {
+            let samples = decode(&self.root, &path, DecodeLimits::STATIC, None, || false)
+                .map(|(s, r, c)| (Arc::new(s), r, c));
+            if let Ok(mut c) = self.cache.lock() {
+                c.insert(key, samples.clone());
             }
-            self.decoder = Some(send);
+            attach(&self.mixer, channel, samples, looping);
         }
-        let job = Decode {
-            key,
-            source: self.root.clone(),
-            path,
-            channel,
-            looping,
-        };
-        if self.decoder.as_ref().unwrap().try_send(job).is_err() {
-            self.stop(channel);
+        #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+        {
+            if self.decoder.is_none() {
+                let (send, receive) =
+                    std::sync::mpsc::sync_channel::<Decode>(crate::sound_engine::STATIC_CHANNELS);
+                let (mixer, cache) = (self.mixer.clone(), self.cache.clone());
+                if std::thread::Builder::new()
+                    .name("sound decoder".into())
+                    .spawn(move || {
+                        for job in receive {
+                            if !mixer.lock().is_ok_and(|m| {
+                                m.channels.get(&job.channel).is_some_and(|c| {
+                                    matches!(c.state, State::Initial | State::Held)
+                                })
+                            }) {
+                                continue;
+                            }
+                            // Queued twice before the first decode finished.
+                            let cached = cache.lock().ok().and_then(|mut c| c.get(&job.key));
+                            let samples = cached.unwrap_or_else(|| {
+                                let samples = decode(
+                                    &job.source,
+                                    &job.path,
+                                    DecodeLimits::STATIC,
+                                    None,
+                                    || false,
+                                )
+                                .map(|(s, r, c)| (Arc::new(s), r, c));
+                                if let Ok(mut c) = cache.lock() {
+                                    c.insert(job.key, samples.clone());
+                                }
+                                samples
+                            });
+                            attach(&mixer, job.channel, samples, job.looping);
+                        }
+                    })
+                    .is_err()
+                {
+                    self.stop(channel);
+                    return;
+                }
+                self.decoder = Some(send);
+            }
+            let job = Decode {
+                key,
+                source: self.root.clone(),
+                path,
+                channel,
+                looping,
+            };
+            if self.decoder.as_ref().unwrap().try_send(job).is_err() {
+                self.stop(channel);
+            }
         }
     }
     /// `alSourceStop`: any state becomes stopped, an initial source too (a
@@ -1411,7 +1495,7 @@ impl Backend for MixerBackend {
             }
             // Heard from now on: another player's copy started just after is its twin.
             if let Some((_, at)) = c.started.as_mut() {
-                *at = std::time::Instant::now();
+                *at = web_time::Instant::now();
             }
         });
     }
@@ -2609,7 +2693,7 @@ fn default_output_name() -> Option<String> {
 fn card_fingerprint() -> Option<String> {
     #[cfg(target_os = "linux")]
     {
-        std::fs::read_to_string("/proc/asound/cards").ok()
+        horizon_files::read_to_string("/proc/asound/cards").ok()
     }
     #[cfg(target_os = "macos")]
     {
@@ -2736,7 +2820,7 @@ fn build_stream<T: cpal::SizedSample + cpal::FromSample<f32>>(
                     .as_ref()
                     .is_some_and(|active| Arc::ptr_eq(active, &error_token))
                 {
-                    m.stream_error(gone, std::time::Instant::now());
+                    m.stream_error(gone, web_time::Instant::now());
                 } else if gone {
                     // Activation checks this under the same mixer lock.
                     error_token
@@ -2897,6 +2981,8 @@ impl Audio {
             device_name: target_device.to_owned(),
             engine,
             backend: MixerBackend {
+                #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+                awaited: Vec::new(),
                 mixer,
                 root: root.to_owned(),
                 cache: Arc::default(),
@@ -2949,10 +3035,27 @@ impl Audio {
     fn open_output(mixer: Arc<Mutex<Mixer>>, target: &str) -> Result<Stream> {
         Self::open_output_with(mixer, target, Self::open_named)
     }
+    /// [`Self::open_output_with`] in the browser: opened here, on the page's thread.
+    #[cfg(all(feature = "audio", target_arch = "wasm32", target_os = "unknown"))]
+    fn open_output_with(
+        mixer: Arc<Mutex<Mixer>>,
+        target: &str,
+        open: impl FnOnce(Arc<Mutex<Mixer>>, &str) -> Result<OpenedOutput> + Send + 'static,
+    ) -> Result<Stream> {
+        let stream = open(mixer.clone(), target)?.activate(&mixer, || {})?;
+        Ok(STREAMS.with_borrow_mut(|(next, open)| {
+            *next += 1;
+            open.insert(*next, stream);
+            Stream(*next)
+        }))
+    }
     /// [`Self::open_output`] with the opener `change_output` is given: the
     /// candidate is opened and activated on the holding thread, which is
     /// the only thread the cpal stream ever touches.
-    #[cfg(feature = "audio")]
+    #[cfg(all(
+        feature = "audio",
+        not(all(target_arch = "wasm32", target_os = "unknown"))
+    ))]
     fn open_output_with(
         mixer: Arc<Mutex<Mixer>>,
         target: &str,
@@ -3153,6 +3256,8 @@ impl Audio {
             device_name: self.device_name.clone(),
             engine,
             backend: MixerBackend {
+                #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+                awaited: Vec::new(),
                 mixer: self.backend.mixer.clone(),
                 root: self.backend.root.clone(),
                 cache: self.backend.cache.clone(),
@@ -3272,7 +3377,11 @@ impl Audio {
             return self.devices_changed(probe, current.unwrap_or_default());
         }
         self.device_ticks += 1;
-        if self._stream.is_none() || self.device_ticks < 20 {
+        // The browser moves its output itself, and a page has no thread to ask on.
+        if cfg!(all(target_arch = "wasm32", target_os = "unknown"))
+            || self._stream.is_none()
+            || self.device_ticks < 20
+        {
             return false;
         }
         self.device_ticks = 0;
@@ -3461,6 +3570,8 @@ impl Audio {
     /// `SoundManager.tick(paused)`, once per client tick.
     pub fn tick(&mut self, paused: bool, ctx: &TickContext) {
         self.poll_capture();
+        #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+        self.backend.run_awaited();
         if !self.backend.mod_pcm.is_empty() {
             self.forget_mod_pcm();
         }

@@ -14,6 +14,7 @@
 //! them any more, and a forgotten bump would silently reuse a stale snapshot.
 use super::*;
 use crate::registry::snapshot as registry_snapshot;
+use horizon_files as fs;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
@@ -23,8 +24,8 @@ use std::{
         Mutex, OnceLock,
         atomic::{AtomicU32, Ordering},
     },
-    time::SystemTime,
 };
+use web_time::{SystemTime, UNIX_EPOCH};
 
 const MAGIC: &[u8; 8] = b"HZBEHAV\0";
 const VERSION: u32 = 8;
@@ -231,13 +232,13 @@ pub(super) fn source_paths(root: &Path) -> io::Result<Vec<PathBuf>> {
     // the fluid ones. A root without them resolves none, so a missing
     // folder contributes no files instead of failing the digest.
     let item_dir = root.join("data/minecraft/tags/item");
-    if item_dir.is_dir() {
+    if horizon_files::is_dir(&item_dir) {
         let mut items = Vec::new();
         let mut pending = vec![item_dir];
         while let Some(dir) = pending.pop() {
             for entry in fs::read_dir(&dir)? {
                 let path = entry?.path();
-                if path.is_dir() {
+                if horizon_files::is_dir(&path) {
                     pending.push(path);
                 } else {
                     items.push(path);
@@ -896,13 +897,18 @@ fn write_snapshot(
     bytes.extend_from_slice(&body);
     fs::create_dir_all(dir)?;
     let path = dir.join(file_name);
+    // The browser's files are written whole, so there is no torn file to avoid.
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    return fs::write(&path, &bytes);
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
     let tmp = dir.join(format!(
         "{file_name}.tmp-{}-{}",
         std::process::id(),
         NEXT_TEMP.fetch_add(1, Ordering::Relaxed)
     ));
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
     let result = (|| {
-        let mut file = fs::OpenOptions::new()
+        let mut file = horizon_files::OpenOptions::new()
             .write(true)
             .create_new(true)
             .open(&tmp)?;
@@ -910,9 +916,11 @@ fn write_snapshot(
         file.sync_all()?;
         fs::rename(&tmp, &path)
     })();
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
     if result.is_err() {
         let _ = fs::remove_file(&tmp);
     }
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
     result
 }
 
@@ -992,7 +1000,7 @@ pub(super) fn load(registry: &BlockRegistry, root: &Path) -> Option<Behaviours> 
 }
 
 fn load_from(dir: &Path, registry: &BlockRegistry, root: &Path) -> Option<Behaviours> {
-    let bytes = fs::read(dir.join(FILE_NAME)).ok()?;
+    let bytes = horizon_files::read(dir.join(FILE_NAME)).ok()?;
     let fingerprint = fingerprint(registry, root).ok()?;
     let expanded = decode_snapshot(&bytes, MAGIC, VERSION, &fingerprint)?;
     let snapshot: Snapshot = postcard::from_bytes(&expanded).ok()?;

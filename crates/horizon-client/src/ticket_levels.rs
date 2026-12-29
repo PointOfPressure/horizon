@@ -2805,12 +2805,12 @@ mod tests {
                 ..Sources::default()
             };
             let rounds = 20;
-            let t = std::time::Instant::now();
+            let t = web_time::Instant::now();
             for _ in 0..rounds {
                 std::hint::black_box(compute_sparse(std::hint::black_box(&s)));
             }
             let map_build = t.elapsed().as_secs_f64() * 1e3 / rounds as f64;
-            let t = std::time::Instant::now();
+            let t = web_time::Instant::now();
             for _ in 0..rounds {
                 std::hint::black_box(compute(std::hint::black_box(&s), true));
             }
@@ -2822,7 +2822,7 @@ mod tests {
                 tickets.update(Some(s.clone()));
                 let mut moved = s.clone();
                 let steps = 1000;
-                let t = std::time::Instant::now();
+                let t = web_time::Instant::now();
                 for step in 0..steps {
                     let (dx, dz) = [(1, 0), (0, 1), (-1, 0), (0, -1)][step / 2 % 4];
                     moved.players[0].0 += dx;
@@ -2837,13 +2837,13 @@ mod tests {
             // A tick's questions: every chunk within 12 of every player.
             let (map, selected) = (Map::Sparse(compute_sparse(&s)), compute(&s, true));
             let tiled = Map::Tiled(Tiled::new(&s, true));
-            let t = std::time::Instant::now();
+            let t = web_time::Instant::now();
             for _ in 0..rounds {
                 std::hint::black_box(Tiled::new(std::hint::black_box(&s), true));
             }
             let tiled_build = t.elapsed().as_secs_f64() * 1e3 / rounds as f64;
             let ask = |m: &Map| {
-                let t = std::time::Instant::now();
+                let t = web_time::Instant::now();
                 let mut n = 0u32;
                 for _ in 0..rounds {
                     for &(px, pz) in &at {

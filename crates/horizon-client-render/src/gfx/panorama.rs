@@ -109,6 +109,14 @@ impl Faces {
 /// The faces' files decoded, side by side, into one array of six layers of
 /// equal squares.
 fn decode_faces(files: &[Vec<u8>]) -> Result<(u32, Vec<u8>)> {
+    // The browser has no threads to decode the six faces on (`thread::scope`'s
+    // spawn panics there): they decode one after another in the frame.
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    let decoded: Vec<_> = files
+        .iter()
+        .map(|file| crate::hud::decode_bytes(file).map_err(|e| e.to_string()))
+        .collect();
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
     let decoded: Vec<_> = std::thread::scope(|scope| {
         let threads: Vec<_> = files
             .iter()
@@ -472,10 +480,8 @@ mod tests {
             indices
         );
     }
-    use std::{
-        fs,
-        sync::atomic::{AtomicU32, Ordering},
-    };
+    use horizon_files as fs;
+    use std::sync::atomic::{AtomicU32, Ordering};
 
     /// One resource root: a pack overlay, or the game's own resources.
     struct Fixture(std::path::PathBuf);
@@ -490,7 +496,7 @@ mod tests {
         /// A root with the faces' folder and none of the faces.
         fn bare() -> Self {
             static NEXT: AtomicU32 = AtomicU32::new(0);
-            let root = std::env::temp_dir().join(format!(
+            let root = horizon_files::temp_dir().join(format!(
                 "horizon-panorama-{}-{}",
                 std::process::id(),
                 NEXT.fetch_add(1, Ordering::Relaxed),

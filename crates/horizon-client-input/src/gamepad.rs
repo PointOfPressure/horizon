@@ -6,10 +6,8 @@
 //! bindings, deadzones and the look curve, button edges from successive pad
 //! states, and `horizon-controller.txt`, kept next to `options.txt` so that
 //! file stays exactly vanilla's. The game reads the pads with gilrs.
-use std::{
-    collections::BTreeMap,
-    time::{Duration, Instant},
-};
+use std::{collections::BTreeMap, time::Duration};
+use web_time::Instant;
 
 use crate::mouse::SmoothDouble;
 
@@ -1343,6 +1341,15 @@ pub fn look_delta(
         x * YAW_SPEED * speed * seconds,
         -y * PITCH_SPEED * speed * seconds,
     )
+}
+
+/// The hotbar slot one step on, with wrap-around.
+pub fn hotbar_step(selected: usize, forward: bool) -> usize {
+    if forward {
+        (selected + 1) % 9
+    } else {
+        (selected + 8) % 9
+    }
 }
 
 /// The right stick under the cinematic camera (`Options.smoothCamera`): the

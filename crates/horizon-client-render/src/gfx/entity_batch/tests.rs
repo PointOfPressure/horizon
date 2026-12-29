@@ -1,5 +1,6 @@
 use super::*;
-use std::{hint::black_box, time::Instant};
+use std::{hint::black_box};
+use web_time::Instant;
 
 /// The staged hand's quads take the hand's kind, and each held item's id up to the next
 /// mark (the arm after it 0), beside quads of the batch before it that have none.

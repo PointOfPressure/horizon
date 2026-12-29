@@ -3669,7 +3669,7 @@ mod tests {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../.local/horizon-client")
             .join(horizon_core::VANILLA_VERSION);
-        if !root.join("items.json").exists() {
+        if !horizon_files::exists(root.join("items.json")) {
             return;
         }
         let data = crate::mobs::MobTypes::load(&root).unwrap();
@@ -3786,7 +3786,7 @@ mod tests {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../.local/horizon-client")
             .join(horizon_core::VANILLA_VERSION);
-        if !root.join("items.json").exists() {
+        if !horizon_files::exists(root.join("items.json")) {
             return;
         }
         let data = crate::mobs::MobTypes::load(&root).unwrap();
@@ -3816,7 +3816,7 @@ mod tests {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../.local/horizon-client")
             .join(horizon_core::VANILLA_VERSION);
-        if !root.join("items.json").exists() {
+        if !horizon_files::exists(root.join("items.json")) {
             return;
         }
         let data = crate::mobs::MobTypes::load(&root).unwrap();
@@ -3880,7 +3880,7 @@ mod tests {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../.local/horizon-client")
             .join(horizon_core::VANILLA_VERSION);
-        if !root.join("items.json").exists() {
+        if !horizon_files::exists(root.join("items.json")) {
             return;
         }
         let data = crate::mobs::MobTypes::load(&root).unwrap();

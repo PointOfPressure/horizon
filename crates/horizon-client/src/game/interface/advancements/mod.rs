@@ -27,8 +27,8 @@ use serde_json::Value;
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap, VecDeque},
     sync::Arc,
-    time::Instant,
 };
+use web_time::Instant;
 
 #[cfg(test)]
 mod criterion_view_tests;
@@ -623,8 +623,8 @@ fn vanilla_structure_tags(root: &std::path::Path) -> &'static Tags {
     })
 }
 fn now_text() -> String {
-    let secs = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
+    let secs = web_time::SystemTime::now()
+        .duration_since(web_time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs()) as i64;
     adv::date_text(secs)
 }
@@ -4805,7 +4805,7 @@ mod structure_tag_tests {
             "minecraft:ocean_ruin_cold"
         ));
         assert!(holds(&game, "#minecraft:shipwreck", "minecraft:shipwreck"));
-        let _ = std::fs::remove_dir_all(&dir);
+        let _ = horizon_files::remove_dir_all(&dir);
     }
 }
 

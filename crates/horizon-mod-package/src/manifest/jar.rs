@@ -280,7 +280,7 @@ pub fn missing_jars(
     let mut missing = Vec::new();
     for requirement in requirements {
         let path = requirement.jar.cache_path(store);
-        match std::fs::metadata(&path) {
+        match horizon_files::metadata(&path) {
             Ok(metadata) if metadata.is_file() => {}
             Ok(_) => {
                 return Err(std::io::Error::new(

@@ -32,8 +32,8 @@ use mod_api::{RecipeTransferCheck, RecipeTransferResult};
 use std::{
     collections::BTreeSet,
     hash::{Hash, Hasher},
-    time::{Duration, Instant},
-};
+    time::Duration};
+use web_time::Instant;
 
 const WIDTH: f32 = 147.0;
 const HEIGHT: f32 = 166.0;

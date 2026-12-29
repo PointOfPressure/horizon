@@ -1187,7 +1187,7 @@ fn save_all_flush_handles_parked_panic_and_save_failure_without_spinning() {
                 },
             );
             let round = a.ask_regions_to_save(true);
-            let began = std::time::Instant::now();
+            let began = web_time::Instant::now();
             super::region_cell::HANG_LIMIT.with(|limit| {
                 limit.set(Some(std::time::Duration::from_secs(10)));
             });

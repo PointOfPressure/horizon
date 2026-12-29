@@ -25,7 +25,7 @@ struct RecordingMetadata {
 
 /// The metadata of the `.mcpr` archive at `path`, read without its packet stream.
 fn read_metadata(path: &Path) -> Option<RecordingMetadata> {
-    let file = std::fs::File::open(path).ok()?;
+    let file = horizon_files::File::open(path).ok()?;
     let mut archive = zip::ZipArchive::new(file).ok()?;
     let meta_file = archive.by_name("metaData.json").ok()?;
     // A real metadata file is a few hundred bytes: read one byte past the cap and treat an
@@ -48,7 +48,7 @@ fn read_metadata(path: &Path) -> Option<RecordingMetadata> {
 /// nothing). An archive whose metadata can't be read is listed with what the file says: its size
 /// and last change.
 pub(super) fn list_recordings(dir: &Path) -> Vec<RecordingInfo> {
-    let Ok(entries) = std::fs::read_dir(dir) else {
+    let Ok(entries) = horizon_files::read_dir(dir) else {
         return Vec::new();
     };
     let mut found = Vec::new();
@@ -63,7 +63,7 @@ pub(super) fn list_recordings(dir: &Path) -> Vec<RecordingInfo> {
         let Ok(path) = recording_path(dir, id) else {
             continue;
         };
-        let Ok(file) = std::fs::metadata(&path) else {
+        let Ok(file) = horizon_files::metadata(&path) else {
             continue;
         };
         let (duration_ms, date, server, version, singleplayer) = match read_metadata(&path) {
@@ -78,7 +78,7 @@ pub(super) fn list_recordings(dir: &Path) -> Vec<RecordingInfo> {
                 let changed = file
                     .modified()
                     .ok()
-                    .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+                    .and_then(|time| time.duration_since(web_time::UNIX_EPOCH).ok())
                     .map_or(0, |since| {
                         u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
                     });
@@ -108,7 +108,7 @@ impl Game<'_> {
     /// button does; whether the desktop took it.
     pub(super) fn open_recordings_folder(&mut self) -> bool {
         let dir = self.recordings_dir();
-        if let Err(error) = std::fs::create_dir_all(&dir) {
+        if let Err(error) = horizon_files::create_dir_all(&dir) {
             log::warn!("A mod could not create the recordings folder: {error}");
             return false;
         }

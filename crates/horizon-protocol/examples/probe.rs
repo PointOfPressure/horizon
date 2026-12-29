@@ -4,6 +4,7 @@
 //!
 //!     cargo run -p horizon-protocol --example protocol_probe -- 127.0.0.1:25565 [seconds] [registries.json]
 //!
+//! `HORIZON_PROBE_VERSION=<release>` joins a server on an older release through the protocol adapter.
 //! Append `--server-protocol 772` to exercise the experimental adapter against a vanilla 1.21.8 server.
 use horizon_protocol::{
     PROTOCOL_VERSION, State,
@@ -19,7 +20,37 @@ use std::{
     time::{Duration, Instant},
 };
 
+/// An item the server put in a slot, by its name in the pinned registry (given as the third argument).
+fn report_item(
+    builtin: &Option<Builtin>,
+    slot: i32,
+    stack: &Option<horizon_protocol::item::Stack>,
+) {
+    if let Some(stack) = stack {
+        let name = builtin
+            .as_ref()
+            .and_then(|b| b.get("minecraft:item")?.name(stack.item))
+            .unwrap_or("?");
+        println!("item {name} x{} slot {slot}", stack.count);
+    }
+}
+
+/// Prints the library's warnings, such as a packet the adapter could not translate (it then goes on as it came).
+struct Warnings;
+impl log::Log for Warnings {
+    fn enabled(&self, metadata: &log::Metadata) -> bool {
+        metadata.level() <= log::Level::Warn
+    }
+    fn log(&self, record: &log::Record) {
+        if self.enabled(record.metadata()) {
+            println!("warning: {}", record.args());
+        }
+    }
+    fn flush(&self) {}
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let _ = log::set_logger(&Warnings).map(|()| log::set_max_level(log::LevelFilter::Warn));
     let mut args: Vec<String> = std::env::args().collect();
     let suggestions = args
         .iter()
@@ -39,6 +70,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             horizon_protocol::adapter::ServerVersion::from_protocol(protocol)
                 .ok_or("unsupported server protocol")?,
         )
+    } else if let Ok(name) = std::env::var("HORIZON_PROBE_VERSION") {
+        // A release name: the server runs that release, as when Horizon joins an older server.
+        Some(
+            horizon_protocol::adapter::ServerVersion::ALL
+                .into_iter()
+                .find(|v| v.name() == name)
+                .ok_or("Horizon has no translation for that release")?,
+        )
     } else {
         None
     };
@@ -53,6 +92,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     c.reader.set_read_timeout(Some(Duration::from_secs(10)))?;
     if let Some(version) = version {
         c.adapt(version);
+        println!(
+            "speaking {} (protocol {}) through the adapter",
+            version.name(),
+            version.protocol()
+        );
     }
     c.send(
         &handshake::Serverbound::Intention(handshake::Intention {
@@ -174,12 +218,63 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut entity_types: BTreeMap<String, u32> = BTreeMap::new();
     let mut dimension = registries.dimension(0);
     let start = Instant::now();
+    // HORIZON_PROBE_WALK=1: act as a player, 20 times a second: walk in a circle, jump, swing an arm, end every
+    // tick, and count how often the server puts the player back (a rubber band) and how late and slow the
+    // client runs. The summary line starts with "stability:".
+    let walk = std::env::var_os("HORIZON_PROBE_WALK").is_some();
     let mut suggestion_sent = false;
     let mut suggestion_received = false;
     c.reader
-        .set_read_timeout(Some(Duration::from_millis(500)))?;
+        .set_read_timeout(Some(Duration::from_millis(if walk { 4 } else { 500 })))?;
+    let tick_every = Duration::from_millis(50);
+    let mut next_tick = Instant::now() + tick_every;
+    let mut body: Option<([f64; 3], f64, f64)> = None; // position, ground height, vertical speed
+    let (mut walked, mut teleports, mut punches, mut jumps) = (0u32, 0u32, 0u32, 0u32);
+    let (mut worst_late, mut worst_packet) = (Duration::ZERO, Duration::ZERO);
     let mut ticks = 0;
     while start.elapsed() < Duration::from_secs(seconds) {
+        if walk && Instant::now() >= next_tick {
+            worst_late = worst_late.max(Instant::now() - next_tick);
+            next_tick += tick_every;
+            if let Some((pos, ground, vy)) = body.as_mut() {
+                let t = f64::from(walked);
+                // Walk at 4 blocks a second in a circle; jump every 30 ticks with vanilla's arc (0.42 up,
+                // gravity 0.08, drag 0.98).
+                pos[0] += 0.2 * (t * 0.05).cos();
+                pos[2] += 0.2 * (t * 0.05).sin();
+                if walked % 30 == 0 {
+                    *vy = 0.42;
+                    jumps += 1;
+                }
+                if *vy != 0.0 || pos[1] > *ground {
+                    pos[1] += *vy;
+                    *vy = (*vy - 0.08) * 0.98;
+                    if pos[1] <= *ground {
+                        pos[1] = *ground;
+                        *vy = 0.0;
+                    }
+                }
+                let on_ground = pos[1] <= *ground;
+                c.send(
+                    &play::Serverbound::MovePlayerPosRot(play::MovePlayerPosRot {
+                        x: pos[0],
+                        y: pos[1],
+                        z: pos[2],
+                        yaw: (walked as f32 * 3.0) % 360.0,
+                        pitch: 0.0,
+                        flags: u8::from(on_ground),
+                    })
+                    .encode(),
+                )?;
+                if walked % 8 == 0 {
+                    c.send(&play::Serverbound::Punch(Empty).encode())?;
+                    punches += 1;
+                }
+                c.send(&play::Serverbound::ClientTickEnd(Empty).encode())?;
+                walked += 1;
+            }
+        }
+        let asked = Instant::now();
         let (id, payload) = match c.recv() {
             Ok(p) => p,
             Err(e) if e.is_timed_out() => {
@@ -187,6 +282,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             Err(e) => return Err(e.into()),
         };
+        worst_packet = worst_packet.max(asked.elapsed().saturating_sub(Duration::from_millis(4)));
         if suggestions && !suggestion_sent && start.elapsed() >= Duration::from_secs(6) {
             let mut w = Writer::new();
             w.varint(ids::play::serverbound::COMMAND_SUGGESTION);
@@ -240,6 +336,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 play::Clientbound::Ping(p) => c.send(&play::Serverbound::Pong(p).encode())?,
                 play::Clientbound::PlayerPosition(p) => {
+                    if body.is_some() {
+                        teleports += 1;
+                    }
+                    body = Some((p.position, p.position[1], 0.0));
                     println!("position {:?} teleport {}", p.position, p.teleport);
                     let [x, y, z] = p.position;
                     c.send(
@@ -282,6 +382,33 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         println!("entity {} {kind} at {:?}", p.id, p.position);
                     }
                 }
+                play::Clientbound::RecipeBookAdd(p) => {
+                    println!("recipes {} replace={}", p.entries.len(), p.replace)
+                }
+                play::Clientbound::ContainerSetSlot(p) => {
+                    report_item(&builtin, i32::from(p.slot), &p.item)
+                }
+                play::Clientbound::BlockUpdate(p) => {
+                    println!("block {} {} {} {}", p.pos[0], p.pos[1], p.pos[2], p.state)
+                }
+                play::Clientbound::SectionBlocksUpdate(p) => {
+                    // Each change: the state id above 12 bits of position in the section (x, z, y of 4 bits).
+                    for change in &p.changes {
+                        let (state, local) = (change >> 12, (change & 0xfff) as i32);
+                        println!(
+                            "block {} {} {} {state}",
+                            p.section[0] * 16 + ((local >> 8) & 15),
+                            p.section[1] * 16 + (local & 15),
+                            p.section[2] * 16 + ((local >> 4) & 15),
+                        );
+                    }
+                }
+                play::Clientbound::SetPlayerInventory(p) => report_item(&builtin, p.slot, &p.item),
+                play::Clientbound::ContainerSetContent(p) => {
+                    for (slot, item) in p.items.iter().enumerate() {
+                        report_item(&builtin, slot as i32, item);
+                    }
+                }
                 play::Clientbound::SystemChat(p) => println!(
                     "chat: {}",
                     horizon_protocol::text::plain(&p.content, &Default::default())
@@ -301,6 +428,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     println!("{ticks} chunk batches");
+    if walk {
+        println!(
+            "stability: {walked} ticks walked, {jumps} jumps, {punches} swings, {teleports} rubber bands, \
+             worst tick lateness {} ms, slowest packet {} ms",
+            worst_late.as_millis(),
+            worst_packet.as_millis()
+        );
+    }
     for (kind, count) in entity_types {
         println!("entity_type {kind} {count}");
     }

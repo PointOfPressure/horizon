@@ -15,7 +15,8 @@ use horizon_core::{
         Alert, AlertKind, Flush, Held, Loaded, Location, Pass, Place, Policy, Sink, StackId,
     },
 };
-use std::{ops::Range, path::Path, time::Instant};
+use std::{ops::Range, path::Path};
+use web_time::Instant;
 
 const CHEST: (i32, i32, i32) = (0, 64, 0);
 
@@ -814,7 +815,7 @@ fn provenance_history_report_reaches_only_the_requesting_connection() {
         )
         .unwrap();
     assert!(!result.done);
-    let started = std::time::Instant::now();
+    let started = web_time::Instant::now();
     loop {
         hub.drain_provenance_reports(|line| panic!("operator trace reached console: {line}"));
         if let Ok(crate::lan::Out::Packet(bytes)) = requester.try_recv() {

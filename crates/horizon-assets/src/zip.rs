@@ -2,9 +2,11 @@
 //! archive), on the `zip` crate. Like Java's `ZipFile` (what vanilla's
 //! `FilePackResources` reads with), the file stays open and only what is asked
 //! for is read, and entries aren't CRC-checked.
+// In the browser the archive is read whole through horizon_files: its
+// mounted files have no shared-cursor reads.
+use horizon_files as fs;
 use std::{
     collections::BTreeMap,
-    fs,
     hash::{DefaultHasher, Hash, Hasher},
     io::{self, Read, Seek, SeekFrom},
     path::Path,
@@ -20,7 +22,7 @@ use zip::{CompressionMethod, ZipArchive};
 const MAX_ENTRY: usize = 1 << 30;
 /// The most every entry inflates to together, once per archive: per-entry
 /// limits still let a bomb spend its budget one 1 GiB entry at a time.
-const MAX_TOTAL: usize = 4 << 30;
+const MAX_TOTAL: u64 = 4 << 30;
 
 use crate::resource_source::metadata_fingerprint;
 
@@ -148,6 +150,11 @@ impl Zip {
     pub fn open_exact(path: &Path) -> io::Result<Self> {
         Self::open_with(path, true)
     }
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    fn open_with(path: &Path, _exact: bool) -> io::Result<Self> {
+        Self::from_bytes(horizon_files::read(path)?)
+    }
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
     fn open_with(path: &Path, exact: bool) -> io::Result<Self> {
         let file = fs::File::open(path)?;
         let len = file.metadata()?.len();
@@ -216,7 +223,7 @@ impl Zip {
             entries,
             folders,
             len,
-            budget: AtomicU64::new(MAX_TOTAL as u64),
+            budget: AtomicU64::new(MAX_TOTAL),
         })
     }
     /// The central directory on, as read at opening: every entry's name, sizes
@@ -466,8 +473,8 @@ mod tests {
     use std::io::Cursor;
     /// `bytes` as a file and opened, the file removed again where the system lets it.
     fn opened(test: &str, bytes: &[u8]) -> io::Result<Zip> {
-        let path =
-            std::env::temp_dir().join(format!("horizon-zip-{}-{test}.zip", std::process::id()));
+        let path = horizon_files::temp_dir()
+            .join(format!("horizon-zip-{}-{test}.zip", std::process::id()));
         fs::write(&path, bytes)?;
         let zip = Zip::open(&path);
         let _ = fs::remove_file(&path);

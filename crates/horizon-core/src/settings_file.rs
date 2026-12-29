@@ -9,8 +9,12 @@ static SAVES: AtomicU32 = AtomicU32::new(0);
 /// Stage and sync the complete settings before replacing the destination. Where
 /// replacement would break a shared file, retain the synced copy until the update succeeds.
 pub fn write(path: &Path, text: &str) -> io::Result<()> {
+    // The browser's files are in memory (and kept by the page): each write replaces the file whole.
+    if cfg!(all(target_arch = "wasm32", target_os = "unknown")) {
+        return horizon_files::write(path, text);
+    }
     write_with(path, text, stage, prepare_replacement, |from, to| {
-        fs::rename(from, to)
+        horizon_files::rename(from, to)
     })
 }
 
@@ -21,7 +25,7 @@ fn write_with(
     prepare: impl FnOnce(&File, &Metadata, &File) -> io::Result<bool>,
     rename: impl Fn(&Path, &Path) -> io::Result<()>,
 ) -> io::Result<()> {
-    if fs::read(path).is_ok_and(|old| old == text.as_bytes()) {
+    if horizon_files::read(path).is_ok_and(|old| old == text.as_bytes()) {
         return Ok(());
     }
     let old = match retry_sharing(|| File::options().write(true).open(path)) {
@@ -33,7 +37,7 @@ fn write_with(
         // Closed to writing: it stays as it is.
         Err(e) => return Err(e),
     };
-    let target = match fs::canonicalize(path) {
+    let target = match horizon_files::canonicalize(path) {
         Ok(target) => target,
         Err(e) if e.kind() == ErrorKind::NotFound && old.is_none() => {
             // Stage a dangling link's first save beside its final destination too.
@@ -65,7 +69,7 @@ fn write_with(
     let existing = old.is_some();
     drop(old);
     write_synced(file, text).inspect_err(|_| {
-        let _ = fs::remove_file(&beside);
+        let _ = horizon_files::remove_file(&beside);
     })?;
     let recovery = |e: io::Error| {
         io::Error::new(
@@ -85,7 +89,7 @@ fn write_with(
     retry_sharing(|| File::options().write(true).open(&target))
         .and_then(|file| write_synced(file, text))
         .map_err(recovery)?;
-    let _ = fs::remove_file(beside);
+    let _ = horizon_files::remove_file(beside);
     Ok(())
 }
 

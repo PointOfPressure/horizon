@@ -31,8 +31,8 @@ use mod_api::{
 use std::{
     cell::RefCell,
     sync::{Arc, Weak},
-    time::{Duration, Instant},
-};
+    time::Duration};
+use web_time::Instant;
 
 /// How many entities made for `GuiEntity::Kind` are kept: a mob page shows a
 /// few at once, and a learner's four models.

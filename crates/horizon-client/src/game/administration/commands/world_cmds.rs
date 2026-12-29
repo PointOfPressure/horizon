@@ -96,12 +96,12 @@ fn trim_order(order: &[&str], name: &str) -> i32 {
 /// Every `.json` under `dir`, recursively: a trim id may be nested, as in
 /// `example:armor/coast` under `trim_pattern/armor/`.
 fn trim_json_files(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
-    let Ok(entries) = std::fs::read_dir(dir) else {
+    let Ok(entries) = horizon_files::read_dir(dir) else {
         return;
     };
     for entry in entries.flatten() {
         let path = entry.path();
-        if path.is_dir() {
+        if horizon_files::is_dir(&path) {
             trim_json_files(&path, out);
         } else if path.extension().is_some_and(|x| x == "json") {
             out.push(path);
@@ -1002,10 +1002,10 @@ impl Game<'_> {
     fn trim_registry_entries(&self, dir: &str) -> Vec<(String, Text)> {
         let mut out = Vec::new();
         let data = self.options.resources.join("data");
-        let Ok(namespaces) = std::fs::read_dir(&data) else {
+        let Ok(namespaces) = horizon_files::read_dir(&data) else {
             return out;
         };
-        let mut namespaces: Vec<_> = namespaces.flatten().filter(|e| e.path().is_dir()).collect();
+        let mut namespaces: Vec<_> = namespaces.flatten().filter(|e| horizon_files::is_dir(&e.path())).collect();
         namespaces.sort_by_key(|e| e.file_name());
         for ns in namespaces {
             let ns = ns.file_name().to_string_lossy().into_owned();
@@ -1022,7 +1022,7 @@ impl Game<'_> {
                     continue;
                 };
                 let id = format!("{ns}:{}", rel.replace('\\', "/"));
-                let description = std::fs::read(&path)
+                let description = horizon_files::read(&path)
                     .ok()
                     .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
                     .and_then(|v| v.get("description").cloned())
@@ -3119,7 +3119,7 @@ mod vehicle_damage_command_tests {
             None,
             &root,
             &settings,
-            std::time::Instant::now(),
+            web_time::Instant::now(),
             false,
             crate::game::execution_role::ExecutionRole::IntegratedServer,
             &Progress::new(),
@@ -3553,7 +3553,7 @@ mod attribute_modifier_command_tests {
             None,
             &root,
             &settings,
-            std::time::Instant::now(),
+            web_time::Instant::now(),
             false,
             crate::game::execution_role::ExecutionRole::IntegratedServer,
             &Progress::new(),

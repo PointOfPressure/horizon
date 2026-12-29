@@ -347,9 +347,9 @@ mod tests {
     /// A temp pack of `files` (path under `optifine/random/entity`, or from the root when it
     /// starts with `assets/`; contents), scanned.
     fn pack(name: &str, files: &[(&str, &str)]) -> RandomTextures {
-        let root =
-            std::env::temp_dir().join(format!("horizon-mob-random-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
+        let root = horizon_files::temp_dir()
+            .join(format!("horizon-mob-random-{name}-{}", std::process::id()));
+        let _ = horizon_files::remove_dir_all(&root);
         for (path, text) in files {
             let path = if path.starts_with("assets/") {
                 root.join(path)
@@ -357,8 +357,8 @@ mod tests {
                 root.join("assets/minecraft/optifine/random/entity")
                     .join(path)
             };
-            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-            std::fs::write(path, text).unwrap();
+            horizon_files::create_dir_all(path.parent().unwrap()).unwrap();
+            horizon_files::write(path, text).unwrap();
         }
         let textures = RandomTextures::scan(
             &horizon_assets::resource_source::ResourceSource::directory(root.to_owned()),

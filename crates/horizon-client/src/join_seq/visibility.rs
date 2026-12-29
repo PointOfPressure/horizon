@@ -349,9 +349,9 @@ mod tests {
                 .unwrap()
         };
         // Sampled until the taker has taken a few hundred (the first backtrace alone can take a while).
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(120);
+        let deadline = web_time::Instant::now() + std::time::Duration::from_secs(120);
         let (mut seen, mut samples) = (0, 0);
-        while taken.load(Ordering::Relaxed) < 300 && std::time::Instant::now() < deadline {
+        while taken.load(Ordering::Relaxed) < 300 && web_time::Instant::now() < deadline {
             for owner in [None, Some(&region)] {
                 let (count, sites) = pass_report(owner);
                 assert_eq!(count, sites.len(), "{count} outstanding, named: {sites:?}");

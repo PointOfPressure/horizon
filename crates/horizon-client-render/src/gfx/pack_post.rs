@@ -877,7 +877,7 @@ pub struct PackPost {
     recorded_mipmaps: Vec<(String, usize)>,
     /// `depthtex0` at the screen's centre, read back for `centerDepthSmooth`.
     center_depth: Option<super::pack_center_depth::CenterDepth>,
-    export_depth_since: Option<std::time::Instant>,
+    export_depth_since: Option<web_time::Instant>,
     /// `shaders.properties`' custom uniforms, after the frame's in `uniforms.values`.
     custom: horizon_shaders::Custom,
     atlas: Option<wgpu::TextureView>,
@@ -1928,7 +1928,7 @@ impl Job {
             .is_optional()
             .then(|| device.push_error_scope(wgpu::ErrorFilter::OutOfMemory));
         let built = checked(device, || self.build(device));
-        match memory.and_then(|s| pollster::block_on(s.pop())) {
+        match memory.and_then(|s| crate::gfx::scope_error(s.pop(), "pack_post")) {
             Some(e) => Err(format!("out of memory: {e}")),
             None => built.map(BuiltPipeline::store),
         }
@@ -5854,7 +5854,7 @@ impl PackPost {
     }
 
     pub(super) fn await_export_center_depth(&mut self) {
-        self.export_depth_since = Some(std::time::Instant::now());
+        self.export_depth_since = Some(web_time::Instant::now());
     }
 
     pub(super) fn poll_export_center_depth(
@@ -7807,10 +7807,11 @@ mod tests {
         let Some((device, queue)) = crate::gfx::test_gpu::request_device(&adapter, &desc) else {
             return;
         };
-        let dir = std::env::temp_dir().join(format!("hz-composite-blend-{}", std::process::id()));
+        let dir =
+            horizon_files::temp_dir().join(format!("hz-composite-blend-{}", std::process::id()));
         let shaders = dir.join("shaders");
-        std::fs::create_dir_all(&shaders).unwrap();
-        let file = |name: &str, text: &str| std::fs::write(shaders.join(name), text).unwrap();
+        horizon_files::create_dir_all(&shaders).unwrap();
+        let file = |name: &str, text: &str| horizon_files::write(shaders.join(name), text).unwrap();
         file(
             "composite.vsh",
             "#version 120\nvoid main() { gl_Position = ftransform(); }\n",
@@ -7832,7 +7833,7 @@ mod tests {
             &horizon_shaders::Macros::standard(),
             &Default::default(),
         );
-        std::fs::remove_dir_all(&dir).unwrap();
+        horizon_files::remove_dir_all(&dir).unwrap();
         let program = post.programs.remove(0);
         let buffers = pack_images::Buffers::new(
             &device,

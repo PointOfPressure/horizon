@@ -7,7 +7,8 @@
 //! `relight_edits` does.
 
 use super::{FxHashSet, Streaming, World};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 /// Render-thread time a frame spends on changes away from the player.
 const BUDGET: Duration = Duration::from_micros(500);

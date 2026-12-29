@@ -3,9 +3,9 @@
 //! mod is off until the player turns it on in Options > Mods. A native mod is
 //! built in, so on until turned off (`mod.<id>:false`); the launcher builds
 //! only the native mods whose line is `true`.
+use horizon_files as fs;
 use std::{
     collections::{BTreeMap, BTreeSet},
-    fs,
     path::Path,
 };
 
@@ -37,6 +37,9 @@ pub struct ModList {
     /// (`wasm.memory_cap_mib:<1 to 4096>`); unset, wasm32's whole 4 GiB. A group whose mods
     /// declare more (`wasm_memory_mib`) is refused at load, naming both numbers.
     pub wasm_memory_cap_mib: Option<u32>,
+    /// The launcher chooses which mods are on (`managed:true`): a native mod is then off unless its
+    /// `mod.<id>:true` line is there, and the game cannot turn mods on or off.
+    pub managed: bool,
     /// What the Mods page shows, filled by the game from the mods it found.
     pub installed: Vec<Installed>,
     /// What the Mods screen's panel shows of each installed mod, by id.
@@ -438,11 +441,16 @@ impl ModList {
             .filter(|(k, _)| k.trim() == WASM_MEMORY_CAP)
             .filter_map(|(_, v)| v.trim().parse().ok())
             .rfind(|mib| (1..=crate::manifest::MAX_WASM_MEMORY_MIB).contains(mib));
+        let managed = text.lines().any(|l| {
+            l.split_once(':')
+                .is_some_and(|(k, v)| k.trim() == "managed" && v.trim() == "true")
+        });
         Self {
             enabled,
             disabled,
             default_off: BTreeSet::new(),
             keys,
+            managed,
             wasm_memory_cap_mib,
             installed: Vec::new(),
             info: BTreeMap::new(),
@@ -458,12 +466,28 @@ impl ModList {
         let cap = self
             .wasm_memory_cap_mib
             .map(|mib| format!("{WASM_MEMORY_CAP}:{mib}\n"));
-        on.chain(off).chain(keys).chain(cap).collect()
+        let managed = self.managed.then(|| "managed:true\n".to_owned());
+        managed
+            .into_iter()
+            .chain(on)
+            .chain(off)
+            .chain(keys)
+            .chain(cap)
+            .collect()
     }
     /// The cap on each wasm group's memory this instance allows, in MiB.
     pub fn wasm_memory_cap(&self) -> u32 {
         self.wasm_memory_cap_mib
             .unwrap_or(crate::manifest::MAX_WASM_MEMORY_MIB)
+    }
+    /// Whether native mod `id` runs: in a launcher-managed list only when it was turned on, else
+    /// until it was turned off.
+    pub fn native_on(&self, id: &str) -> bool {
+        if self.managed {
+            self.enabled.contains(id)
+        } else {
+            !self.is_native_disabled(id)
+        }
     }
     /// Mod `id`'s chosen keys, for `Mods::set_bindings`.
     pub fn keys_of(&self, id: &str) -> Vec<(&str, &str)> {
@@ -498,7 +522,8 @@ impl ModList {
             && self.disabled.is_empty()
             && self.keys.is_empty()
             && self.wasm_memory_cap_mib.is_none()
-            && !path.exists()
+            && !self.managed
+            && !horizon_files::exists(&path)
         {
             return;
         }
@@ -524,7 +549,7 @@ impl ModList {
         self.installed.get(i).is_some_and(|m| {
             m.dev
                 || if m.native.is_some() {
-                    !self.is_native_disabled(&m.id)
+                    self.native_on(&m.id)
                 } else {
                     self.enabled.contains(&m.id)
                 }
@@ -545,6 +570,9 @@ impl ModList {
         let Some(m) = self.installed.get(i).filter(|m| !m.dev) else {
             return;
         };
+        if self.managed {
+            return;
+        }
         if m.native.is_some() {
             if self.is_native_disabled(&m.id) {
                 self.disabled.remove(&m.id);
@@ -744,6 +772,33 @@ mod tests {
         list.turn_on("wasm_mod");
         assert!(list.enabled.contains("wasm_mod"));
         assert!(!list.disabled.contains("wasm_mod"));
+    }
+
+    #[test]
+    fn a_managed_list_runs_only_the_mods_the_launcher_turned_on() {
+        let list = ModList::parse("managed:true\nmod.a:true\n");
+        assert!(list.managed && list.native_on("a") && !list.native_on("b"));
+        assert_eq!(ModList::parse(&list.serialize()), list);
+        // Without the line, a native mod runs until turned off.
+        let open = ModList::parse("mod.a:false\n");
+        assert!(!open.native_on("a") && open.native_on("b"));
+    }
+
+    #[test]
+    fn a_managed_list_cannot_be_toggled_in_game() {
+        let mut list = ModList::parse("managed:true\n");
+        list.installed.push(Installed {
+            id: "c".into(),
+            title: "c".into(),
+            description: String::new(),
+            problem: None,
+            dev: false,
+            native: Some(NativePage::default()),
+        });
+        assert!(!list.is_on(0));
+        list.toggle(0);
+        assert!(!list.is_on(0));
+        assert_eq!(list.serialize(), "managed:true\n");
     }
 
     #[test]

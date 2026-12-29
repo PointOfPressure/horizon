@@ -497,7 +497,7 @@ mod pipe_tests {
                     .join("../../.local/horizon-client")
                     .join(horizon_core::VANILLA_VERSION)
             });
-        if !root.join("cached-collision.nbt").exists() {
+        if !horizon_files::exists(root.join("cached-collision.nbt")) {
             eprintln!("skipping: no resources at {}", root.display());
             return;
         }

@@ -71,7 +71,9 @@ impl Hardware {
             os_version: os_version(),
             arch: std::env::consts::ARCH.to_owned(),
             cpu: horizon_system::cpu(),
-            cpu_threads: std::thread::available_parallelism().ok().map(|n| n.get()),
+            cpu_threads: horizon_threads::available_parallelism()
+                .ok()
+                .map(|n| n.get()),
             cpu_cores: probes.cores,
             cpu_base_mhz: probes.base,
             cpu_boost_mhz: probes.boost,
@@ -89,6 +91,22 @@ impl Hardware {
             storage: horizon_system::storage(game_dir).map(str::to_owned),
             ..Hardware::detect()
         }
+    }
+}
+
+/// A page can't probe the machine: only the target's names are known.
+#[cfg(target_arch = "wasm32")]
+impl Hardware {
+    pub fn detect() -> Hardware {
+        Hardware {
+            os: std::env::consts::OS.to_owned(),
+            arch: std::env::consts::ARCH.to_owned(),
+            ..Hardware::default()
+        }
+    }
+
+    pub fn detect_in(_game_dir: &std::path::Path) -> Hardware {
+        Hardware::detect()
     }
 }
 
@@ -128,7 +146,7 @@ fn os_version() -> Option<String> {
 #[cfg(not(target_arch = "wasm32"))]
 #[cfg(target_os = "linux")]
 fn os_version() -> Option<String> {
-    let release = std::fs::read_to_string("/etc/os-release").ok()?;
+    let release = horizon_files::read_to_string("/etc/os-release").ok()?;
     let name = key_value(&release, "PRETTY_NAME", '=')?
         .trim_matches('"')
         .to_owned();

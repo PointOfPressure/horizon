@@ -20,17 +20,18 @@ use super::input_trace::{InputOrigin, TraceEvent, TraceKind};
 use super::{Game, Screen};
 use horizon_client::{Result, gamepad::Button, keybinds, text::Text, title::world_management};
 use horizon_core::geometry::Vec3;
+use horizon_files as fs;
 use horizon_system::scrub::Scrubber;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
-    fs,
     io::{self, BufWriter, Write},
     path::{Path, PathBuf},
     sync::mpsc::{self, Receiver, Sender, TryRecvError},
     thread,
-    time::{Duration, Instant, SystemTime},
+    time::Duration,
 };
+use web_time::{Instant, SystemTime};
 use winit::{
     dpi::PhysicalPosition,
     event::{DeviceId, ElementState, MouseScrollDelta, TouchPhase, WindowEvent},
@@ -199,7 +200,7 @@ fn bundles_dir() -> PathBuf {
     home().join("repro")
 }
 fn saves_dir() -> PathBuf {
-    std::env::current_dir()
+    horizon_files::current_dir()
         .map(|dir| dir.join("saves"))
         .unwrap_or_else(|_| PathBuf::from("saves"))
 }
@@ -280,8 +281,8 @@ fn prune_dir(dir: &Path, keep: Option<&Path>, max: usize) {
         .flatten()
         .filter_map(|entry| {
             let path = entry.path();
-            let ours = if path.is_dir() {
-                path.join("session.json").is_file()
+            let ours = if horizon_files::is_dir(&path) {
+                horizon_files::is_file(path.join("session.json"))
             } else {
                 path.extension().is_some_and(|extension| extension == "zip")
             };
@@ -294,7 +295,7 @@ fn prune_dir(dir: &Path, keep: Option<&Path>, max: usize) {
         .collect();
     items.sort_by_key(|(modified, _)| std::cmp::Reverse(*modified));
     for (_, path) in items.into_iter().skip(max) {
-        let result = if path.is_dir() {
+        let result = if horizon_files::is_dir(&path) {
             fs::remove_dir_all(&path)
         } else {
             fs::remove_file(&path)
@@ -566,7 +567,7 @@ impl Game<'_> {
         if include_world
             && !world_root
                 .as_ref()
-                .is_some_and(|root| horizon_client::save::level_dat_path(root).is_file())
+                .is_some_and(|root| horizon_files::is_file(horizon_client::save::level_dat_path(root)))
         {
             return Err(format!(
                 "the world's save folder {} is not on disk yet",
@@ -790,7 +791,7 @@ impl Game<'_> {
                     "world": meta.get("world").cloned().unwrap_or(Value::Null),
                     "created": meta.get("created").cloned().unwrap_or(Value::Null),
                     "inputs": meta.get("inputs").cloned().unwrap_or(Value::Null),
-                    "has_world": dir.join("world").is_dir(),
+                    "has_world": horizon_files::is_dir(dir.join("world")),
                 }));
             }
         }
@@ -932,7 +933,7 @@ impl Game<'_> {
         while !self.repro.exports.is_empty() && Instant::now() < deadline {
             self.poll_exports();
             if !self.repro.exports.is_empty() {
-                std::thread::sleep(Duration::from_millis(5));
+                horizon_threads::sleep(Duration::from_millis(5));
             }
         }
         self.poll_exports();
@@ -1023,7 +1024,7 @@ impl Game<'_> {
             return Ok(Some(None));
         }
         let world = dir.join("world");
-        if !world.is_dir() {
+        if !horizon_files::is_dir(&world) {
             return Err(
                 "this recording has no world copy (it was made with --no-world or on a server)"
                     .into(),
@@ -1496,7 +1497,9 @@ fn recording_started_at(dir: &Path) -> Option<SystemTime> {
     let meta: Value = serde_json::from_str(&text).ok()?;
     let created = meta.get("created")?.as_str()?;
     let time = chrono::DateTime::parse_from_rfc3339(created).ok()?;
-    Some(SystemTime::from(time))
+    // Through the epoch: the clock type is the browser's there (web_time), not std's.
+    let millis = u64::try_from(time.timestamp_millis()).ok()?;
+    Some(web_time::UNIX_EPOCH + Duration::from_millis(millis))
 }
 
 fn newest_recording() -> Option<PathBuf> {
@@ -1504,7 +1507,7 @@ fn newest_recording() -> Option<PathBuf> {
     let entries = fs::read_dir(recordings_dir()).ok()?;
     for entry in entries.flatten() {
         let path = entry.path();
-        if !path.is_dir() || !path.join("session.json").is_file() {
+        if !horizon_files::is_dir(&path) || !horizon_files::is_file(path.join("session.json")) {
             continue;
         }
         let modified = match entry.metadata().and_then(|m| m.modified()) {
@@ -1523,7 +1526,7 @@ fn newest_recording() -> Option<PathBuf> {
 fn resolve_recording(name: &str) -> Result<PathBuf> {
     let recordings = recordings_dir();
     let exact = recordings.join(name);
-    if exact.join("session.json").is_file() {
+    if horizon_files::is_file(exact.join("session.json")) {
         return Ok(exact);
     }
     let mut newest: Option<(SystemTime, PathBuf)> = None;
@@ -1531,10 +1534,10 @@ fn resolve_recording(name: &str) -> Result<PathBuf> {
         for entry in entries.flatten() {
             let path = entry.path();
             let file_name = entry.file_name().to_string_lossy().into_owned();
-            if !path.is_dir() || !file_name.ends_with(&format!("-{name}")) {
+            if !horizon_files::is_dir(&path) || !file_name.ends_with(&format!("-{name}")) {
                 continue;
             }
-            if !path.join("session.json").is_file() {
+            if !horizon_files::is_file(path.join("session.json")) {
                 continue;
             }
             if let Ok(modified) = entry.metadata().and_then(|m| m.modified())
@@ -1563,13 +1566,15 @@ fn resolve_recording(name: &str) -> Result<PathBuf> {
         if let Some(bundle) = bundle {
             let dest = recordings.join(format!("replay-{}", stamp()));
             extract_zip(&bundle, &dest)?;
-            if dest.join("session.json").is_file() {
+            if horizon_files::is_file(dest.join("session.json")) {
                 return Ok(dest);
             }
             if let Ok(entries) = fs::read_dir(&dest) {
                 for entry in entries.flatten() {
                     let path = entry.path();
-                    if path.is_dir() && path.join("session.json").is_file() {
+                    if horizon_files::is_dir(&path)
+                        && horizon_files::is_file(path.join("session.json"))
+                    {
                         return Ok(path);
                     }
                 }
@@ -1702,7 +1707,7 @@ fn bundle_scrubber(dir: &Path, status: &Value) -> Scrubber {
 }
 
 fn unique_dest(path: &Path) -> PathBuf {
-    if !path.exists() {
+    if !horizon_files::exists(path) {
         return path.to_path_buf();
     }
     let stem = path
@@ -1715,7 +1720,7 @@ fn unique_dest(path: &Path) -> PathBuf {
         .unwrap_or_else(|| "zip".into());
     for index in 1.. {
         let candidate = path.with_file_name(format!("{stem} ({index}).{extension}"));
-        if !candidate.exists() {
+        if !horizon_files::exists(&candidate) {
             return candidate;
         }
     }
@@ -1775,7 +1780,7 @@ fn write_bundle(
         )?;
         // The world is binary and stays as it is.
         let world = dir.join("world");
-        if !no_world && world.is_dir() {
+        if !no_world && horizon_files::is_dir(&world) {
             world_management::write_tree_skipping(
                 &mut zip,
                 &world,
@@ -1785,13 +1790,12 @@ fn write_bundle(
             )?;
         }
         let log = horizon_client::logging::logs_dir(home).join("latest.log");
-        if log.is_file() {
+        if horizon_files::is_file(&log) {
             add_text_file(&mut zip, &log, "logs/latest.log", &scrubber)?;
         }
         // Only a crash from this recording is evidence for this repro.
         if let Some(crash) = horizon_client::logging::newest_crash_report(home)
-            && crash
-                .metadata()
+            && horizon_files::metadata(&crash)
                 .and_then(|m| m.modified())
                 .is_ok_and(|modified| modified >= started_at - Duration::from_secs(60))
         {

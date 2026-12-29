@@ -134,7 +134,7 @@ impl Game<'_> {
         create: Option<&horizon_client::title::WorldOptions>,
         existing_only: bool,
     ) -> Result<()> {
-        let saves = std::env::current_dir()?.join("saves");
+        let saves = horizon_files::current_dir()?.join("saves");
         if refuses_missing_save(&saves, folder, existing_only) {
             if let Some(title) = self.title.as_mut() {
                 title.take_safe_mode(folder);
@@ -165,7 +165,7 @@ impl Game<'_> {
         // (arismoko/horizon#3856), unless the player already chose to open it anyway; the
         // question reads the world and writes nothing.
         if create.is_none() {
-            let dir = std::env::current_dir()?.join("saves").join(folder);
+            let dir = horizon_files::current_dir()?.join("saves").join(folder);
             if !level_mods::is_confirmed(&dir) {
                 let problems = self.ask_missing_mods(&dir);
                 if !problems.is_empty() {
@@ -182,16 +182,16 @@ impl Game<'_> {
         self.join_world_rest()?;
         // Create World's data packs, in the world before it opens.
         if let Some(dir) = create.and_then(|o| o.pack_dir.as_deref()) {
-            let world = std::env::current_dir()?.join("saves").join(folder);
+            let world = horizon_files::current_dir()?.join("saves").join(folder);
             // The selection is the new level's `DataPacks` (`prepare_world`).
             if let Err(e) = horizon_client::datapack::install(dir, &world) {
                 log::warn!("Horizon: data packs for {folder}: {e}");
             }
-            let _ = std::fs::remove_dir_all(dir);
+            let _ = horizon_files::remove_dir_all(dir);
         }
         // A new world opened without the Create screen still gets the game folder's packs.
         if create.is_none() {
-            let game_dir = std::env::current_dir()?;
+            let game_dir = horizon_files::current_dir()?;
             let world = game_dir.join("saves").join(folder);
             if let Err(e) = horizon_client::datapack::install_new_world_packs(&game_dir, &world) {
                 log::warn!("Horizon: data packs for {folder}: {e}");
@@ -265,7 +265,7 @@ impl Game<'_> {
             self.complete_screenshot_result();
             self.poll_closing_save()?;
             if self.pending_save.is_some() {
-                std::thread::sleep(Duration::from_millis(1));
+                horizon_threads::sleep(Duration::from_millis(1));
             }
         }
         // A repro recording is finished and bundled before the process may go away.

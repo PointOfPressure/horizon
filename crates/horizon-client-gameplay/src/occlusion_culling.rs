@@ -18,8 +18,8 @@ use std::{
         mpsc::{self, Receiver, SyncSender, TrySendError},
     },
     thread::JoinHandle,
-    time::Instant,
 };
+use web_time::Instant;
 
 type ChunkKey = (i32, i32);
 type SectionKey = (i32, i32, i32);

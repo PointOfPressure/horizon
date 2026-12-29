@@ -28,6 +28,15 @@ pub(in crate::game) struct FrameLimit {
     cap: Option<frame_cap::Source>,
 }
 
+/// `web/input.js`'s full screen switch: whether the page is full screen after it.
+#[cfg(target_arch = "wasm32")]
+fn page_toggle_fullscreen() -> Option<bool> {
+    use wasm_bindgen::JsCast;
+    let toggle = js_sys::Reflect::get(&js_sys::global(), &"horizonToggleFullscreen".into()).ok()?;
+    let toggle = toggle.dyn_into::<js_sys::Function>().ok()?;
+    toggle.call0(&js_sys::global()).ok()?.as_bool()
+}
+
 impl FrameLimit {
     pub(super) const UNLIMITED: Self = Self::plain(260);
 
@@ -262,7 +271,7 @@ impl Game<'_> {
     }
     /// The game folder (the working directory): what its players share, saves, packs, mods.
     pub(super) fn game_dir() -> std::path::PathBuf {
-        std::env::current_dir().unwrap_or_default()
+        horizon_files::current_dir().unwrap_or_default()
     }
     /// `shaderpacks/` in the game folder.
     pub(super) fn shader_packs_dir() -> std::path::PathBuf {
@@ -316,7 +325,7 @@ impl Game<'_> {
             self.pack_folder = None;
             return;
         }
-        let now = std::time::Instant::now();
+        let now = web_time::Instant::now();
         if self
             .pack_folder
             .as_ref()
@@ -324,8 +333,8 @@ impl Game<'_> {
         {
             return;
         }
-        let signature: Vec<(String, u64, Option<std::time::SystemTime>)> =
-            std::fs::read_dir(super::packs::packs_dir())
+        let signature: Vec<(String, u64, Option<web_time::SystemTime>)> =
+            horizon_files::read_dir(super::packs::packs_dir())
                 .into_iter()
                 .flatten()
                 .flatten()
@@ -654,8 +663,8 @@ impl Game<'_> {
                 }
                 Event::OpenPackFolder => {
                     let dir = super::packs::packs_dir();
-                    let _ = std::fs::create_dir_all(&dir);
-                    super::packs::open_folder(&dir);
+                    let _ = horizon_files::create_dir_all(&dir);
+                    super::packs::open_pack_folder(&dir);
                 }
                 Event::ImportPacks(paths) => {
                     let additional = self.discover_mod_packs(mod_api::PackType::ClientResources);
@@ -685,12 +694,12 @@ impl Game<'_> {
                     }
                 }
                 Event::OpenDataPackFolder(dir) => {
-                    let _ = std::fs::create_dir_all(&dir);
-                    super::packs::open_folder(&dir);
+                    let _ = horizon_files::create_dir_all(&dir);
+                    super::packs::open_pack_folder(&dir);
                 }
                 Event::OpenModFolder => {
                     let dir = Self::game_dir().join(horizon_client::mod_list::DIR);
-                    let _ = std::fs::create_dir_all(&dir);
+                    let _ = horizon_files::create_dir_all(&dir);
                     super::packs::open_folder(&dir);
                 }
                 // The Mods screen's links go through ConfirmLinkScreen, back to the options.
@@ -735,8 +744,8 @@ impl Game<'_> {
                 }
                 Event::OpenShaderPackFolder => {
                     let dir = Self::shader_packs_dir();
-                    let _ = std::fs::create_dir_all(&dir);
-                    super::packs::open_folder(&dir);
+                    let _ = horizon_files::create_dir_all(&dir);
+                    super::packs::open_pack_folder(&dir);
                 }
                 Event::NativeSettings(i) => self.native_settings_refresh(i),
                 Event::NativeSetting(i, j) => self.native_setting_event(i, j),
@@ -833,7 +842,8 @@ impl Game<'_> {
                 self.dynamic_resolution.reset();
             }
             let scale = super::frame_autotune::world_scale(&s.horizon, &self.dynamic_resolution);
-            super::frame_autotune::apply_world_post(r, &s.horizon, scale);
+            let cap = super::frame_autotune::webgl_cap(self.window.as_deref());
+            super::frame_autotune::apply_world_post(r, &s.horizon, scale, cap);
             r.set_frame_generation(
                 s.horizon.frame_generation != horizon_client::graphics::FrameGeneration::Off,
             );
@@ -973,6 +983,14 @@ impl Game<'_> {
             }
             return;
         }
+        // The page may already be full screen without the game asking (its launcher does
+        // that): go by what the browser shows.
+        #[cfg(target_arch = "wasm32")]
+        if let Some(on) = page_toggle_fullscreen() {
+            self.settings.fullscreen = on;
+            self.settings.save(&Self::options_path());
+            return;
+        }
         self.settings.fullscreen = !self.settings.fullscreen;
         self.settings.save(&Self::options_path());
         self.apply_ui_settings();
@@ -1043,12 +1061,32 @@ impl Game<'_> {
     pub(super) fn skips_render(&self, limit: i32) -> bool {
         limit == 0 && self.options.frames.is_none() && self.options.world_frames.is_none()
     }
+    /// In a page, whether the frame limit leaves this display refresh undrawn.
+    /// Always `false` natively, where [`Self::limit_frame`] waits instead.
+    pub(super) fn frame_not_due(&mut self, limit: i32) -> bool {
+        #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+        {
+            use horizon_client::window::LimiterClock;
+            let now = self.frame_clock.nanos();
+            !self.limiter.frame_due(limit, now)
+        }
+        #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+        {
+            let _ = limit;
+            false
+        }
+    }
     /// `Minecraft.runTick`'s frame limiter: `FramerateLimiter.limitDisplayFPS`
     /// below 260 frames per second, sleeping then spin-waiting until the
     /// frame's slot ends (not in scripted frame-count runs). A skipped frame
     /// (`limit <= 0`) waits at 10 frames a second (vanilla's minimised pace)
     /// so ticks, input and the window loop keep running without spinning.
     pub(super) fn limit_frame(&mut self, limit: i32) {
+        // A page cannot wait without spinning its one thread: `frame_not_due` skips
+        // display refreshes instead.
+        if cfg!(all(target_arch = "wasm32", target_os = "unknown")) {
+            return;
+        }
         if self.options.frames.is_some() || self.options.paced_by_split {
             return;
         }

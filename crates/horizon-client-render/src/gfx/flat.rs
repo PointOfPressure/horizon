@@ -667,8 +667,8 @@ impl Flat {
         };
         let flatten = compute_pipeline(&compute_layout, "flatten");
         let flatten_seen = compute_pipeline(&seen_layout, "flatten_seen");
-        let internal = pollster::block_on(internal.pop());
-        let validation = pollster::block_on(validation.pop());
+        let internal = crate::gfx::scope_error(internal.pop(), "flat");
+        let validation = crate::gfx::scope_error(validation.pop(), "flat");
         if let Some(error) = internal.or(validation) {
             log::warn!("Horizon renderer: drawing terrain per section ({error})");
             return None;

@@ -48,6 +48,9 @@ pub mod handshake_gate;
 pub mod hub;
 pub mod import;
 mod io_pool;
+/// The browser's network pool, run by the page around the integrated server's ticks.
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+pub use io_pool::pump as pump_network;
 pub mod lids;
 pub mod menu;
 pub mod menu_extra_rev;
@@ -94,8 +97,9 @@ use std::{
         mpsc::{Receiver, channel},
     },
     thread::JoinHandle,
-    time::{Duration, Instant},
+    time::Duration,
 };
+use web_time::Instant;
 
 /// IntegratedServer.MAX_PLAYERS.
 pub const MAX_PLAYERS: usize = 8;
@@ -722,7 +726,7 @@ impl Shared {
         // only holding a place so far (a concurrent login still configuring) is no player to
         // kick, and `handleConfigurationFinished` refuses the duplicate login at once instead.
         // Kicking the latter could disconnect the login that just won, once it reached play.
-        let mut deadline: Option<std::time::Instant> = None;
+        let mut deadline: Option<web_time::Instant> = None;
         let mut kicked = false;
         loop {
             {
@@ -741,7 +745,7 @@ impl Shared {
                     if !self.playing.lock().unwrap().contains(&uuid) {
                         return Some(translatable("multiplayer.disconnect.duplicate_login", &[]));
                     }
-                    deadline = Some(std::time::Instant::now() + Duration::from_secs(30));
+                    deadline = Some(web_time::Instant::now() + Duration::from_secs(30));
                 }
             }
             if !kicked {
@@ -752,7 +756,7 @@ impl Shared {
                     .send_over_budget(NetEvent::Duplicate(uuid))
                     .is_ok();
             }
-            if std::time::Instant::now() > deadline.unwrap() {
+            if web_time::Instant::now() > deadline.unwrap() {
                 return Some(translatable("multiplayer.disconnect.slow_login", &[]));
             }
             std::thread::sleep(Duration::from_millis(10));
@@ -1647,6 +1651,15 @@ impl Lan {
     pub fn connect_local(&self) -> io::Result<horizon_protocol::connection::Pipe> {
         let (client, server) = horizon_protocol::connection::Pipe::pair();
         let shared = self.shared.clone();
+        // The page has no thread for it: the login runs once the client has
+        // spoken (`pump_local_logins`), with the client run in its reads.
+        #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+        {
+            LOCAL_LOGINS.with_borrow_mut(|logins| logins.push((server, shared)));
+            return Ok(client);
+        }
+        #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+        {
         // Configuration payload handlers of wasm mods run on this thread.
         horizon_guest_stack::spawn("horizon-local-conn".into(), move || {
             if let Err(e) = conn::serve_local(server, shared)
@@ -1656,6 +1669,7 @@ impl Lan {
             }
         })?;
         Ok(client)
+        }
     }
     /// Everything the connection threads reported since the last call.
     pub fn poll(&self) -> Vec<crate::net::ingress::OwnedReceipt<NetEvent>> {
@@ -1669,6 +1683,36 @@ impl Lan {
         self.stop_listening();
     }
 }
+/// Memory connections whose server end waits for its client's first bytes
+/// (`Lan::connect_local` in the browser).
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+thread_local! {
+    static LOCAL_LOGINS: std::cell::RefCell<
+        Vec<(horizon_protocol::connection::Pipe, Arc<Shared>)>,
+    > = const { std::cell::RefCell::new(Vec::new()) };
+}
+/// The browser's stand-in for the threads `Lan::connect_local` starts: each
+/// memory connection whose client has written something is served to the end
+/// of its configuration now (the client runs inside the server's reads), and
+/// then joins the network pool (`io_pool::pump`). Returns whether one ran.
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+pub fn pump_local_logins() -> bool {
+    let ready: Vec<_> = LOCAL_LOGINS.with_borrow_mut(|logins| {
+        let (ready, waiting) = std::mem::take(logins)
+            .into_iter()
+            .partition(|(pipe, _)| pipe.readable());
+        *logins = waiting;
+        ready
+    });
+    let ran = !ready.is_empty();
+    for (server, shared) in ready {
+        if let Err(e) = conn::serve_local(server, shared) {
+            log::warn!("[lan] local: {e}");
+        }
+    }
+    ran
+}
+
 impl Drop for Lan {
     fn drop(&mut self) {
         self.stop();
@@ -2120,9 +2164,9 @@ fn accept_loop(listener: TcpListener, shared: Arc<Shared>, stop: &AtomicBool) {
                 admit(&shared, stream, canonical(addr));
             }
             Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
-                std::thread::sleep(Duration::from_millis(25));
+                horizon_threads::sleep(Duration::from_millis(25));
             }
-            Err(_) => std::thread::sleep(Duration::from_millis(100)),
+            Err(_) => horizon_threads::sleep(Duration::from_millis(100)),
         }
     }
 }
@@ -2211,6 +2255,12 @@ fn wildcard_port_available(port: u16) -> bool {
     }
 }
 
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+fn probe_wildcard(_address: SocketAddr) -> io::Result<TcpListener> {
+    Err(io::ErrorKind::Unsupported.into())
+}
+
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 fn probe_wildcard(address: SocketAddr) -> io::Result<TcpListener> {
     use socket2::{Domain, Protocol, Socket, Type};
     let socket = Socket::new(
@@ -2356,7 +2406,8 @@ mod tests {
 
     use super::conn::MEMORY_ADDRESS;
     use super::*;
-    use std::{io::Read, time::Instant};
+    use std::io::Read;
+    use web_time::Instant;
 
     #[test]
     #[ignore = "daily"]
@@ -2394,7 +2445,7 @@ mod tests {
                 Instant::now() < deadline,
                 "the held sockets were not all accepted"
             );
-            std::thread::sleep(Duration::from_millis(10));
+            horizon_threads::sleep(Duration::from_millis(10));
         }
         let mut late = TcpStream::connect(address).unwrap();
         late.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
@@ -2416,7 +2467,7 @@ mod tests {
                 Instant::now() < deadline,
                 "the closed sockets' threads did not end"
             );
-            std::thread::sleep(Duration::from_millis(10));
+            horizon_threads::sleep(Duration::from_millis(10));
         }
     }
 
@@ -2916,7 +2967,7 @@ mod tests {
                 reply,
             });
         }
-        let started = std::time::Instant::now();
+        let started = web_time::Instant::now();
         assert_eq!(lan.shared.status_for(775, 775, None, "").unwrap(), plain);
         assert!(started.elapsed() < STATUS_HOOK_WAIT);
     }

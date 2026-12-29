@@ -1962,7 +1962,7 @@ impl BlockEntityRenderer {
         defaults: &horizon_world::item_defaults::ItemDefaults,
     ) -> Result<Self> {
         let owned_models = if models.is_none() {
-            Some(serde_json::from_slice::<Value>(&std::fs::read(
+            Some(serde_json::from_slice::<Value>(&horizon_files::read(
                 root.prepared().join("entity-models.json"),
             )?)?)
         } else {
@@ -4649,7 +4649,7 @@ mod tests {
             "copper_chest",
         ];
         let mut facts: std::collections::BTreeMap<String, Value> =
-            serde_json::from_slice(&std::fs::read(root.join("model-states.json"))?)?;
+            serde_json::from_slice(&horizon_files::read(root.join("model-states.json"))?)?;
         let states = names.map(|name| {
             let name = format!("minecraft:{name}");
             let mut first = facts[&name]["states"][0].clone();
@@ -4697,7 +4697,8 @@ mod tests {
             };
             assert_eq!(models[0].1.particle, Some(sprites.layers[particle]));
         }
-        let all: Value = serde_json::from_slice(&std::fs::read(root.join("entity-models.json"))?)?;
+        let all: Value =
+            serde_json::from_slice(&horizon_files::read(root.join("entity-models.json"))?)?;
         let renderer = BlockEntityRenderer::new(
             MODELS
                 .iter()
@@ -5741,7 +5742,7 @@ mod tests {
         let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../../.local/horizon-client")
             .join(horizon_core::VANILLA_VERSION);
-        if !root.join("entity-models.json").exists() {
+        if !horizon_files::exists(root.join("entity-models.json")) {
             return;
         }
         let assets = Assets::load(&root).unwrap();

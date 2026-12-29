@@ -2,10 +2,8 @@
 use super::{Face, PackAtlas, TerrainInput};
 use crate::gfx::{section_instance, section_visibility};
 use crate::mesher::TerrainVertex;
-use std::{
-    path::PathBuf,
-    time::{Duration, Instant},
-};
+use std::{path::PathBuf, time::Duration};
+use web_time::Instant;
 use wgpu::util::DeviceExt;
 
 struct ProbePack(PathBuf);

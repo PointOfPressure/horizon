@@ -347,7 +347,7 @@ impl Overrides {
     /// The overrides file in `mods_dir`; none when there is no file.
     pub fn read(mods_dir: &Path) -> Result<Self, String> {
         let path = mods_dir.join(OVERRIDES);
-        match std::fs::read_to_string(&path) {
+        match horizon_files::read_to_string(&path) {
             Ok(text) => {
                 let overrides: Self =
                     toml::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;

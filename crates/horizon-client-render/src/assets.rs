@@ -1,4 +1,6 @@
 use crate::Result;
+// Resource reads: std::fs natively, the mounted resource package in the browser.
+use horizon_files::File;
 use horizon_world::{
     DATA_VERSION,
     heightmap::HeightmapState,
@@ -600,7 +602,7 @@ fn iron_bars_blocks(prepared: &Path) -> Result<std::collections::HashSet<String>
         #[serde(default)]
         class: Vec<String>,
     }
-    let behaviours = match std::fs::read(prepared.join("block-behaviours.json")) {
+    let behaviours = match horizon_files::read(prepared.join("block-behaviours.json")) {
         Ok(bytes) => serde_json::from_slice::<BlockClasses>(&bytes)?,
         Err(error) if error.kind() == io::ErrorKind::NotFound => BlockClasses::default(),
         Err(error) => return Err(error.into()),
@@ -723,7 +725,7 @@ mod tests {
     fn always_edible_and_consume_effects_loaded() {
         let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../../.local/horizon-client/26.4.1");
-        if !root.join("items.json").exists() {
+        if !horizon_files::exists(root.join("items.json")) {
             return;
         }
         let assets = crate::assets::Assets::load(&root).unwrap();
@@ -815,7 +817,7 @@ mod tests {
         stored.pack();
         stored.pack();
         // The packing thread drops the raw copy once the compressed one is set.
-        let started = std::time::Instant::now();
+        let started = web_time::Instant::now();
         while stored.0.raw.lock().unwrap().is_some() {
             assert!(started.elapsed().as_secs() < 10, "packing never finished");
             std::thread::yield_now();

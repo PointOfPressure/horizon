@@ -4,9 +4,10 @@
 use crate::keybinds::KeyBinds;
 use crate::options_file::{OptionsFile, V};
 use horizon_core::settings_file;
+use horizon_files as fs;
 use horizon_optifine::better_grass::Mode as BetterGrassMode;
 use horizon_protocol::packets::configuration::ClientInformation;
-use std::{fs, path::Path};
+use std::path::Path;
 
 pub use horizon_client_core::sound_source::SOUND_SOURCES;
 
@@ -264,6 +265,10 @@ pub struct Settings {
     pub extras: crate::extras::Extras,
     /// The Horizon mods turned on (`horizon-mods.txt`), all off by default.
     pub mods: crate::mod_list::ModList,
+    /// How the player nudged or hid the HUD's corner boxes (`hud-layout.txt`).
+    pub hud_layout: crate::corner_layout::HudLayout,
+    /// The boxes the HUD placed in the last frame, for Options to list: not kept.
+    pub hud_boxes: Vec<crate::corner_layout::Placed>,
     /// The packs in `shaderpacks/`, listed when the Shader Packs page opens; the pick is
     /// `horizon.shader_pack`.
     pub shader_packs: Vec<crate::shader_pack_list::Entry>,
@@ -360,6 +365,8 @@ impl Default for Settings {
             controller: Default::default(),
             extras: Default::default(),
             mods: Default::default(),
+            hud_layout: Default::default(),
+            hud_boxes: Vec::new(),
             shader_packs: Vec::new(),
             shader_options: None,
             running_pack: None,
@@ -495,7 +502,11 @@ impl Settings {
             .parent()
             .map(|dir| crate::mod_list::ModList::load(&crate::logging::shared_dir(dir)))
             .unwrap_or_default();
-        let mut settings = match fs::read(path) {
+        let hud_layout = path
+            .parent()
+            .map(crate::corner_layout::HudLayout::load)
+            .unwrap_or_default();
+        let mut settings = match horizon_files::read(path) {
             Ok(bytes) => {
                 let text = String::from_utf8_lossy(&bytes);
                 extras.read_old_options(&extras_text, &text);
@@ -508,6 +519,7 @@ impl Settings {
                     controller,
                     extras,
                     mods,
+                    hud_layout,
                     ..parsed
                 }
             }
@@ -516,6 +528,7 @@ impl Settings {
                 controller,
                 extras,
                 mods,
+                hud_layout,
                 ..Self::default()
             },
         };
@@ -654,6 +667,8 @@ impl Settings {
             controller: Default::default(),
             extras: Default::default(),
             mods: Default::default(),
+            hud_layout: Default::default(),
+            hud_boxes: Vec::new(),
             shader_packs: Vec::new(),
             shader_options: None,
             running_pack: None,
@@ -838,6 +853,7 @@ impl Settings {
             extras: self.extras.clone(),
             better_grass: self.better_grass,
             mods: self.mods.clone(),
+            hud_layout: self.hud_layout.clone(),
             video_modes: self.video_modes.clone(),
             startup_api: self.startup_api,
             fullbright_held: self.fullbright_held,
@@ -902,6 +918,7 @@ impl Settings {
             };
             horizon_hooks::settings::engine::save_own(dir, &[crate::extras::FILE], &mut write);
             self.mods.save(&crate::logging::shared_dir(dir));
+            self.hud_layout.save(dir);
         }
     }
     /// Volume of a sound source (master excluded).

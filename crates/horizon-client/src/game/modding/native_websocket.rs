@@ -15,8 +15,11 @@ use std::sync::mpsc::{
     sync_channel,
 };
 use std::sync::{Arc, LazyLock, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 use tungstenite::stream::MaybeTlsStream;
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 use tungstenite::{Error as WsError, Message, WebSocket, client_tls_with_config};
 
 /// How many WebSockets may be open or connecting at once, all mods together.
@@ -187,6 +190,7 @@ impl WebSocketQueue {
         let retired = Arc::new(AtomicBool::new(false));
         let worker_retired = Arc::clone(&retired);
         let worker_slot = Arc::clone(&slot);
+        #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
         std::thread::Builder::new()
             .name("mod-websocket".into())
             .spawn(move || {
@@ -203,6 +207,12 @@ impl WebSocketQueue {
                 )
             })
             .map_err(|_| WebSocketRefusal::TooMany)?;
+        // A page has no socket or thread to give a mod: the connection fails as with no network.
+        #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+        {
+            let _ = (allowed, command_rx, budget, worker_slot, worker_retired);
+            let _ = emit(&self.budget, &send, owner, ticket, token, WebSocketEvent::Failed);
+        }
         self.sockets.insert(
             ticket.0,
             Socket {
@@ -387,6 +397,7 @@ fn emit(
     .is_ok()
 }
 
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 fn would_block(error: &WsError) -> bool {
     matches!(
         error,
@@ -398,6 +409,7 @@ fn would_block(error: &WsError) -> bool {
     )
 }
 
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 fn set_nonblocking(ws: &mut WebSocket<MaybeTlsStream<TcpStream>>, nonblocking: bool) {
     match ws.get_mut() {
         MaybeTlsStream::Plain(stream) => {
@@ -410,6 +422,7 @@ fn set_nonblocking(ws: &mut WebSocket<MaybeTlsStream<TcpStream>>, nonblocking: b
     }
 }
 
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 fn set_write_timeout(ws: &mut WebSocket<MaybeTlsStream<TcpStream>>, timeout: Option<Duration>) {
     match ws.get_mut() {
         MaybeTlsStream::Plain(stream) => {
@@ -422,12 +435,14 @@ fn set_write_timeout(ws: &mut WebSocket<MaybeTlsStream<TcpStream>>, timeout: Opt
     }
 }
 
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 fn close_connection(ws: &mut WebSocket<MaybeTlsStream<TcpStream>>) -> bool {
     set_nonblocking(ws, false);
     set_write_timeout(ws, Some(CLOSE_TIMEOUT));
     ws.close(None).is_ok() && ws.flush().is_ok()
 }
 
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 fn emit_after_open(
     budget: &Arc<EventBudget>,
     events: &Sender<WsEvent>,
@@ -454,6 +469,7 @@ fn emit_after_open(
     false
 }
 
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 fn connect_task(
     allowed: &Allowed,
     deadline: Instant,
@@ -509,6 +525,8 @@ fn connect_task(
     Ok(ws)
 }
 
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+#[allow(clippy::too_many_arguments)]
 fn run(
     allowed: Allowed,
     owner: &'static str,
@@ -781,6 +799,7 @@ fn run(
     }
 }
 
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 fn resolve(name: &str, port: u16) -> Result<Vec<SocketAddr>, ()> {
     (name, port)
         .to_socket_addrs()
@@ -788,6 +807,7 @@ fn resolve(name: &str, port: u16) -> Result<Vec<SocketAddr>, ()> {
         .map_err(|_| ())
 }
 
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 fn connect_any(
     addresses: &[SocketAddr],
     deadline: Instant,

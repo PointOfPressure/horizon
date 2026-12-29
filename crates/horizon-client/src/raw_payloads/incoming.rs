@@ -9,7 +9,7 @@ use mod_api::{
     PayloadSendError, PayloadWork,
 };
 use std::sync::Arc;
-use std::time::Instant;
+use web_time::Instant;
 
 pub enum Body {
     Payload(PayloadBytes),

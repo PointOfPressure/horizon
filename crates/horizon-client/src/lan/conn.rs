@@ -44,8 +44,9 @@ use std::{
         atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU32, AtomicUsize, Ordering},
         mpsc::{RecvTimeoutError, Sender, channel},
     },
-    time::{Duration, Instant},
+    time::Duration,
 };
+use web_time::Instant;
 
 /// ServerCommonPacketListenerImpl.keepConnectionAlive: a keep-alive every 15 s,
 /// and a client that has not answered the last one by the next is dropped.
@@ -2249,7 +2250,7 @@ fn serve_login(
         table
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .take_until(uuid, std::time::Instant::now())
+            .take_until(uuid, web_time::Instant::now())
     });
     // A login that does not reach play (it failed in configuration) gives the
     // expectation back, so the proxy's next attempt is still expected.
@@ -2258,7 +2259,7 @@ fn serve_login(
             table.lock().unwrap_or_else(|e| e.into_inner()).put_back(
                 uuid,
                 deadline,
-                std::time::Instant::now(),
+                web_time::Instant::now(),
             );
         }
     };
@@ -3238,6 +3239,10 @@ fn known_packs_answered(
     }
 }
 
+#[cfg_attr(
+    all(target_arch = "wasm32", target_os = "unknown"),
+    allow(unreachable_code)
+)]
 fn wait_alive<T>(
     c: &mut ConfigIo<'_>,
     transport: &Transport,
@@ -3266,6 +3271,24 @@ fn wait_alive_unbounded<T>(
     negotiation: &mut horizon_protocol::payload_negotiation::Negotiation,
     mut answer: impl FnMut(Result<cfg::Serverbound, String>) -> Option<Result<T, String>>,
 ) -> Result<T, String> {
+    // The browser's server has no thread for the keep-alive (`thread::scope`'s
+    // spawn panics there). Its only client is single player's own window over
+    // a memory pipe, which never times out, so the answer is simply awaited.
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    return loop {
+        let (id, payload) = match c.recv() {
+            Ok(packet) => packet,
+            Err(e) => break Err(e.to_string()),
+        };
+        let packet = match receive_configuration(c, id, &payload, transport, negotiation) {
+            Ok(Some(packet)) => Ok(packet),
+            Ok(None) => continue,
+            Err(e) => Err(e),
+        };
+        if let Some(result) = answer(packet) {
+            break result;
+        }
+    };
     if let Some(sender) = c.sender.clone() {
         return std::thread::scope(|scope| {
             let (stop, stopped) = channel::<()>();
@@ -5699,7 +5722,7 @@ mod tests {
         }
         c.send(&cfg::Serverbound::FinishConfiguration(horizon_protocol::packets::Empty).encode())
             .unwrap();
-        let deadline = std::time::Instant::now() + Duration::from_secs(10);
+        let deadline = web_time::Instant::now() + Duration::from_secs(10);
         let brand = loop {
             let joined = lan
                 .poll()
@@ -5711,7 +5734,7 @@ mod tests {
             if let Some(brand) = joined {
                 break brand;
             }
-            assert!(std::time::Instant::now() < deadline, "no join");
+            assert!(web_time::Instant::now() < deadline, "no join");
             std::thread::sleep(Duration::from_millis(5));
         };
         assert_eq!(brand, "");

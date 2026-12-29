@@ -910,7 +910,7 @@ fn world_rest_poll_waits_for_a_slow_worker() {
     assert!(!loader.ready().unwrap());
     release.send(()).unwrap();
     while !loader.ready().unwrap() {
-        std::thread::sleep(Duration::from_millis(1));
+        horizon_threads::sleep(Duration::from_millis(1));
     }
     loader.finish().unwrap();
 }

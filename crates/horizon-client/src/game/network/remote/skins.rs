@@ -342,6 +342,10 @@ impl Game<'_> {
         }
         // An offline name's cape from the launcher, where the profile has none
         // (never under the debug default skin override: the default shows whole).
+        // The browser build's own profile, where the server gives no skin
+        // (offline mode), and what Eaglercraft players wear.
+        self.own_and_eagler_skins(local, &mut resolved, &mut slim, &mut capes);
+        // An offline name's cape from the launcher, where the profile has none.
         if !replay
             && !horizon_client::skins::debug_default_skin_override()
             && !capes.contains_key(&local)
@@ -512,6 +516,114 @@ impl Game<'_> {
             let mob = &mut self.mobs[i];
             mob.slim = slim;
             mob.skin = skin;
+        }
+    }
+    /// The profile's look ([`horizon_client::skins::own_look`]) for the
+    /// local player, and Eaglercraft players' skins from the plugin
+    /// ([`horizon_client::profile::other_look`]), for the players the server
+    /// gave none. Both are empty on native.
+    fn own_and_eagler_skins(
+        &mut self,
+        local: u128,
+        resolved: &mut Vec<(u128, String)>,
+        slim: &mut std::collections::HashSet<u128>,
+        capes: &mut HashMap<u128, String>,
+    ) {
+        use horizon_client::skins::OwnSkin;
+        use horizon_protocol::eagler::Skin;
+        if let Some(look) = horizon_client::skins::own_look() {
+            if !resolved.iter().any(|(u, _)| *u == local) {
+                let skin = match &look.skin {
+                    OwnSkin::Default(texture) => texture.clone(),
+                    OwnSkin::Custom(rgba) => {
+                        let at = format!("own/skin{}", look.generation);
+                        self.keep_skin(&at, || rgba.clone());
+                        at
+                    }
+                };
+                if look.slim {
+                    slim.insert(local);
+                }
+                resolved.push((local, skin));
+            }
+            if let Some(cape) = &look.cape
+                && !capes.contains_key(&local)
+            {
+                let at = format!("capes/own{}", look.generation);
+                self.keep_skin(&at, || cape.clone());
+                capes.insert(local, at);
+            }
+        }
+        let others: Vec<u128> = self.remote.as_ref().map_or_else(Vec::new, |r| {
+            r.level_players
+                .values()
+                .copied()
+                .filter(|u| *u != local && !resolved.iter().any(|(r, _)| r == u))
+                .collect()
+        });
+        for uuid in others {
+            let Some(look) = horizon_client::profile::other_look(uuid) else {
+                continue;
+            };
+            let skin = match &look.skin {
+                // EnumPresetSkins: Steve and Alex take turns up to 17; the
+                // presets' own pictures aren't here, so they wear Steve's or
+                // Alex's.
+                Skin::Preset(id) if *id < 18 && id % 2 == 1 => {
+                    slim.insert(uuid);
+                    "entity/player/slim/alex".to_owned()
+                }
+                Skin::Preset(_) => "entity/player/wide/steve".to_owned(),
+                Skin::Custom { rgba, slim: s } => {
+                    let at = format!("eagler/{uuid:032x}");
+                    self.keep_skin(&at, || rgba.clone());
+                    if *s {
+                        slim.insert(uuid);
+                    }
+                    at
+                }
+            };
+            resolved.push((uuid, skin));
+            if let Some(cape) = &look.cape {
+                let at = format!("capes/eagler/{uuid:032x}");
+                self.keep_skin(&at, || {
+                    let mut slot = cape.clone();
+                    slot.resize(64 * 64 * 4, 0);
+                    slot
+                });
+                capes.insert(uuid, at);
+            }
+        }
+    }
+    /// The local player's own model's look from the browser build's profile
+    /// ([`horizon_client::skins::own_look`]): its skin's atlas name, its arms and
+    /// its cape's, with the pictures kept in their slots. `None` without a
+    /// profile look (always on native, which keeps its own skins).
+    pub(in crate::game) fn own_player_look(&mut self) -> Option<(String, bool, Option<String>)> {
+        use horizon_client::skins::OwnSkin;
+        let look = horizon_client::skins::own_look()?;
+        let skin = match &look.skin {
+            OwnSkin::Default(texture) => texture.clone(),
+            OwnSkin::Custom(rgba) => {
+                let at = format!("own/skin{}", look.generation);
+                self.keep_skin(&at, || rgba.clone());
+                at
+            }
+        };
+        let cape = look.cape.as_ref().map(|rgba| {
+            let at = format!("capes/own{}", look.generation);
+            self.keep_skin(&at, || rgba.clone());
+            at
+        });
+        Some((skin, look.slim, cape))
+    }
+    /// A picture made here (the profile's skin, an Eaglercraft player's)
+    /// kept in its slot: marked drawn while it is there, else put there.
+    fn keep_skin(&mut self, at: &str, rgba: impl FnOnce() -> Vec<u8>) {
+        if self.skin_slots.contains(at) && self.gui.atlas.sprites.contains_key(at) {
+            self.skin_downloads.borrow_mut().drawn(at);
+        } else {
+            self.store_skin(at.to_owned(), rgba());
         }
     }
     /// Puts a downloaded skin in an atlas skin slot (`SkinSlots::place`),

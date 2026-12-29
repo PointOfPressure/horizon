@@ -1,6 +1,6 @@
 //! Refuses to open a level whose build range would cut its saved chunks.
 use super::*;
-use std::time::SystemTime;
+use web_time::SystemTime;
 
 /// How many of the last saved chunks are read.
 const CHUNKS: usize = 16;

@@ -55,7 +55,7 @@ use mod_api::{ScreenAction, ScreenActionSource, ScreenDirection};
 #[path = "pad_menu/screen_action_tests.rs"]
 mod screen_action_tests;
 
-use std::time::Instant;
+use web_time::Instant;
 use winit::{dpi::PhysicalPosition, keyboard::KeyCode};
 
 /// How far the stick must lean to step focus.

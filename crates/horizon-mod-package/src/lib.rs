@@ -28,8 +28,8 @@ pub mod locks;
 pub mod manifest;
 pub mod mixins_tool;
 pub mod mod_list;
-#[cfg(not(target_arch = "wasm32"))]
 pub mod modpack;
+pub mod native_pack;
 #[cfg(feature = "runtime-process")]
 pub mod output;
 pub mod packages;

@@ -509,7 +509,7 @@ fn a_close_that_is_only_queued_does_not_wait_for_the_disk() {
         add: vec![cart(1, 5)],
     };
     queue_job(&save, HashMap::from([((0, 0), came)]), false);
-    let before = std::time::Instant::now();
+    let before = web_time::Instant::now();
     save.write_refused(false).unwrap();
     assert!(before.elapsed() < Duration::from_secs(30));
     drop(release);

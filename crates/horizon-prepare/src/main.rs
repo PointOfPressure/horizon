@@ -28,6 +28,8 @@ Usage: horizon-prepare [--prepare] [--server-jar PATH] [--minecraft-dir PATH] [-
        horizon-prepare fonts [--minecraft-dir PATH] [--version-json PATH] [--assets-dir PATH] [--root PATH] [--output PATH]
        horizon-prepare packs [--minecraft-dir PATH] [--version-json PATH] [--assets-dir PATH] [--root PATH] [--output PATH]
        horizon-prepare languages [--minecraft-dir PATH] [--version-json PATH] [--assets-dir PATH] [--root PATH] [--output PATH]
+       horizon-prepare web-pack [--resources PATH] [--out PATH] [--include PREFIX]...
+                                [--exclude PREFIX]... [--root PATH]
 
   --prepare             Import the pinned game files from your own copy first
   --server-jar PATH     The pinned server jar you downloaded yourself
@@ -78,6 +80,11 @@ horizon-prepare fonts adds the GNU Unifont glyphs (characters the bitmap fonts l
 horizon-prepare packs adds the built-in Programmer Art and High Contrast resource packs the same way.
 horizon-prepare languages adds the bundled languages and the language list the JAR lacks the same way.
 Full preparation also imports all four after extracting the client JAR's placeholders.
+horizon-prepare web-pack writes the prepared resources as one .hwp package for the browser client
+(default <root>/.local/private-web/horizon-<version>.hwp). --resources picks another prepared
+folder; --include keeps only files at or under a path such as assets/minecraft/textures, and
+--exclude leaves out those at or under one (assets/minecraft/sounds); both can be repeated. Jars, class files, logs and caches are never packaged. The package holds resources
+from your own Minecraft: keep it private and never publish it.
 
 horizon-prepare sounds copies the pinned version's sounds (about 380 MB) from the official
 launcher's asset store into the same folder, checking every file. It is optional: without it the
@@ -122,6 +129,8 @@ fn main() -> ExitCode {
     let mut complete = false;
     let mut json = false;
     let mut launch_api = false;
+    let mut include = Vec::new();
+    let mut exclude = Vec::new();
     let mut args = std::env::args_os().skip(1).peekable();
     let assets = args.next_if(|a| {
         matches!(
@@ -133,6 +142,7 @@ fn main() -> ExitCode {
                     | "packs"
                     | "languages"
                     | "compile-exporters"
+                    | "web-pack"
                     | "pack-facts"
                     | "assemble"
             )
@@ -200,6 +210,19 @@ fn main() -> ExitCode {
             "--launch-api" if inline.is_none() => {
                 launch_api = true;
                 Ok(())
+            }
+            "--resources" | "--out" | "--include" | "--exclude"
+                if assets.as_deref().and_then(|a| a.to_str()) != Some("web-pack") =>
+            {
+                Err(format!("{flag} is for web-pack"))
+            }
+            "--resources" => value("--resources").map(|v| resources = Some(v)),
+            "--out" => value("--out").map(|v| out = Some(v)),
+            "--include" => {
+                value("--include").map(|v| include.push(v.to_string_lossy().into_owned()))
+            }
+            "--exclude" => {
+                value("--exclude").map(|v| exclude.push(v.to_string_lossy().into_owned()))
             }
             "-h" | "--help" => {
                 print!("{HELP}");
@@ -298,6 +321,16 @@ fn main() -> ExitCode {
     let result = match assets.as_deref().and_then(|a| a.to_str()) {
         Some("compile-exporters") => horizon_prepare::compile_exporters(&options, &log)
             .inspect(|dir| log(&dir.display().to_string())),
+        Some("web-pack") => horizon_prepare::web_pack(
+            &horizon_prepare::WebPack {
+                root: &options.root,
+                resources: resources.as_deref(),
+                out: out.as_deref(),
+                include: &include,
+                exclude: &exclude,
+            },
+            &log,
+        ),
         Some("pack-facts") => match (resources.as_deref(), out.as_deref()) {
             (Some(resources), Some(out)) => {
                 horizon_prepare::facts::pack_facts(resources, out, &log)

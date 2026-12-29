@@ -227,7 +227,7 @@ pub(super) struct GuestSwap {
         Option<super::respawn_anchor::RespawnConfig>,
         Option<[f64; 3]>,
     ),
-    message: Option<(String, std::time::Instant)>,
+    message: Option<(String, web_time::Instant)>,
     host_ender: Option<((i32, i32, i32), Option<u64>)>,
     adv_loaded: bool,
     last_inventory: Option<super::advancements::SeenInventory>,
@@ -3014,8 +3014,8 @@ mod respawn_world_point_tests {
         let scratch = std::env::temp_dir().join(format!(
             "horizon-respawn-point-{}-{}",
             std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
+            web_time::SystemTime::now()
+                .duration_since(web_time::UNIX_EPOCH)
                 .unwrap()
                 .as_nanos()
         ));
@@ -3145,7 +3145,7 @@ mod swing_echo_tests {
             None,
             &root,
             &settings,
-            std::time::Instant::now(),
+            web_time::Instant::now(),
             false,
             crate::game::execution_role::ExecutionRole::IntegratedServer,
             &Progress::new(),
@@ -3629,7 +3629,7 @@ mod item_on_block_cooldown_tests {
             None,
             &root,
             &settings,
-            std::time::Instant::now(),
+            web_time::Instant::now(),
             false,
             crate::game::execution_role::ExecutionRole::IntegratedServer,
             &Progress::new(),

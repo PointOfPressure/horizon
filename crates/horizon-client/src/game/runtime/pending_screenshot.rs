@@ -5,8 +5,8 @@ use horizon_client::gfx::{NotDrawn, ScreenshotRequest};
 use std::{
     path::PathBuf,
     sync::mpsc::Sender,
-    time::{Duration, Instant},
-};
+    time::Duration};
+use web_time::Instant;
 
 /// How long a control screenshot waits for a drawn frame, in wall time.
 pub(super) const WAIT: Duration = Duration::from_secs(5);

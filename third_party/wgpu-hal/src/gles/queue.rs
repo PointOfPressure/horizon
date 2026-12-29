@@ -9,6 +9,45 @@ use super::{conv::is_layered_target, Command as C, PrivateCapabilities};
 
 const DEBUG_ID: u32 = 0;
 
+/// The vertex attribute state known within one command buffer (Horizon patch): the
+/// ARRAY_BUFFER binding, and per attribute location the enabled flag and divisor.
+/// Unknown entries are always set; known ones are not set again.
+#[derive(Default)]
+pub(super) struct AttribCache {
+    /// `Some(binding)` when known.
+    array_buffer: Option<Option<glow::Buffer>>,
+    enabled_known: u32,
+    enabled: u32,
+    divisor_known: u32,
+    divisors: [u32; 32],
+}
+
+impl AttribCache {
+    fn is_enabled(&self, location: u32) -> bool {
+        location < 32 && self.enabled_known & self.enabled & (1 << location) != 0
+    }
+    fn set_enabled(&mut self, location: u32, on: bool) {
+        if location < 32 {
+            self.enabled_known |= 1 << location;
+            if on {
+                self.enabled |= 1 << location;
+            } else {
+                self.enabled &= !(1 << location);
+            }
+        }
+    }
+    fn divisor(&self, location: u32) -> Option<u32> {
+        (location < 32 && self.divisor_known & (1 << location) != 0)
+            .then(|| self.divisors[location as usize])
+    }
+    fn set_divisor(&mut self, location: u32, divisor: u32) {
+        if location < 32 {
+            self.divisor_known |= 1 << location;
+            self.divisors[location as usize] = divisor;
+        }
+    }
+}
+
 fn extract_marker<'a>(data: &'a [u8], range: &core::ops::Range<u32>) -> &'a str {
     core::str::from_utf8(&data[range.start as usize..range.end as usize]).unwrap()
 }
@@ -312,7 +351,20 @@ impl super::Queue {
         command: &C,
         #[cfg_attr(target_family = "wasm", allow(unused))] data_bytes: &[u8],
         queries: &[glow::Query],
+        attribs: &mut AttribCache,
     ) {
+        // Only these commands are known not to rebind ARRAY_BUFFER behind the cache
+        // (clears, copies and barriers do): after any other, it is not trusted.
+        if !matches!(
+            command,
+            C::SetVertexAttribute { .. }
+                | C::UnsetVertexAttribute(_)
+                | C::Draw { .. }
+                | C::DrawIndexed { .. }
+                | C::SetIndexBuffer(_)
+        ) {
+            attribs.array_buffer = None;
+        }
         match *command {
             C::Draw {
                 topology,
@@ -1546,8 +1598,18 @@ impl super::Queue {
                 ref buffer_desc,
                 attribute_desc: ref vat,
             } => {
-                unsafe { gl.bind_buffer(glow::ARRAY_BUFFER, buffer) };
-                unsafe { gl.enable_vertex_attrib_array(vat.location) };
+                // WebGL 2 re-points a section's attributes before every draw (its base
+                // vertex is emulated): the buffer binding, the enabled flag and the
+                // divisor are usually what they already are, and each GL call crosses
+                // from wasm to JavaScript, so the repeats are skipped.
+                if attribs.array_buffer != Some(buffer) {
+                    unsafe { gl.bind_buffer(glow::ARRAY_BUFFER, buffer) };
+                    attribs.array_buffer = Some(buffer);
+                }
+                if !attribs.is_enabled(vat.location) {
+                    unsafe { gl.enable_vertex_attrib_array(vat.location) };
+                    attribs.set_enabled(vat.location, true);
+                }
 
                 if buffer.is_none() {
                     match vat.format_desc.attrib_kind {
@@ -1595,11 +1657,16 @@ impl super::Queue {
                             )
                         },
                     }
-                    unsafe { gl.vertex_attrib_divisor(vat.location, buffer_desc.step as u32) };
+                    let divisor = buffer_desc.step as u32;
+                    if attribs.divisor(vat.location) != Some(divisor) {
+                        unsafe { gl.vertex_attrib_divisor(vat.location, divisor) };
+                        attribs.set_divisor(vat.location, divisor);
+                    }
                 }
             }
             C::UnsetVertexAttribute(location) => {
                 unsafe { gl.disable_vertex_attrib_array(location) };
+                attribs.set_enabled(location, false);
             }
             C::SetVertexBuffer {
                 index,
@@ -2130,8 +2197,13 @@ impl crate::Queue for super::Queue {
                 }
             }
 
+            // What is known of the vertex attribute state, for this command buffer
+            // (after reset_state; nothing is assumed from before it).
+            let mut attribs = AttribCache::default();
             for command in cmd_buf.commands.iter() {
-                unsafe { self.process(gl, command, &cmd_buf.data_bytes, &cmd_buf.queries) };
+                unsafe {
+                    self.process(gl, command, &cmd_buf.data_bytes, &cmd_buf.queries, &mut attribs)
+                };
             }
 
             if cmd_buf.label.is_some()

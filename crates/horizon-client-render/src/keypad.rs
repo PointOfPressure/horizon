@@ -173,19 +173,19 @@ impl Settings {
         })
     }
     pub fn load(path: &Path) -> Self {
-        std::fs::read(path)
+        horizon_files::read(path)
             .ok()
             .and_then(|bytes| serde_json::from_slice(&bytes).ok())
             .unwrap_or_default()
     }
     /// Save the profile; an untouched profile writes no file.
     pub fn save(&self, path: &Path) -> std::io::Result<()> {
-        if *self == Self::default() && !path.exists() {
+        if *self == Self::default() && !horizon_files::exists(&path) {
             return Ok(());
         }
         let temp = path.with_extension("json.tmp");
-        std::fs::write(&temp, serde_json::to_vec_pretty(self)?)?;
-        std::fs::rename(temp, path)
+        horizon_files::write(&temp, serde_json::to_vec_pretty(self)?)?;
+        horizon_files::rename(temp, path)
     }
 }
 

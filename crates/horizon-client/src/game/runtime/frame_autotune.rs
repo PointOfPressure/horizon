@@ -8,6 +8,23 @@ use horizon_client::gfx::Renderer;
 use horizon_client::graphics::{GpuCullingMode, Graphics};
 use horizon_client::perf_overlay::FrameGraph;
 use std::collections::VecDeque;
+use winit::window::Window;
+
+/// On WebGL, the most device pixels per CSS pixel the world is drawn at.
+const WEBGL_WORLD_DPR: f32 = 1.5;
+
+/// WebGL: the world is drawn at no more than [`WEBGL_WORLD_DPR`] device pixels per CSS pixel.
+/// A phone's 3x screen is 9 times the pixels of a 1x one, and WebGL (no compute culling,
+/// emulated draws) has no time for them; the HUD and text stay at full resolution. The
+/// resolution scale applies on top of this factor.
+pub(super) fn webgl_cap(window: Option<&Window>) -> f32 {
+    if horizon_client::graphics::web_backend() != Some(horizon_client::graphics::WebBackend::WebGl)
+    {
+        return 1.0;
+    }
+    let dpr = window.map_or(1.0, Window::scale_factor) as f32;
+    (WEBGL_WORLD_DPR / dpr.max(1.0)).min(1.0)
+}
 
 /// One rendered frame of `r`, its CPU and whole time in milliseconds. `settled`: the player is
 /// in a world that has loaded, the only frames either mode counts (a chunk load's slow frames
@@ -17,7 +34,7 @@ pub(super) fn observe(
     settled: bool,
     (culling, dynamic): (&mut GpuCullingAuto, &mut DynamicResolution),
     graph: &mut FrameGraph,
-    r: &mut Renderer,
+    (r, window): (&mut Renderer, Option<&Window>),
     (cpu_ms, frame_ms): (f32, f32),
 ) {
     // The performance overlay names the scale while it moves on its own.
@@ -57,7 +74,7 @@ pub(super) fn observe(
         {
             // Debug only: it changes as often as the scene does, which would flood the log.
             log::debug!("Horizon: Dynamic Resolution sets the world to {scale}%");
-            apply_world_post(r, g, scale);
+            apply_world_post(r, g, scale, webgl_cap(window));
         }
     }
 }
@@ -73,9 +90,9 @@ pub(super) fn world_scale(g: &Graphics, dynamic: &DynamicResolution) -> u32 {
 }
 
 /// The world's post-processing settings, at the resolution scale `scale` (percent).
-pub(super) fn apply_world_post(r: &mut Renderer, g: &Graphics, scale: u32) {
+pub(super) fn apply_world_post(r: &mut Renderer, g: &Graphics, scale: u32, cap: f32) {
     r.set_world_post(
-        scale as f32 / 100.0,
+        scale as f32 / 100.0 * cap,
         g.fxaa,
         g.taa,
         g.upscaling.ratio(),

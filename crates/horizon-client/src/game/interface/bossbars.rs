@@ -158,7 +158,7 @@ impl Game<'_> {
         if !self.bosses.loaded || self.remote.is_some() {
             return;
         }
-        if self.bosses.bars.bars.is_empty() && !self.bossbar_path().exists() {
+        if self.bosses.bars.bars.is_empty() && !horizon_files::exists(self.bossbar_path()) {
             return;
         }
         if let Err(e) = save::write_dat(

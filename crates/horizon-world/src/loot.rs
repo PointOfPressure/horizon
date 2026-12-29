@@ -22,12 +22,13 @@ pub mod level_checks;
 mod loot_tags;
 use horizon_core::identifier::full;
 use horizon_core::random::{InvalidBound, LegacyRandom, RandomSource};
+use horizon_files as fs;
 pub use loot_tags::LootTags;
 use serde_json::Value;
 use std::{
     cell::RefCell,
     collections::{BTreeMap, HashMap, HashSet},
-    fs, io,
+    io,
     path::Path,
     sync::{Arc, Mutex, Weak},
 };
@@ -1763,9 +1764,7 @@ impl LootData {
         overlay: &PackOverlay,
         defaults: &crate::item_defaults::ItemDefaults,
     ) -> io::Result<Self> {
-        let damage = root
-            .join("damage-catalog.json")
-            .try_exists()?
+        let damage = fs::try_exists(root.join("damage-catalog.json"))?
             .then(|| crate::damage_source::Catalog::load(root, overlay))
             .transpose()?;
         Self::load_with_damage(root, overlay, defaults, damage)
@@ -4280,6 +4279,7 @@ fn enchant(stack: &mut LootStack, name: &str, level: i32) {
 #[cfg(test)]
 mod namespace_tests {
     use super::*;
+    use horizon_files as fs;
 
     /// A pack's `filter` hides the root's own loot tables.
     #[test]
@@ -4441,7 +4441,8 @@ mod namespace_tests {
     /// get their own.
     #[test]
     fn loot_tables_are_shared_per_root_and_packs() {
-        let root = std::env::temp_dir().join(format!("horizon-loot-share-{}", std::process::id()));
+        let root =
+            horizon_files::temp_dir().join(format!("horizon-loot-share-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(root.join("data/minecraft/loot_table/chests")).unwrap();
         fs::write(
@@ -4483,7 +4484,8 @@ mod namespace_tests {
     /// the load.
     #[test]
     fn loot_tables_read_back_as_loaded() {
-        let root = std::env::temp_dir().join(format!("horizon-loot-text-{}", std::process::id()));
+        let root =
+            horizon_files::temp_dir().join(format!("horizon-loot-text-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         let dir = root.join("data/minecraft/loot_table/blocks");
         fs::create_dir_all(&dir).unwrap();
@@ -4613,7 +4615,8 @@ mod namespace_tests {
     /// vanilla's, under their own namespaces.
     #[test]
     fn loads_every_namespace() {
-        let root = std::env::temp_dir().join(format!("horizon-loot-ns-{}", std::process::id()));
+        let root =
+            horizon_files::temp_dir().join(format!("horizon-loot-ns-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         let files = [
             ("items.json", r#"{"minecraft:bread": {}}"#),
@@ -5191,7 +5194,8 @@ mod namespace_tests {
     /// `SetInstrumentFunction`: a goat horn from a loot table gets one of the options as its instrument.
     #[test]
     fn set_instrument_picks_one_of_its_options() {
-        let root = std::env::temp_dir().join(format!("horizon-loot-horn-{}", std::process::id()));
+        let root =
+            horizon_files::temp_dir().join(format!("horizon-loot-horn-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         let table = r##"{"pools": [{"rolls": 1, "entries": [{"type": "minecraft:item", "name": "minecraft:goat_horn",
             "modifier": [{"type": "minecraft:set_instrument", "options": ["minecraft:ponder_goat_horn", "minecraft:sing_goat_horn"]}]}]}]}"##;
@@ -5258,7 +5262,8 @@ mod namespace_tests {
     /// `replace` drops what the lower sources put in.
     #[test]
     fn pack_tags_join_and_replace_the_game_own() {
-        let root = std::env::temp_dir().join(format!("horizon-loot-tag-{}", std::process::id()));
+        let root =
+            horizon_files::temp_dir().join(format!("horizon-loot-tag-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(root.join("data/minecraft/tags/item")).unwrap();
         fs::write(
@@ -5761,15 +5766,15 @@ mod native_kinds_tests {
     }
 
     fn table(name: &str, json: &str) -> LootData {
-        let root = std::env::temp_dir().join(format!("loot-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
+        let root = horizon_files::temp_dir().join(format!("loot-{name}-{}", std::process::id()));
+        let _ = horizon_files::remove_dir_all(&root);
         let dir = root.join("data/minecraft/loot_table");
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("test.json"), json).unwrap();
-        std::fs::write(root.join("items.json"), "{}").unwrap();
+        horizon_files::create_dir_all(&dir).unwrap();
+        horizon_files::write(dir.join("test.json"), json).unwrap();
+        horizon_files::write(root.join("items.json"), "{}").unwrap();
         let defaults = crate::item_defaults::read(&root).unwrap();
         let data = LootData::load(&root, &PackOverlay::NONE, &defaults).unwrap();
-        let _ = std::fs::remove_dir_all(&root);
+        let _ = horizon_files::remove_dir_all(&root);
         data
     }
 

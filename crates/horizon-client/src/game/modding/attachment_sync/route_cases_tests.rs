@@ -12,7 +12,8 @@ use horizon_protocol::{
     connection::Connection,
     packets::play,
 };
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 const NAME: &str = "game::attachment_sync::route_cases_tests::a_dedicated_server_sends_only_trackers_in_packet_order";
 

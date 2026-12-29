@@ -916,7 +916,7 @@ mod tests {
         let file = packs.join("a.json");
         fs::write(&file, "{}").unwrap();
         let first = files_digest(&world.join("datapacks"));
-        let moved = std::time::SystemTime::now() - std::time::Duration::from_secs(86_400);
+        let moved = web_time::SystemTime::now() - std::time::Duration::from_secs(86_400);
         fs::File::options()
             .write(true)
             .open(&file)

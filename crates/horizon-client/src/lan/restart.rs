@@ -7,8 +7,9 @@ use std::{
     io,
     path::{Path, PathBuf},
     sync::{Arc, OnceLock, atomic::Ordering},
-    time::{Duration, Instant},
+    time::Duration,
 };
+use web_time::Instant;
 
 const WARNINGS: [u64; 8] = [60, 30, 10, 5, 4, 3, 2, 1];
 const RETURN_WINDOW: Duration = Duration::from_secs(60);
@@ -63,7 +64,7 @@ impl Guest {
 impl Restart {
     fn load(&mut self, world: &Path) -> io::Result<()> {
         self.marker = world.join("horizon-restart-players");
-        let file = match std::fs::File::open(&self.marker) {
+        let file = match horizon_files::File::open(&self.marker) {
             Ok(file) => file,
             Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
             Err(e) => return Err(e),
@@ -75,7 +76,7 @@ impl Restart {
             .unwrap_or(Duration::MAX);
         let players = io::read_to_string(file)?;
         // Consume once, even when the previous boot failed or the marker has expired.
-        std::fs::remove_file(&self.marker)?;
+        horizon_files::remove_file(&self.marker)?;
         if age <= Duration::from_secs(180) {
             self.returning = players
                 .lines()

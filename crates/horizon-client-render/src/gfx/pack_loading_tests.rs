@@ -34,7 +34,7 @@ fn retired_pack_builds_wait_for_blocked_thread_on_teardown() {
         _cancel: CancelOnDrop(cancel.clone()),
         thread,
         label: "blocked".into(),
-        started: std::time::Instant::now(),
+        started: web_time::Instant::now(),
     };
 
     let mut retired = RetiredPackBuilds::default();
@@ -85,7 +85,7 @@ fn retired_pack_builds_reaps_finished_and_ignores_panics() {
             panic!("simulated build panic");
         }),
         label: "panic".into(),
-        started: std::time::Instant::now(),
+        started: web_time::Instant::now(),
     };
 
     let mut retired = RetiredPackBuilds::default();
@@ -93,8 +93,8 @@ fn retired_pack_builds_reaps_finished_and_ignores_panics() {
     done.wait();
 
     // Wait until the panicking thread finishes, then verify reaping joins it without panicking.
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-    while !retired.handles.is_empty() && std::time::Instant::now() < deadline {
+    let deadline = web_time::Instant::now() + std::time::Duration::from_secs(5);
+    while !retired.handles.is_empty() && web_time::Instant::now() < deadline {
         retired.reap_finished();
         if !retired.handles.is_empty() {
             std::thread::yield_now();

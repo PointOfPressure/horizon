@@ -1455,7 +1455,7 @@ mod styled_name_model_tests {
             // An eager save leaves the chunk alone for ten seconds; an autosave ends that wait.
             game.world
                 .modified
-                .autosaved(&[], std::time::Instant::now());
+                .autosaved(&[], web_time::Instant::now());
             game.world.mark_dirty((0, 0));
             game.save_chunks_eagerly();
             ok_backend.wait_for_write_start(1);

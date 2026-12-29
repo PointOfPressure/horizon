@@ -376,7 +376,7 @@ mod tests {
                     .join("../../.local/horizon-client")
                     .join(horizon_core::VANILLA_VERSION)
             });
-        if !root.join("gameplay-facts.json").exists() {
+        if !horizon_files::exists(root.join("gameplay-facts.json")) {
             eprintln!("skipping resource-backed shadow check: {}", root.display());
             return;
         }

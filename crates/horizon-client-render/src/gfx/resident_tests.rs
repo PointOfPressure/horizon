@@ -449,7 +449,8 @@ fn the_marked_walk_is_the_walk_less_unmarked_sections_within_the_distance() {
 #[test]
 #[ignore = "timing, not a check"]
 fn column_walk_speed() {
-    use std::time::{Duration, Instant};
+    use std::time::Duration;
+    use web_time::Instant;
     let mut r = Resident::default();
     let mut map = HashMap::new();
     for x in -33i32..=33 {
@@ -534,7 +535,7 @@ fn tight_mesh_bounds_culls_section_outside_frustum() {
 #[test]
 #[ignore = "benchmark"]
 fn tight_bounds_benchmark() {
-    use std::time::Instant;
+    use web_time::Instant;
 
     let mut r_fallback = Resident::default();
     let mut r_tight = Resident::default();

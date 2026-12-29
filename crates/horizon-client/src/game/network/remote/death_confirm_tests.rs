@@ -24,7 +24,7 @@ fn the_title_confirm_screen_draws_no_death_cause() {
         game.remote_hud(&mut batch);
         assert!(glyphs(&batch) > 0, "DeathScreen draws the cause line");
 
-        game.ui.death_confirm = Some(std::time::Instant::now());
+        game.ui.death_confirm = Some(web_time::Instant::now());
         let mut batch = HudBatch::scratch([427, 240]);
         game.remote_hud(&mut batch);
         assert_eq!(glyphs(&batch), 0, "TitleConfirmScreen draws no cause line");

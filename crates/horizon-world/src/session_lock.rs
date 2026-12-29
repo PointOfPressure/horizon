@@ -1,3 +1,34 @@
+#[cfg(not(target_arch = "wasm32"))]
+pub use native::SessionLock;
+#[cfg(target_arch = "wasm32")]
+pub use page::SessionLock;
+
+/// A page's files are its own: nothing else can have the world open.
+#[cfg(target_arch = "wasm32")]
+mod page {
+    use std::{io, path::Path};
+
+    #[derive(Clone)]
+    pub struct SessionLock;
+    impl Drop for SessionLock {
+        fn drop(&mut self) {}
+    }
+    impl SessionLock {
+        pub fn acquire_existing(_world: &Path) -> io::Result<Option<Self>> {
+            Ok(Some(Self))
+        }
+        pub fn acquire(world: &Path) -> io::Result<Self> {
+            horizon_files::create_dir_all(world)?;
+            Ok(Self)
+        }
+        pub fn is_locked(_world: &Path) -> bool {
+            false
+        }
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+mod native {
 use std::{fs, io, path::Path};
 
 /// `DirectoryLock`: `session.lock` holds "\u{2603}" (UTF-16BE) under an exclusive
@@ -137,6 +168,8 @@ impl SessionLock {
             }
         }
     }
+}
+
 }
 
 #[cfg(all(test, unix))]

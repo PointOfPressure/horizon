@@ -6,7 +6,7 @@
 //! `mod-browser/horizon-index.json`, which the launcher still writes for them and v2 never reads.
 use crate::install_lock::lock_home;
 use serde::{Deserialize, Serialize};
-use std::fs;
+use horizon_files as fs;
 use std::io::{ErrorKind, Read};
 use std::path::{Path, PathBuf};
 

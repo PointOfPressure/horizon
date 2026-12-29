@@ -6,7 +6,8 @@
 //! the background.
 use std::io::{self, Read, Write};
 use std::net::{SocketAddr, TcpStream};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 /// The port a server address without one means.
 pub const DEFAULT_PORT: u16 = 25565;

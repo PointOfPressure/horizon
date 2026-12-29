@@ -79,7 +79,7 @@ impl SuspiciousStewHolders {
             .collect();
 
         let mod_path = root.join(MOD_BLOCK_STEW_EFFECTS);
-        match fs::read(&mod_path) {
+        match horizon_files::read(&mod_path) {
             Ok(bytes) => {
                 let declared: HashMap<String, Vec<(String, i32)>> = serde_json::from_slice(&bytes)
                     .map_err(|e| format!("{}: {e}", mod_path.display()))?;
@@ -168,7 +168,7 @@ fn load_item_block_bindings(root: &Path) -> Result<HashMap<String, String>> {
 
     let mut item_to_block = HashMap::new();
     let behaviours_path = root.join("block-behaviours.json");
-    let has_behaviours = match fs::read(&behaviours_path) {
+    let has_behaviours = match horizon_files::read(&behaviours_path) {
         Ok(bytes) => {
             let bindings: Bindings = serde_json::from_slice(&bytes)
                 .map_err(|e| format!("{}: {e}", behaviours_path.display()))?;
@@ -186,7 +186,7 @@ fn load_item_block_bindings(root: &Path) -> Result<HashMap<String, String>> {
     };
 
     let mod_blocks_path = root.join(MOD_ITEM_BLOCKS);
-    match fs::read(&mod_blocks_path) {
+    match horizon_files::read(&mod_blocks_path) {
         Ok(bytes) => {
             let mappings: HashMap<String, String> = serde_json::from_slice(&bytes)
                 .map_err(|e| format!("{}: {e}", mod_blocks_path.display()))?;
@@ -209,7 +209,7 @@ fn load_item_block_bindings(root: &Path) -> Result<HashMap<String, String>> {
 /// Item ids in item registration (`protocol_id`) order from `registries.json`,
 /// falling back to `command-registries.json` when `registries.json` is absent.
 pub fn load_item_registry_order(root: &Path) -> Option<Vec<Arc<str>>> {
-    if let Ok(bytes) = fs::read(root.join("registries.json"))
+    if let Ok(bytes) = horizon_files::read(root.join("registries.json"))
         && let Ok(doc) = serde_json::from_slice::<serde_json::Value>(&bytes)
         && let Some(entries) = doc
             .get("minecraft:item")
@@ -228,7 +228,7 @@ pub fn load_item_registry_order(root: &Path) -> Option<Vec<Arc<str>>> {
             return Some(pairs.into_iter().map(|(_, id)| Arc::from(id)).collect());
         }
     }
-    if let Ok(bytes) = fs::read(root.join("command-registries.json"))
+    if let Ok(bytes) = horizon_files::read(root.join("command-registries.json"))
         && let Ok(doc) = serde_json::from_slice::<serde_json::Value>(&bytes)
         && let Some(items) = doc.get("items").and_then(serde_json::Value::as_array)
     {

@@ -360,7 +360,7 @@ fn a_waiting_resource_load_goes_on_once_the_adapter_is_noted() {
         std::thread::sleep(std::time::Duration::from_millis(50));
         note_adapter_sprite_arrays(&limits);
     });
-    let started = std::time::Instant::now();
+    let started = web_time::Instant::now();
     await_adapter();
     assert!(started.elapsed() < ADAPTER_WAIT_LIMIT);
     assert!(ADAPTER_WAIT.lock().unwrap().noted);
@@ -467,7 +467,8 @@ fn chunk_fade_is_vanillas_get_visibility() {
 #[test]
 fn section_compiled_and_visible_gates_on_compile_and_visibility_threshold() {
     use super::section_fade::section_compiled_and_visible;
-    use std::time::{Duration, Instant};
+    use std::time::Duration;
+    use web_time::Instant;
 
     let t0 = Instant::now();
     // Uncompiled sections never pass, even if no fade or past threshold.
@@ -547,7 +548,7 @@ fn section_instance_carries_the_fade_in_the_step() {
 pub(super) fn section(
     solid: u32,
     translucent: u32,
-    fading: Option<std::time::Instant>,
+    fading: Option<web_time::Instant>,
 ) -> super::SectionGpu {
     super::SectionGpu {
         page: 0,
@@ -584,7 +585,8 @@ pub(super) fn section(
 fn a_fade_ends_by_its_deadline_and_never_comes_back() {
     use super::FadeInputs;
     use crate::fast_hash::{FxHashMap, FxHashSet};
-    use std::time::{Duration, Instant};
+    use std::time::Duration;
+    use web_time::Instant;
     let ms = Duration::from_millis;
     // The steps start at `zero`; what began `t` ms before it began off the steps.
     let zero = Instant::now() + Duration::from_secs(3);
@@ -651,7 +653,8 @@ fn fading_sections_go_to_the_cpu_and_come_back() {
         mark_fades,
     };
     use crate::fast_hash::{FxHashMap, FxHashSet};
-    use std::time::{Duration, Instant};
+    use std::time::Duration;
+    use web_time::Instant;
     /// The level's sections: those at y -1 and 14 have no record.
     const ROWS: usize = 14;
     const FRAME: Duration = Duration::from_millis(16);
@@ -1212,4 +1215,20 @@ fn shader_globals_match_the_rust_layout() {
     assert_eq!(terrain, fields(include_str!("../entity.wgsl")));
     let rust = fields(include_str!("../gfx.rs"));
     assert_eq!(terrain, rust);
+}
+
+/// The browser opens exactly one backend, chosen before the canvas is touched.
+#[test]
+fn browser_backend_order_is_one_backend() {
+    use crate::graphics::WebBackend;
+    use wgpu::Backends;
+    assert_eq!(super::device::web_order(None), [Backends::BROWSER_WEBGPU]);
+    assert_eq!(
+        super::device::web_order(Some(WebBackend::WebGpu)),
+        [Backends::BROWSER_WEBGPU]
+    );
+    assert_eq!(super::device::web_order(Some(WebBackend::WebGl)), [Backends::GL]);
+    // Natively the browser's choice is ignored and shader packs stay available.
+    assert_eq!(crate::graphics::web_backend(), None);
+    assert!(crate::graphics::shader_packs_available());
 }

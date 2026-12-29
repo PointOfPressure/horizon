@@ -1082,7 +1082,7 @@ mod tests {
         use crate::game::api_values::TryIntoApi;
         use mod_api::{Command as ModCommand, Flow, Hooks, MenuReplace, ModEntry, ServerHost};
         use std::sync::{Arc, Mutex, mpsc};
-        use std::time::Instant;
+        use web_time::Instant;
 
         type ClickLog = Arc<Mutex<Vec<(u128, i32, i32)>>>;
         type CloseLog = Arc<Mutex<Vec<(u128, i32)>>>;

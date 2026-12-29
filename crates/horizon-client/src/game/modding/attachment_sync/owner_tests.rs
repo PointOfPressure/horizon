@@ -9,7 +9,8 @@ use horizon_protocol::{
     connection::Connection,
     packets::play,
 };
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 const NAME: &str =
     "game::attachment_sync::owner_tests::an_owner_only_value_is_sent_to_its_player_alone";

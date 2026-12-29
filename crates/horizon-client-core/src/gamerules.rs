@@ -1,9 +1,9 @@
 //! Game rules (26.3 `GameRules`): the registered rules with their category,
 //! type, default and bounds, dense values, and persistence in the world's
 //! `data/minecraft/game_rules.dat` saved-data file.
+use horizon_files as fs;
 use std::{
     collections::BTreeMap,
-    fs,
     path::Path,
     sync::{Arc, OnceLock},
 };
@@ -818,7 +818,8 @@ mod tests {
         let back = GameRules::from_nbt(&rules.to_nbt().tag);
         assert_eq!(back, rules);
         assert!(back.bool_at(vanilla::KEEP_INVENTORY));
-        let dir = std::env::temp_dir().join(format!("horizon-gamerules-{}", std::process::id()));
+        let dir =
+            horizon_files::temp_dir().join(format!("horizon-gamerules-{}", std::process::id()));
         rules.save(&dir).unwrap();
         assert_eq!(GameRules::load(&dir), rules);
         let _ = fs::remove_dir_all(dir);

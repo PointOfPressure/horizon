@@ -14,8 +14,8 @@ use crate::compression::Compression;
 use crate::region::{ChunkRecord, RegionFile};
 use horizon_core::nbt::{Limits, Tag};
 use horizon_core::position::ChunkPos;
+use horizon_files as fs;
 use std::collections::{BTreeMap, HashSet};
-use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -368,8 +368,8 @@ impl RegionStorageUpgrader {
         self.upgrade_tag(&mut root.tag, CURRENT);
         changed |= version < CURRENT;
         if changed || self.builder.recreate_region_files {
-            let timestamp = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
+            let timestamp = web_time::SystemTime::now()
+                .duration_since(web_time::UNIX_EPOCH)
                 .map_or(0, |d| d.as_secs() as u32);
             // A chunk the old file kept in its own `c.X.Z.mcc` is written back
             // with the compression its payload already has: the payload is
@@ -439,7 +439,7 @@ impl RegionStorageUpgrader {
         let folder = file.parent().unwrap_or(Path::new("."));
         let new_file =
             resolve_recreate_directory(folder).join(file.file_name().unwrap_or_default());
-        if !new_file.exists() {
+        if !horizon_files::exists(&new_file) {
             eprintln!(
                 "Failed to replace an old region file. New file {} does not exist.",
                 new_file.display()
@@ -716,7 +716,7 @@ fn work_with_threads(
         progress.set_finished(true);
         return;
     }
-    let started = std::time::Instant::now();
+    let started = web_time::Instant::now();
     upgrade_levels(
         base,
         levels,

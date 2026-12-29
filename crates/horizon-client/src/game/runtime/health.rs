@@ -4,7 +4,8 @@ use super::Game;
 use horizon_client::text::Text;
 use std::collections::VecDeque;
 use std::sync::Mutex;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 /// Ticks kept: 15 minutes at 20 a second.
 const KEPT: usize = 15 * 60 * 20;

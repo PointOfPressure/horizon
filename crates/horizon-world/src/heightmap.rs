@@ -957,7 +957,8 @@ mod tests {
     #[test]
     #[ignore = "microbenchmark: cargo test --release -p horizon-world --lib heightmap::tests::benchmark_heightmap_prime -- --ignored --nocapture"]
     fn benchmark_heightmap_prime() {
-        use std::{hint::black_box, time::Instant};
+        use std::{hint::black_box};
+        use web_time::Instant;
 
         const ROUNDS: u32 = 31;
         const ITERS: usize = 500;

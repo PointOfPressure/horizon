@@ -46,7 +46,7 @@ impl std::error::Error for ReadError {}
 pub fn adjacent_manifests(executable: &Path) -> Result<Vec<AdjacentManifest>, ReadError> {
     crate::find(&executable.with_file_name(NATIVE_DIR))
         .into_iter()
-        .filter(|path| path.is_dir())
+        .filter(|path| horizon_files::is_dir(&path))
         .map(|path| read_as(&path, Rules::Built))
         .collect()
 }

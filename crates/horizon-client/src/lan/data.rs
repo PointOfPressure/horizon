@@ -1214,7 +1214,7 @@ impl SyncData {
         Self::merge_damage_tags(&mut tags, resources, overlay, &builtin, &dynamic)?;
         Self::merge_bound_tags(&mut tags, &builtin, &dynamic, &bound_tags);
         drop(tags_step);
-        let content_identity = if resources.join(crate::content_identity::MARKER).exists()
+        let content_identity = if horizon_files::exists(resources.join(crate::content_identity::MARKER))
             || crate::content_identity::requires_horizon()
         {
             Some(
@@ -2205,8 +2205,8 @@ mod tests {
         let root = std::env::temp_dir().join(format!(
             "horizon-lan-mod-enchantments-{}-{}",
             std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
+            web_time::SystemTime::now()
+                .duration_since(web_time::UNIX_EPOCH)
                 .unwrap()
                 .as_nanos()
         ));
@@ -2378,15 +2378,15 @@ mod tests {
     /// for keeps what `load_tags` read.
     #[test]
     fn world_packs_tags_reach_every_synchronized_registry() {
-        let root = std::env::temp_dir().join(format!("horizon-pack-tags-{}", std::process::id()));
+        let root = horizon_files::temp_dir().join(format!("horizon-pack-tags-{}", std::process::id()));
         let block_tags = root.join("data/minecraft/tags/block");
-        std::fs::create_dir_all(block_tags.join("mineable")).unwrap();
-        std::fs::write(
+        horizon_files::create_dir_all(block_tags.join("mineable")).unwrap();
+        horizon_files::write(
             block_tags.join("climbable.json"),
             r#"{"values":["minecraft:ladder"]}"#,
         )
         .unwrap();
-        std::fs::write(
+        horizon_files::write(
             block_tags.join("mineable/pickaxe.json"),
             r#"{"values":["minecraft:stone"]}"#,
         )

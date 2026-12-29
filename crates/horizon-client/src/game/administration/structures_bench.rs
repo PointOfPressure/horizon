@@ -223,7 +223,7 @@ pub fn run(config: &BenchConfig) -> Result<BenchOutcome, String> {
     let mut expected: Option<u64> = None;
     let mut best_ns: Option<u128> = None;
     for _ in 0..config.repeats {
-        let started = std::time::Instant::now();
+        let started = web_time::Instant::now();
         let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
         let mut hits: u64 = 0;
         for &pos in &probe {

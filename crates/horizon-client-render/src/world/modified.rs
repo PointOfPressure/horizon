@@ -4,8 +4,9 @@ use std::{
     cmp::Reverse,
     collections::{BTreeMap, BinaryHeap},
     ops::Deref,
-    time::{Duration, Instant},
+    time::Duration,
 };
+use web_time::Instant;
 
 type Key = (i32, i32);
 const COOLDOWN: Duration = Duration::from_millis(10_000);

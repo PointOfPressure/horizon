@@ -1905,7 +1905,7 @@ pub(crate) struct Shell<S: Screen> {
     /// The last open tab and its y, for sliding the highlight when the tab changes.
     lit_tab: Option<(S::Page, f32)>,
     /// Active tab-highlight slide (`from_y`, `to_y`, `started_at`), cleared once settled.
-    tab_slide: Option<(f32, f32, std::time::Instant)>,
+    tab_slide: Option<(f32, f32, web_time::Instant)>,
 }
 impl<S: Screen + Default> Default for Shell<S> {
     fn default() -> Self {
@@ -2771,7 +2771,7 @@ impl<S: Screen + Default> Hosted for Shell<S> {
         self::mark(batch, atlas, &cols, &lang::get(self.screen.title()));
         let pages = self.page_list(&view, Some(atlas));
         let clock = crate::hud_kit::motion::Clock::new(
-            std::time::Instant::now(),
+            web_time::Instant::now(),
             crate::random_source::still(),
         );
         self.draw_pages(batch, atlas, &view, &pages, cursor, clock);

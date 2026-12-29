@@ -236,7 +236,7 @@ fn closed_by_game(client: &mut TcpStream) -> bool {
 fn a_connection_that_sends_nothing_is_closed_after_the_timeout() {
     let port = silent_listener(Duration::from_millis(200), 8);
     let mut client = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).unwrap();
-    let start = std::time::Instant::now();
+    let start = web_time::Instant::now();
     assert!(closed_by_game(&mut client));
     assert!(start.elapsed() < Duration::from_secs(3));
 }
@@ -256,7 +256,7 @@ fn a_connection_that_drips_bytes_is_closed_at_the_deadline_of_the_whole_line() {
             std::thread::sleep(Duration::from_millis(100));
         }
     });
-    let start = std::time::Instant::now();
+    let start = web_time::Instant::now();
     assert!(closed_by_game(&mut client));
     assert!(start.elapsed() < Duration::from_millis(1500));
     drip.join().unwrap();

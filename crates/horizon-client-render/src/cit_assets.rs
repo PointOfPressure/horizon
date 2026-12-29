@@ -7,10 +7,9 @@
 
 use crate::resource_source::ResourceSource;
 use horizon_assets::model::{CuboidModel, TextureSlot};
+use horizon_files as fs;
 use horizon_optifine::cit::{Kind, Rule};
 use std::collections::{BTreeMap, BTreeSet};
-#[cfg(test)]
-use std::fs;
 
 /// The namespace of CIT files outside `textures/` and `models/`.
 pub const NAMESPACE: &str = "horizon_cit";
@@ -284,7 +283,8 @@ mod tests {
 
     #[test]
     fn rule_models_load_with_their_relative_textures_and_parents() {
-        let root = std::env::temp_dir().join(format!("horizon-cit-models-{}", std::process::id()));
+        let root =
+            horizon_files::temp_dir().join(format!("horizon-cit-models-{}", std::process::id()));
         let cit = root.join("assets/minecraft/optifine/cit");
         fs::create_dir_all(cit.join("swords")).unwrap();
         let write = |rel: &str, text: &str| fs::write(cit.join(rel), text).unwrap();
@@ -299,7 +299,7 @@ mod tests {
         let props =
             horizon_optifine::Properties::parse_equals_first("items=stick\nmodel=./swords/flame");
         let rule = Rule::parse("assets/minecraft/optifine/cit/a.properties", &props, |p| {
-            root.join(p).is_file()
+            horizon_files::is_file(root.join(p))
         })
         .unwrap();
         let models = load_models(&ResourceSource::directory(root.clone()), &[rule]);

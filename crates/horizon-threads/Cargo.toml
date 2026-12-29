@@ -8,6 +8,10 @@ description = "Scheduling hints for the game's threads and its allocator, and th
 
 [dependencies]
 horizon-guest-stack = { path = "../horizon-guest-stack" }
+# std's clocks natively; the browser's where std's panic.
+web-time = "1.1.0"
+# The browser build has no C toolchain for mimalloc: it keeps Rust's own allocator.
+[target.'cfg(not(all(target_arch = "wasm32", target_os = "unknown")))'.dependencies]
 mimalloc = { version = "0.1.52", default-features = false }
 libmimalloc-sys = { version = "0.1.49", default-features = false, features = ["extended"] }
 

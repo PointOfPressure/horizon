@@ -76,7 +76,7 @@ pub(super) fn forced() -> bool {
 /// one loaded.
 pub(super) fn bundled_dll() -> Option<PathBuf> {
     let dll = std::env::current_exe().ok()?.parent()?.join(DLL);
-    dll.is_file().then_some(dll)
+    horizon_files::is_file(&dll).then_some(dll)
 }
 
 /// The compiler setting that loads `dll`, and fails the instance (rather

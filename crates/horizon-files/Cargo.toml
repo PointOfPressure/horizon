@@ -1,0 +1,14 @@
+[package]
+name = "horizon-files"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version = "1.90"
+description = "Resource file reads: std::fs natively; files mounted in memory in the browser, where std::fs is unavailable"
+
+[dependencies]
+# The file times of the browser tree, as the callers keep them (std's natively).
+web-time = "1.1.0"
+
+[lints]
+workspace = true

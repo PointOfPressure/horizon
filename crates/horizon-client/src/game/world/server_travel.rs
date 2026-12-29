@@ -3283,8 +3283,8 @@ pub(super) mod credits_respawn_tests {
         let scratch = std::env::temp_dir().join(format!(
             "horizon-credits-respawn-{}-{}",
             std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
+            web_time::SystemTime::now()
+                .duration_since(web_time::UNIX_EPOCH)
                 .unwrap()
                 .as_nanos()
         ));
@@ -3413,8 +3413,8 @@ pub(super) mod credits_respawn_tests {
         let scratch = std::env::temp_dir().join(format!(
             "horizon-credits-anchor-{}-{}",
             std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
+            web_time::SystemTime::now()
+                .duration_since(web_time::UNIX_EPOCH)
                 .unwrap()
                 .as_nanos()
         ));

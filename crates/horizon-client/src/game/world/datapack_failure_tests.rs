@@ -166,7 +166,7 @@ fn a_world_with_a_broken_pack_opens_in_safe_mode_and_recovers() {
                     .write(true)
                     .open(&file)
                     .unwrap()
-                    .set_modified(std::time::UNIX_EPOCH)
+                    .set_modified(web_time::UNIX_EPOCH)
                     .unwrap();
                 horizon_client::save::SessionLock::acquire(world).unwrap()
             });
@@ -182,7 +182,7 @@ fn a_world_with_a_broken_pack_opens_in_safe_mode_and_recovers() {
             if case == "locked" {
                 assert_eq!(
                     file.metadata().unwrap().modified().unwrap(),
-                    std::time::UNIX_EPOCH
+                    web_time::UNIX_EPOCH
                 );
             }
             assert_eq!(std::fs::read(file).unwrap(), original);

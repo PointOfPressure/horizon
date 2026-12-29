@@ -2875,7 +2875,8 @@ fn a_server_container_close_takes_down_any_screen() {
 #[ignore = "daily"]
 fn broken_registry_configuration_stops_join_and_reconfiguration() {
     use super::{Dynamic, Event, Received};
-    use std::{sync::Arc, time::Instant};
+    use std::{sync::Arc};
+    use web_time::Instant;
     super::super::native_entity_refs::tests::with_client_game(|game| {
         let mut broken = Dynamic::default();
         broken.registries.insert(
@@ -4422,7 +4423,7 @@ fn replay_playback_keeps_columns_until_their_slot_is_reused() {
         connection::Pipe,
         packets::play::{self, Clientbound as C},
     };
-    use std::time::{SystemTime, UNIX_EPOCH};
+    use web_time::{SystemTime, UNIX_EPOCH};
 
     let dir = std::env::temp_dir().join(format!(
         "horizon_replay_center_{}_{}",
@@ -4825,7 +4826,7 @@ fn joining_a_server_empties_the_off_hand_too() {
         None,
         &root,
         &settings,
-        std::time::Instant::now(),
+        web_time::Instant::now(),
         false,
         crate::game::execution_role::ExecutionRole::IntegratedServer,
         &Progress::new(),
@@ -4906,7 +4907,7 @@ fn tracking_emitters_follow_the_packet_target() {
         None,
         &root,
         &settings,
-        std::time::Instant::now(),
+        web_time::Instant::now(),
         false,
         crate::game::execution_role::ExecutionRole::IntegratedServer,
         &Progress::new(),
@@ -5214,7 +5215,7 @@ fn a_servers_client_takes_its_speed_from_the_attributes_not_the_effect() {
         None,
         &root,
         &settings,
-        std::time::Instant::now(),
+        web_time::Instant::now(),
         false,
         crate::game::execution_role::ExecutionRole::Client,
         &Progress::new(),
@@ -5361,7 +5362,7 @@ fn mod_open_chat_fills_the_box_only_over_the_world() {
         None,
         &root,
         &settings,
-        std::time::Instant::now(),
+        web_time::Instant::now(),
         false,
         crate::game::execution_role::ExecutionRole::IntegratedServer,
         &Progress::new(),
@@ -5612,7 +5613,7 @@ fn a_reconfiguring_client_plays_menu_music_and_never_indexes_past_the_biomes() {
         None,
         &root,
         &settings,
-        std::time::Instant::now(),
+        web_time::Instant::now(),
         false,
         crate::game::execution_role::ExecutionRole::Client,
         &Progress::new(),
@@ -5690,7 +5691,7 @@ fn a_standalone_replay_resolves_the_recorded_world_clock() {
         None,
         &root,
         &settings,
-        std::time::Instant::now(),
+        web_time::Instant::now(),
         false,
         crate::game::execution_role::ExecutionRole::Client,
         &Progress::new(),
@@ -6650,7 +6651,7 @@ fn a_predicted_throw_from_a_slot_swings_the_hand() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../.local/horizon-client")
         .join(horizon_core::VANILLA_VERSION);
-    if !root.join("items.json").exists() {
+    if !horizon_files::exists(root.join("items.json")) {
         return;
     }
     let none = &horizon_world::loot::PackOverlay::NONE;
@@ -6759,7 +6760,7 @@ fn placement_preview_checks_obstruction_without_changing_the_level() {
     let resources = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../.local/horizon-client")
         .join(horizon_core::VANILLA_VERSION);
-    if !resources.join("block-behaviours.json").exists() {
+    if !horizon_files::exists(resources.join("block-behaviours.json")) {
         return;
     }
     let registry = load_registry(&resources).unwrap();
@@ -6986,7 +6987,7 @@ fn a_rocket_used_while_gliding_ends_the_click() {
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../.local/horizon-client")
         .join(horizon_core::VANILLA_VERSION);
-    if !root.join("items.json").exists() {
+    if !horizon_files::exists(root.join("items.json")) {
         eprintln!("skipping: no prepared resources in {}", root.display());
         return;
     }
@@ -7048,7 +7049,7 @@ fn flint_and_steel_use_on_ends_the_click() {
         None,
         &root,
         &settings,
-        std::time::Instant::now(),
+        web_time::Instant::now(),
         false,
         crate::game::execution_role::ExecutionRole::IntegratedServer,
         &Progress::new(),
@@ -7221,7 +7222,7 @@ fn an_unfocused_window_waits_for_the_loading_screen_to_pause() {
             .unwrap()
             .level_load
             .start_client_load(0, Reason::Other);
-        game.focus_lost = Some(std::time::Instant::now() - std::time::Duration::from_secs(1));
+        game.focus_lost = Some(web_time::Instant::now() - std::time::Duration::from_secs(1));
         game.pause_if_inactive();
         assert_eq!(
             game.screen,
@@ -8021,7 +8022,7 @@ fn world_snapshot_keeps_retained_columns_and_the_view_radius() {
         connection::Pipe,
         packets::play::{self, Clientbound as C},
     };
-    use std::time::{SystemTime, UNIX_EPOCH};
+    use web_time::{SystemTime, UNIX_EPOCH};
 
     let dir = std::env::temp_dir().join(format!(
         "horizon_snapshot_window_{}_{}",

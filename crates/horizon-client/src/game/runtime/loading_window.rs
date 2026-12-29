@@ -39,6 +39,42 @@ pub(super) fn build_renderer(
     shader_pack: shader_packs::PickedPack,
     display: horizon_client::gfx::DisplayReading,
     filtering: (i32, i32),
+    compat_mode: bool,
+) -> Result<Renderer> {
+    pollster::block_on(build_renderer_async(
+        window,
+        offscreen,
+        pack,
+        gui,
+        previous,
+        prepared,
+        api,
+        translucent_batching,
+        vsync,
+        settings,
+        shader_pack,
+        display,
+        filtering,
+        compat_mode,
+    ))
+}
+/// `build_renderer` for a target that cannot block on the device (the
+/// browser's WebGPU is a promise).
+pub(super) async fn build_renderer_async(
+    window: Arc<Window>,
+    offscreen: bool,
+    pack: &PackResources,
+    gui: &UiResources,
+    previous: Option<&Renderer>,
+    prepared: Option<horizon_client::gfx::PreparedTextures>,
+    api: horizon_client::graphics::GraphicsApi,
+    translucent_batching: bool,
+    vsync: bool,
+    settings: &horizon_client::graphics::Graphics,
+    shader_pack: shader_packs::PickedPack,
+    display: horizon_client::gfx::DisplayReading,
+    filtering: (i32, i32),
+    compat_mode: bool,
 ) -> Result<Renderer> {
     let assets = &pack.render;
     let atlas = &gui.atlas;
@@ -57,7 +93,7 @@ pub(super) fn build_renderer(
     } else {
         atlas.pixels()
     };
-    let mut renderer = pollster::block_on(Renderer::new(
+    let mut renderer = Renderer::new(
         window,
         offscreen,
         &assets.pixels.get(),
@@ -83,7 +119,9 @@ pub(super) fn build_renderer(
         settings,
         shader_pack.frame(),
         display,
-    ))?;
+        compat_mode,
+    )
+    .await?;
     let (prepared_vertices, prepared_ranges) =
         native_block_entity_draw::StandaloneGeometry::new(pack, gui).prepared_upload();
     renderer.install_prepared_models(
@@ -198,6 +236,7 @@ pub(super) fn loading_renderer(
         },
         horizon_client::gfx::FrameRequest::new().with_ray_tracing(rays),
         previous.map(|r| r.display_reading()).unwrap_or_default(),
+        false, // compat_mode: not a browser
     ))?;
     if let Some(atlas) = atlas {
         renderer.hud.install_atlas(&renderer.device, atlas);
@@ -389,7 +428,7 @@ pub(super) fn start_game<'a>(
                 vsync: false,
                 fps_cap: None,
                 offscreen: game.options.offscreen,
-                game_dir: std::env::current_dir()?,
+                game_dir: horizon_files::current_dir()?,
                 set: game.options.benchmark_set.clone(),
                 profile: game.options.benchmark_profile,
             },
@@ -487,7 +526,7 @@ pub(super) fn start_game<'a>(
                 // Start after the window is handed over, so --world uses the
                 // same responsive initialization path as the title screen.
                 let title = game
-                    .new_title(std::env::current_dir()?.join("saves"))
+                    .new_title(horizon_files::current_dir()?.join("saves"))
                     .with_user(|| game.options.player_name());
                 game.show_title(title);
                 game.pending_entry = Some(PendingWorldEntry::Local {
@@ -503,7 +542,7 @@ pub(super) fn start_game<'a>(
         None if handoff => {}
         None => {
             let mut title = game
-                .new_title(std::env::current_dir()?.join("saves"))
+                .new_title(horizon_files::current_dir()?.join("saves"))
                 .with_user(|| game.options.player_name());
             title.last_server = game.settings.file.string("lastServer");
             title.skip_multiplayer_warning = game.settings.file.bool("skipMultiplayerWarning");

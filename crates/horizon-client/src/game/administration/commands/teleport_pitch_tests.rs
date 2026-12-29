@@ -11,7 +11,7 @@ fn teleport_and_rotate_resolve_pitch_at_their_own_boundary() {
         None,
         &root,
         &settings,
-        std::time::Instant::now(),
+        web_time::Instant::now(),
         false,
         crate::game::execution_role::ExecutionRole::IntegratedServer,
         &Progress::new(),

@@ -5,8 +5,9 @@
 //! costs. The first reader lists and reads the folder; later readers share
 //! those bytes for as long as one of them holds the [`Folder`], then it is
 //! gone (nothing is kept past the load).
+use horizon_files as fs;
 use std::{
-    fs, io,
+    io,
     path::{Path, PathBuf},
     sync::{Arc, Condvar, Mutex, OnceLock, Weak},
 };
@@ -159,7 +160,7 @@ pub fn namespaces(data: &Path) -> Vec<String> {
         .into_iter()
         .flatten()
         .flatten()
-        .filter(|e| e.path().is_dir())
+        .filter(|e| horizon_files::is_dir(&e.path()))
         .filter_map(|e| e.file_name().to_str().map(str::to_owned))
         .collect();
     if let Some(files) = horizon_core::prepared_files::files_under(data) {
@@ -192,7 +193,7 @@ pub fn list(dir: &Path) -> io::Result<Vec<(String, PathBuf)>> {
                 }
             };
             let path = entry.path();
-            if path.is_dir() {
+            if horizon_files::is_dir(&path) {
                 match fs::read_dir(&path) {
                     Ok(list) => stack.push(list),
                     Err(e) => log::warn!("Horizon: failed to list {}: {e}", path.display()),
@@ -233,8 +234,8 @@ mod tests {
     use super::*;
 
     fn folder(tag: &str) -> PathBuf {
-        let dir =
-            std::env::temp_dir().join(format!("horizon-json-folder-{tag}-{}", std::process::id()));
+        let dir = horizon_files::temp_dir()
+            .join(format!("horizon-json-folder-{tag}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(dir.join("brewing")).unwrap();
         fs::write(dir.join("stick.json"), b"{\"a\":1}").unwrap();
@@ -264,8 +265,8 @@ mod tests {
     /// from it: the same files, names and order as the folder's.
     #[test]
     fn a_prepared_root_reads_the_folder_from_its_data_file() {
-        let root =
-            std::env::temp_dir().join(format!("horizon-json-folder-root-{}", std::process::id()));
+        let root = horizon_files::temp_dir()
+            .join(format!("horizon-json-folder-root-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         let recipes = root.join("data/minecraft/recipe");
         fs::create_dir_all(recipes.join("crushing")).unwrap();
@@ -314,8 +315,8 @@ mod tests {
 
     #[test]
     fn a_folder_that_cannot_be_listed_is_an_error() {
-        let dir =
-            std::env::temp_dir().join(format!("horizon-json-folder-none-{}", std::process::id()));
+        let dir = horizon_files::temp_dir()
+            .join(format!("horizon-json-folder-none-{}", std::process::id()));
         assert!(read(&dir).is_err());
     }
 }

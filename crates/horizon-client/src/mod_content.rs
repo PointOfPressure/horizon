@@ -34,10 +34,25 @@ use horizon_world::worldgen::overrides::{
 use serde::{Deserialize, Serialize, de};
 use std::{
     collections::{BTreeMap, BTreeSet},
-    fmt, fs,
+    fmt,
     ops::Range,
     path::{Path, PathBuf},
 };
+/// `std::fs` natively. In the browser (no filesystem) the files the page keeps
+/// in memory, where a file "link" shares the base's bytes without copying them.
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+use horizon_files as fs;
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+mod fs {
+    pub use horizon_files::*;
+    /// A copy that shares the bytes (and stays lazy).
+    pub fn copy(
+        from: impl AsRef<std::path::Path>,
+        to: impl AsRef<std::path::Path>,
+    ) -> std::io::Result<u64> {
+        horizon_files::link_file(from, to).map(|()| 0)
+    }
+}
 
 /// A content mod to put in the root: its id, its content, and the Java jars
 /// it lists in manifest order — each an asset/data layer under the mod's own
@@ -1137,7 +1152,7 @@ pub fn install_components(
 /// Component types present in the vanilla item table.
 pub fn known_components(base: &Path) -> Result<BTreeSet<String>> {
     let path = base.join("items.json");
-    if !path.exists() {
+    if !horizon_files::exists(&path) {
         return Ok(BTreeSet::new());
     }
     Ok(component_types(&read_json(&path)?))
@@ -1398,7 +1413,8 @@ fn component_patch(
 }
 
 fn read_json(path: &Path) -> Result<J> {
-    Ok(serde_json::from_slice(&fs::read(path)?).map_err(|e| format!("{}: {e}", path.display()))?)
+    Ok(serde_json::from_slice(&horizon_files::read(path)?)
+        .map_err(|e| format!("{}: {e}", path.display()))?)
 }
 
 impl Plan<'_> {
@@ -1559,7 +1575,7 @@ impl<'a> Plan<'a> {
         let needs_facts =
             any_blocks || any_block_entity_types || any_vanilla_shapes || item_places_block;
         let vanilla_items = if any_tabs {
-            match base.join("items.json").exists() {
+            match horizon_files::exists(&base.join("items.json")) {
                 true => match read_json(&base.join("items.json"))? {
                     J::Obj(entries) => entries.into_iter().map(|(id, _)| id).collect(),
                     _ => return Err("items.json is not an object".into()),
@@ -2102,7 +2118,7 @@ impl<'a> Plan<'a> {
         {
             let mut known_effects: BTreeSet<String> =
                 effects.iter().map(|e| e.id.clone()).collect();
-            if base.join("registries.json").exists() {
+            if horizon_files::exists(&base.join("registries.json")) {
                 let registry = read_json(&base.join("registries.json"))?;
                 if let Some(J::Obj(entries)) = registry
                     .get("minecraft:mob_effect")
@@ -3352,7 +3368,7 @@ fn decodable_densities(
     mods: Vec<(String, Terrain)>,
     warnings: &mut Vec<String>,
 ) -> Result<Terrain> {
-    if !base.join(NOISES).exists() || !base.join(DENSITIES).exists() {
+    if !horizon_files::exists(&base.join(NOISES)) || !horizon_files::exists(&base.join(DENSITIES)) {
         return Ok(Vec::new());
     }
     let bundle = |name: &str| -> Result<BTreeMap<String, String>> {
@@ -3561,7 +3577,7 @@ fn place_in_biomes(
     let bundle = |doc: Option<J>, name: &str| -> Result<BTreeMap<String, String>> {
         let doc = match doc {
             Some(doc) => doc,
-            None if base.join(name).exists() => read_json(&base.join(name))?,
+            None if horizon_files::exists(base.join(name)) => read_json(&base.join(name))?,
             None => return Ok(BTreeMap::new()),
         };
         let J::Obj(entries) = doc else {
@@ -3575,7 +3591,7 @@ fn place_in_biomes(
             })
             .collect())
     };
-    if !base.join(BIOMES).exists() {
+    if !horizon_files::exists(base.join(BIOMES)) {
         return Err(format!("biome modifiers need {BIOMES}").into());
     }
     let mut doc = match biome_doc {
@@ -3589,7 +3605,7 @@ fn place_in_biomes(
     // The carvers bundle with the mods' own carvers, written before this
     // (`WORLDGEN_BUNDLES`), so a modifier may add one of them.
     let mut carvers = out_path(overlay, CARVERS);
-    if !carvers.exists() {
+    if !horizon_files::exists(&carvers) {
         carvers = base.join(CARVERS);
     }
     let carver_ids = biomes::carver_ids(&carvers)?;
@@ -3622,7 +3638,7 @@ fn modifier_entities(
     tags: &BTreeMap<String, TagMerge>,
 ) -> Result<(BTreeMap<String, String>, BTreeMap<String, String>)> {
     let entities_path = out_path(overlay, "entity-types.json");
-    let entity_categories: BTreeMap<String, String> = match entities_path.exists() {
+    let entity_categories: BTreeMap<String, String> = match horizon_files::exists(&entities_path) {
         true => match read_json(&entities_path)? {
             J::Obj(entries) => entries
                 .into_iter()
@@ -3656,7 +3672,7 @@ fn modifier_tags(
         .flatten()
     {
         let dir = ns.path().join("tags").join(registry);
-        if !dir.is_dir() {
+        if !horizon_files::is_dir(&dir) {
             continue;
         }
         for file in &crate::json_folder::read(&dir)?.files {
@@ -3861,7 +3877,7 @@ impl Overlay<'_> {
         Ok(overlay)
     }
     fn link_children(&self, rel: &Path) -> Result<()> {
-        let Ok(read) = fs::read_dir(self.base.join(rel)) else {
+        let Ok(read) = horizon_files::read_dir(self.base.join(rel)) else {
             return Ok(());
         };
         for entry in read.flatten() {
@@ -3928,14 +3944,14 @@ fn out_path(overlay: &Overlay<'_>, rel: &str) -> PathBuf {
 use std::os::unix::fs::symlink as link;
 #[cfg(not(unix))]
 fn link(target: &Path, at: &Path) -> std::io::Result<()> {
-    if target.is_dir() {
+    if horizon_files::is_dir(target) {
         // A whole directory in one junction, as unix links it with one symlink.
         #[cfg(windows)]
         if !at.exists() && horizon_mod_package::junction::junction(target, at).is_ok() {
             return Ok(());
         }
         fs::create_dir_all(at)?;
-        for entry in fs::read_dir(target)?.flatten() {
+        for entry in horizon_files::read_dir(target)?.flatten() {
             link(&entry.path(), &at.join(entry.file_name()))?;
         }
         Ok(())
@@ -4009,7 +4025,7 @@ impl Known {
             // The plan skipped the facts table for a mod without blocks; the
             // base block registry still names the vanilla blocks a tag may keep.
             let registry = base.join("registries.json");
-            if registry.exists()
+            if horizon_files::exists(&registry)
                 && let Some(J::Obj(entries)) = read_json(&registry)?
                     .get("minecraft:block")
                     .and_then(|r| r.get("entries"))
@@ -4018,7 +4034,7 @@ impl Known {
             }
             if blocks.is_empty() {
                 let facts = base.join("facts.json");
-                if facts.exists()
+                if horizon_files::exists(&facts)
                     && let Some(J::Obj(defaults)) = read_json(&facts)?.get("defaults")
                 {
                     blocks.extend(defaults.iter().map(|(id, _)| id.clone()));
@@ -4033,7 +4049,7 @@ impl Known {
             items.extend(plan.items.iter().map(|i| i.rename.to.clone()));
         }
         let keys = |name: &str| -> Result<std::collections::BTreeSet<String>> {
-            Ok(match base.join(name).exists() {
+            Ok(match horizon_files::exists(base.join(name)) {
                 true => match read_json(&base.join(name))? {
                     J::Obj(o) => o.into_iter().map(|(k, _)| k).collect(),
                     _ => Default::default(),
@@ -4052,7 +4068,7 @@ impl Known {
                 tag_files.insert(format!("data/{ns}/tags/{kind}/{path}.json"));
             }
             let dir = base.join("data/minecraft/tags").join(kind);
-            if dir.is_dir() {
+            if horizon_files::is_dir(&dir) {
                 let mut paths = std::collections::BTreeSet::new();
                 tag_paths(&dir, "", &mut paths)?;
                 vanilla_tags.insert(kind, paths);
@@ -4142,6 +4158,7 @@ fn tag_paths(dir: &Path, prefix: &str, out: &mut std::collections::BTreeSet<Stri
 /// Threads rewriting the tables at once. Each holds a whole table as a tree
 /// (gameplay-facts.json's is over a gigabyte with ATM10's mods), so more
 /// would mostly add memory.
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 const TABLE_THREADS: usize = 3;
 
 /// The base's per-state tables, the largest first, with their directories
@@ -4207,8 +4224,14 @@ fn tables(base: &Path, plan: &Plan, overlay: &Overlay<'_>, jobs: &[(&str, u64)])
         };
         overlay.write(name, &bytes)
     };
+    // A page has no threads: one table after another.
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    return jobs.iter().try_for_each(|(name, _)| table(name));
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
     let next = std::sync::atomic::AtomicUsize::new(0);
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
     let threads = horizon_threads::worker_count();
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
     std::thread::scope(|scope| {
         let workers: Vec<_> = (0..threads.min(TABLE_THREADS))
             .map(|_| {
@@ -4228,6 +4251,7 @@ fn tables(base: &Path, plan: &Plan, overlay: &Overlay<'_>, jobs: &[(&str, u64)])
                 .unwrap_or_else(|_| Err("a table thread panicked".into()))
         })
     })?;
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
     Ok(())
 }
 
@@ -4306,7 +4330,7 @@ fn load_layers<'a>(jar_store: &Path, mods: &'a [ContentMod]) -> Result<Vec<ModLa
             let source = m.content.source().to_owned();
             layers.push(ModLayer::new(
                 m.id.clone(),
-                if source.is_dir() {
+                if horizon_files::is_dir(&source) {
                     crate::packs::Source::Dir(source)
                 } else {
                     // Exactly the entries the package's checks read.
@@ -4546,7 +4570,7 @@ pub fn check_jars(
     side: horizon_mod_package::manifest::Side,
 ) -> std::result::Result<(), JarInputsError> {
     let marker = root.join(MARKER);
-    if !marker.try_exists().map_err(|source| JarInputsError::Io {
+    if !horizon_files::try_exists(&marker).map_err(|source| JarInputsError::Io {
         path: marker,
         source,
     })? {
@@ -4582,10 +4606,10 @@ fn stamp(
 ) -> Result<String> {
     use sha2::{Digest, Sha256};
     let meta = |path: &Path| -> Result<String> {
-        let m = fs::metadata(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let m = horizon_files::metadata(path).map_err(|e| format!("{}: {e}", path.display()))?;
         let modified = m
             .modified()?
-            .duration_since(std::time::UNIX_EPOCH)
+            .duration_since(web_time::UNIX_EPOCH)
             .unwrap_or_default();
         Ok(format!(
             "{} {} {}",
@@ -4600,17 +4624,21 @@ fn stamp(
     ];
     // The path is not part of the build: the same game binary moved to another
     // path keeps the roots it built.
+    // A page has no executable file; its content roots live only as long as the page.
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+    {
     let exe = std::env::current_exe()?;
     let exe_meta = fs::metadata(&exe).map_err(|e| format!("{}: {e}", exe.display()))?;
     let exe_modified = exe_meta
         .modified()?
-        .duration_since(std::time::UNIX_EPOCH)
+        .duration_since(web_time::UNIX_EPOCH)
         .unwrap_or_default();
     parts.push(format!(
         "exe {} {}",
         exe_meta.len(),
         exe_modified.as_nanos()
     ));
+    }
     // Which mods' density functions decode depends on the registered types.
     let types = mod_api::__private::density_function_type_declarations();
     parts.extend(
@@ -4622,12 +4650,13 @@ fn stamp(
     parts.extend(
         horizon_protocol::item::custom::entries().map(|(_, name)| format!("component {name}")),
     );
-    let base = std::path::absolute(base)?;
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+    let base = &std::path::absolute(base)?;
     parts.push(
         String::from_utf8_lossy(&fs::read(base.join("horizon-resources.json"))?).into_owned(),
     );
     for name in JSON_TABLES.iter().chain(&NBT_TABLES).chain(&TAG_BUNDLES) {
-        if base.join(name).exists() {
+        if horizon_files::exists(base.join(name)) {
             parts.push(meta(&base.join(name))?);
         }
     }
@@ -4648,7 +4677,7 @@ fn stamp(
         let source = m.content.source();
         if m.content.files.is_empty() {
             // Declared in code only: nothing to read.
-        } else if source.is_dir() {
+        } else if horizon_files::is_dir(source) {
             for file in &m.content.files {
                 parts.push(meta(&source.join(file))?);
             }

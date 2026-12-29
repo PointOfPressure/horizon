@@ -10,7 +10,8 @@ use std::sync::{
     Mutex,
     atomic::{AtomicUsize, Ordering},
 };
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 const NAME: &str = "game::payload_transport::typed_tests::typed_payloads_follow_the_raw_routes";
 const UP: &str = "typed_probe:up";

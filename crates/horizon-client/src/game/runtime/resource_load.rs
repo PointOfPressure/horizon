@@ -107,7 +107,11 @@ pub(super) fn named_scope<'scope, T: Send + 'scope>(
     scope: &'scope std::thread::Scope<'scope, '_>,
     name: &str,
     f: impl FnOnce() -> T + Send + 'scope,
-) -> std::thread::ScopedJoinHandle<'scope, T> {
+) -> NamedHandle<'scope, T> {
+    // The browser can start no thread: the work runs here, before the handle is returned.
+    if cfg!(all(target_arch = "wasm32", target_os = "unknown")) {
+        return NamedHandle::Done(f());
+    }
     #[cfg(test)]
     let inherited = mod_api::testing::inherit_mods(move |_: &()| f());
     #[cfg(test)]
@@ -118,7 +122,7 @@ pub(super) fn named_scope<'scope, T: Send + 'scope>(
         horizon_hooks::engine::set_seat(seat);
         f()
     };
-    horizon_guest_stack::builder()
+    let thread = horizon_guest_stack::builder()
         // Linux keeps 15 bytes of a thread name: a short prefix keeps them apart
         // ("horizon-load-core" and "horizon-load-collision" would both read
         // "horizon-load-co").
@@ -126,13 +130,29 @@ pub(super) fn named_scope<'scope, T: Send + 'scope>(
         .spawn_scoped(scope, f)
         // `Scope::spawn`, which this replaces, panics when the OS refuses a
         // thread. Keeping that: a resource load cannot go on without it.
-        .expect("resource loader thread")
+        .expect("resource loader thread");
+    NamedHandle::Thread(thread)
+}
+
+/// What [`named_scope`] started: a thread, or in a browser the finished result.
+pub(super) enum NamedHandle<'scope, T> {
+    Thread(std::thread::ScopedJoinHandle<'scope, T>),
+    Done(T),
+}
+
+impl<T> NamedHandle<'_, T> {
+    pub(super) fn join(self) -> std::thread::Result<T> {
+        match self {
+            Self::Thread(thread) => thread.join(),
+            Self::Done(value) => Ok(value),
+        }
+    }
 }
 
 /// A step of the resource load: on its own scoped thread, or, when the
 /// settings allow a single worker, run where it is joined.
 pub(super) enum Step<'scope, T> {
-    Thread(std::thread::ScopedJoinHandle<'scope, T>),
+    Thread(NamedHandle<'scope, T>),
     Later(Box<dyn FnOnce() -> T + Send + 'scope>),
 }
 impl<'scope, T: Send + 'scope> Step<'scope, T> {
@@ -143,7 +163,8 @@ impl<'scope, T: Send + 'scope> Step<'scope, T> {
         name: &str,
         f: impl FnOnce() -> T + Send + 'scope,
     ) -> Self {
-        if parallel {
+        // The browser can start no thread: every step runs where it is joined.
+        if parallel && !cfg!(all(target_arch = "wasm32", target_os = "unknown")) {
             Self::Thread(named_scope(scope, name, f))
         } else {
             Self::Later(Box::new(f))
@@ -232,12 +253,14 @@ pub(super) fn load_core(
     // second on the critical path, and warm it is still ~30 ms.
     // A server draws nothing and parses no models, so it skips this.
     let (assets, parsed_models, entity_models) = std::thread::scope(|scope| {
-        let models = (parallel && !headless).then(|| {
-            scope.spawn(|| {
-                let _step = startup::step("core.models_parse");
-                horizon_client::model_library::ParsedModels::load(resources.source())
-            })
-        });
+        let models =
+            (parallel && !headless && !cfg!(all(target_arch = "wasm32", target_os = "unknown")))
+                .then(|| {
+                    scope.spawn(|| {
+                        let _step = startup::step("core.models_parse");
+                        horizon_client::model_library::ParsedModels::load(resources.source())
+                    })
+                });
         let entity_models = (!headless).then(|| {
             Step::spawn(scope, parallel, "entity_models", || {
                 startup::time("core.entity_models", || {
@@ -751,7 +774,7 @@ pub(super) fn load_resources_with_source(
     // bundle's core tables from the same root (`load_core`). A pack failure
     // in either starts both again with the game's own resources
     // (Minecraft.rollbackResourcePacks).
-    let parallel = threads > 1;
+    let parallel = threads > 1 && !cfg!(all(target_arch = "wasm32", target_os = "unknown"));
     let mut offer = |ui: UiResources,
                      root: &std::path::Path,
                      source: &horizon_assets::resource_source::ResourceSource| {
@@ -966,6 +989,24 @@ pub(super) fn load_resources_with_source(
         block_entity_reach: std::sync::OnceLock::new(),
     };
     let resources = Arc::new(resources);
+    // The browser has one thread: hand world generation the gameplay states just
+    // decoded, so creating a world does not parse gameplay-facts.json (53 MB,
+    // 2.9 s measured) a second time in that thread. Copies are Arc-backed.
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    if let Some((_, gameplay_projection)) = behaviour_sources.as_ref() {
+        let states: Vec<_> = gameplay_projection
+            .iter()
+            .map(|state| {
+                Box::new(state.clone())
+                    as Box<dyn horizon_world::level::GameplayStateSource + Send + Sync>
+            })
+            .collect();
+        log::info!(
+            "Horizon: installed {} gameplay states for world generation",
+            states.len()
+        );
+        horizon_world::level::Behaviours::install_gameplay_states(states);
+    }
     if menu {
         log::info!(
             "Horizon: core-ready after {} ms",
@@ -1150,7 +1191,9 @@ pub(super) fn load_resources_with_source(
 /// the next starts read them from one file (arismoko/horizon#1961).
 pub(super) fn write_prepared_files(root: PathBuf) {
     use horizon_core::prepared_files;
-    if prepared_files::open(&root).is_some() || !root.join("horizon-resources.json").is_file() {
+    if prepared_files::open(&root).is_some()
+        || !horizon_files::is_file(root.join("horizon-resources.json"))
+    {
         return;
     }
     let pending = horizon_core::background_writes::begin();

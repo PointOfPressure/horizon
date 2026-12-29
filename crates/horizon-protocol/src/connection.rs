@@ -14,11 +14,14 @@ use std::{
         Arc,
         atomic::{AtomicI64, Ordering},
     },
-    time::{Duration, Instant},
+    time::Duration,
 };
+use web_time::Instant;
 
 mod memory;
 pub use memory::Pipe;
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+pub use memory::{BlockedReadHook, pump_other_end, set_blocked_read_hook};
 
 /// What a connection runs over.
 enum Stream {
@@ -234,6 +237,7 @@ pub struct Connection {
 /// to no address listens (a vanilla server with `server-ip` empty): `[::]` with `IPV6_V6ONLY` off, so an IPv4
 /// peer arrives as `::ffff:a.b.c.d`. `SO_REUSEADDR` as std's `TcpListener::bind` sets it on Unix, never on
 /// Windows (where it would let another program take the port). Blocking, like std's.
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 pub fn bind_dual_stack(port: u16) -> std::io::Result<std::net::TcpListener> {
     use socket2::{Domain, Protocol, Socket, Type};
     let socket = Socket::new(Domain::IPV6, Type::STREAM, Some(Protocol::TCP))?;
@@ -245,8 +249,21 @@ pub fn bind_dual_stack(port: u16) -> std::io::Result<std::net::TcpListener> {
     Ok(socket.into())
 }
 
+/// A page listens on no socket.
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+pub fn bind_dual_stack(_port: u16) -> std::io::Result<std::net::TcpListener> {
+    Err(std::io::ErrorKind::Unsupported.into())
+}
+
 fn configure_stream(stream: &TcpStream) -> Result<()> {
     stream.set_nodelay(true)?;
+    // A page has no TCP sockets to tune.
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+    keep_alive(stream);
+    Ok(())
+}
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+fn keep_alive(stream: &TcpStream) {
     let sock = socket2::SockRef::from(stream);
     let keepalive = socket2::TcpKeepalive::new()
         .with_time(Duration::from_secs(10))
@@ -258,7 +275,6 @@ fn configure_stream(stream: &TcpStream) -> Result<()> {
     {
         let _ = sock.set_quickack(true);
     }
-    Ok(())
 }
 
 impl Connection {

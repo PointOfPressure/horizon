@@ -31,8 +31,8 @@ fn registry() -> &'static Registry {
 
 /// Normalize existing homes, including aliases of the same directory.
 fn normalize_home(home: &Path) -> io::Result<PathBuf> {
-    fs::create_dir_all(home)?;
-    let path = home.canonicalize()?;
+    horizon_files::create_dir_all(home)?;
+    let path = horizon_files::canonicalize(&home)?;
     #[cfg(windows)]
     {
         let s = path.to_string_lossy();

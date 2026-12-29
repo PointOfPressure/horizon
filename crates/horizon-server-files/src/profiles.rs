@@ -9,6 +9,40 @@ use crate::{
 use horizon_protocol::rsa::RsaPublicKey;
 use std::{fmt, time::Duration};
 
+/// HTTPS to the Minecraft services: one agent per lookup, so its requests
+/// share a connection. The browser build has no HTTP client yet (its browser
+/// adapter is a later step): there every request fails, as when the services
+/// don't answer.
+struct Services {
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+    agent: ureq::Agent,
+}
+
+impl Services {
+    fn new() -> Self {
+        Self {
+            #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+            agent: ureq::AgentBuilder::new()
+                .timeout(std::time::Duration::from_secs(15))
+                .user_agent(&format!("Horizon/{}", horizon_core::release::VERSION))
+                .build(),
+        }
+    }
+
+    /// The body of a GET to `url`, or None when it fails.
+    fn get(&self, url: &str) -> Option<String> {
+        #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+        {
+            self.agent.get(url).call().ok()?.into_string().ok()
+        }
+        #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+        {
+            let _ = url;
+            None
+        }
+    }
+}
+
 /// Mojang's services discovery document.
 pub const DEFAULT_DISCOVERY: &str = "https://discovery.minecraftservices.com/minecraft/client";
 
@@ -70,6 +104,7 @@ impl fmt::Display for NoAnswer {
 
 /// find_by_name, telling an account that doesn't exist (`Ok(None)`: the endpoint's 404, or 204)
 /// from services that didn't answer (`Err`).
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 pub fn look_up_by_name(discovery: &str, name: &str) -> Result<Option<NameAndId>, NoAnswer> {
     let agent = ureq::AgentBuilder::new()
         .timeout(Duration::from_secs(15))
@@ -94,6 +129,12 @@ pub fn look_up_by_name(discovery: &str, name: &str) -> Result<Option<NameAndId>,
     Ok(get(&url)?.and_then(|answer| found(&answer, name)))
 }
 
+/// The browser build has no HTTP client here: the services never answer.
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+pub fn look_up_by_name(_discovery: &str, _name: &str) -> Result<Option<NameAndId>, NoAnswer> {
+    Err(NoAnswer::Unreachable)
+}
+
 /// MinecraftServicesProfileRepository.findProfilesByNames' patience: a lookup the services
 /// don't answer is tried again after DELAY_BETWEEN_FAILURES, until MAX_FAIL_COUNT failures.
 pub const LOOKUP_TRIES: u32 = 3;
@@ -112,7 +153,7 @@ pub fn look_up_by_name_patiently(
         match look_up_by_name(discovery, name) {
             Err(_) if tries < LOOKUP_TRIES => {
                 tries += 1;
-                std::thread::sleep(delay);
+                horizon_threads::sleep(delay);
             }
             answer => return answer,
         }
@@ -122,20 +163,12 @@ pub fn look_up_by_name_patiently(
 /// Finding a player by id on the session service, as the management protocol does for a player given by
 /// id that the user cache doesn't know: the `session` / `getProfileById` endpoint, or None.
 pub fn find_by_id(discovery: &str, id: u128) -> Option<NameAndId> {
-    let agent = ureq::AgentBuilder::new()
-        .timeout(Duration::from_secs(15))
-        .user_agent(&format!("Horizon/{}", horizon_core::release::VERSION))
-        .build();
-    let doc = json::parse(&agent.get(discovery).call().ok()?.into_string().ok()?, true).ok()?;
+    let services = Services::new();
+    let doc = json::parse(&services.get(discovery)?, true).ok()?;
     let url =
         endpoint(&doc, "session", "getProfileById")?.replace("{profileId}", &format!("{id:032x}"));
     let separator = if url.contains('?') { '&' } else { '?' };
-    let answer = agent
-        .get(&format!("{url}{separator}unsigned=false"))
-        .call()
-        .ok()?
-        .into_string()
-        .ok()?;
+    let answer = services.get(&format!("{url}{separator}unsigned=false"))?;
     let name = json::parse(&answer, true).ok()?.get("name")?.as_string()?;
     found(&answer, &name).filter(|user| user.id == id)
 }
@@ -157,11 +190,8 @@ pub struct ServicesKeySets {
 /// line vanilla logs, after which it has no keys.
 pub fn fetch_services_key_sets(discovery: &str) -> Result<ServicesKeySets, &'static str> {
     const FAILED: &str = "Failed to request Minecraft Services public key";
-    let agent = ureq::AgentBuilder::new()
-        .timeout(Duration::from_secs(15))
-        .user_agent(&format!("Horizon/{}", horizon_core::release::VERSION))
-        .build();
-    let get = |url: &str| agent.get(url).call().ok()?.into_string().ok();
+    let services = Services::new();
+    let get = |url: &str| services.get(url);
     let doc = get(discovery)
         .and_then(|d| json::parse(&d, true).ok())
         .ok_or(FAILED)?;

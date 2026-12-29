@@ -4,7 +4,8 @@
 //! spin the mesher, and the first refusal of a section is logged with its cause.
 use super::SectionKey;
 use crate::{fast_hash::FxHashMap, world::DirtySections};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 /// How long a section refused once waits for its mesh back: twice that for each further
 /// refusal, up to `MAX`.
@@ -104,7 +105,8 @@ mod tests {
     use super::super::SectionKey;
     use super::{FIRST, MAX, UploadRetries, delay};
     use crate::world::DirtySections;
-    use std::time::{Duration, Instant};
+    use std::time::Duration;
+    use web_time::Instant;
 
     const KEY: SectionKey = (3, 5, -2);
 

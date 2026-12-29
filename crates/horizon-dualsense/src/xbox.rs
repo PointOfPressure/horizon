@@ -7,12 +7,12 @@
 //! report 0x09 over USB, 0x0F turning the handle and the trigger motors on, then the four levels;
 //! report 0x03 over Bluetooth, with the same four levels. Only Microsoft's own pads have the
 //! trigger motors (SDL's `ControllerHasTriggerRumble`): on third-party Xbox pads they buzz.
-//! On iOS the crate builds without hidapi, which has no backend there: [`Link`] never opens.
+//! On iOS and the web the crate builds without hidapi, which has no backend there: [`Link`] never opens.
 pub mod device;
 #[cfg(windows)]
 mod wgi;
 
-#[cfg(not(target_os = "ios"))]
+#[cfg(not(any(target_os = "ios", target_arch = "wasm32")))]
 pub use device::{Error, Xbox};
 pub use device::{Link, Transport};
 

@@ -7,8 +7,9 @@ use std::{
     io::{self, Read, Write},
     net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpStream, ToSocketAddrs, UdpSocket},
     sync::Arc,
-    time::{Duration, Instant},
+    time::Duration,
 };
+use web_time::Instant;
 
 /// How long a mapping is asked for; it is renewed at half-time.
 pub const LEASE: Duration = Duration::from_secs(3600);
@@ -852,7 +853,7 @@ impl Igd {
 pub fn default_gateway() -> Option<Ipv4Addr> {
     #[cfg(target_os = "linux")]
     {
-        linux_gateway(&std::fs::read_to_string("/proc/net/route").ok()?)
+        linux_gateway(&horizon_files::read_to_string("/proc/net/route").ok()?)
     }
     #[cfg(any(target_os = "macos", target_os = "freebsd", target_os = "openbsd"))]
     {

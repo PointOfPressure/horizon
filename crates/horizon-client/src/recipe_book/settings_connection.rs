@@ -6,7 +6,8 @@ use super::{
     BookFlags, CustomBooks, settings_codec,
     settings_sync::{Authority, Message, RequestBudget},
 };
-use std::{collections::BTreeSet, time::Instant};
+use std::collections::BTreeSet;
+use web_time::Instant;
 
 #[derive(Default)]
 pub struct Connection {

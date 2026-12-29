@@ -886,7 +886,7 @@ pub fn forget_answer() {
 }
 
 fn same_path(dir: &Path) -> PathBuf {
-    std::fs::canonicalize(dir).unwrap_or_else(|_| dir.to_owned())
+    horizon_files::canonicalize(dir).unwrap_or_else(|_| dir.to_owned())
 }
 
 /// The missing mods no `mod_mismatch` listener resolved.

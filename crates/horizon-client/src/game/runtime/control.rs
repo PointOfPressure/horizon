@@ -16,8 +16,9 @@ use std::{
         atomic::{AtomicBool, Ordering},
         mpsc::Sender,
     },
-    time::{Duration, Instant},
+    time::Duration,
 };
+use web_time::Instant;
 use winit::{event::MouseButton, keyboard::KeyCode};
 
 /// The control protocol's version (`docs/api/stability.md`): before 1.0 an
@@ -1082,7 +1083,7 @@ impl Game<'_> {
                 if millis > 5000 {
                     return Err("stall is limited to 5000 milliseconds".into());
                 }
-                std::thread::sleep(Duration::from_millis(millis));
+                horizon_threads::sleep(Duration::from_millis(millis));
                 ok()
             }
             "simulation" => {
@@ -2906,7 +2907,7 @@ mod tests {
             assert_eq!(status["path"]["playing"], true);
             assert_eq!(status["path"]["duration_ms"], 1000);
 
-            let half_second_ago = std::time::Instant::now()
+            let half_second_ago = web_time::Instant::now()
                 .checked_sub(Duration::from_millis(500))
                 .unwrap();
             game.control_camera_path.started = Some(half_second_ago);
@@ -2921,7 +2922,7 @@ mod tests {
             assert!(camera.fov.unwrap() > 70.0 && camera.fov.unwrap() < 90.0);
             assert!(game.control_camera_path.started.is_some());
 
-            let two_seconds_ago = std::time::Instant::now()
+            let two_seconds_ago = web_time::Instant::now()
                 .checked_sub(Duration::from_secs(2))
                 .unwrap();
             game.control_camera_path.started = Some(two_seconds_ago);

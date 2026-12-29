@@ -7662,7 +7662,7 @@ pub(super) mod fake_action_tests {
                         ),
                     };
                     let ticks = 200;
-                    let start = std::time::Instant::now();
+                    let start = web_time::Instant::now();
                     for _ in 0..ticks {
                         // The zombie never dies, and each break has a stone to break.
                         game.mobs[0].health = 20.0;

@@ -19,7 +19,8 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
+use web_time::{Instant, SystemTime, UNIX_EPOCH};
 
 #[path = "graphics_tuning/world.rs"]
 mod world;
@@ -419,7 +420,7 @@ impl Tuning {
                     .ok()
                     .and_then(|p| fs::metadata(p).ok())
                     .and_then(|m| m.modified().ok())
-                    .and_then(|t| t.duration_since(UNIX_EPOCH).ok());
+                    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok());
                 format!("{}:{stamp:?}", env!("CARGO_PKG_VERSION"))
             },
             str::to_owned,

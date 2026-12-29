@@ -193,8 +193,8 @@ fn allocate_seed() -> i64 {
     if still() {
         return next;
     }
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
+    let nanos = web_time::SystemTime::now()
+        .duration_since(web_time::UNIX_EPOCH)
         .map_or(0, |d| d.as_nanos() as i64);
     next ^ nanos
 }
@@ -243,8 +243,8 @@ pub fn collections_shuffle<T>(list: &mut [T]) {
         if still() || test_seeds() {
             return LegacyRandom::new(next);
         }
-        let nanos = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
+        let nanos = web_time::SystemTime::now()
+            .duration_since(web_time::UNIX_EPOCH)
             .map_or(0, |d| d.as_nanos() as i64);
         LegacyRandom::new(next ^ nanos)
     });

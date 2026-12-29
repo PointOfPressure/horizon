@@ -365,8 +365,8 @@ mod tests {
         );
         let write = |path: &str, text: &[u8]| {
             let file = root.join(path);
-            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-            std::fs::write(file, text).unwrap();
+            horizon_files::create_dir_all(file.parent().unwrap()).unwrap();
+            horizon_files::write(file, text).unwrap();
         };
         // Saved as Latin-1 (`é` is not UTF-8 alone), in the OptiFine doc's `cit/` folder.
         write(

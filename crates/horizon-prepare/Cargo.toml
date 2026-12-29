@@ -11,6 +11,9 @@ workspace = true
 
 [dependencies]
 crc32fast = "1"
+# The pinned version and protocol, and the browser resource package (`web-pack`).
+horizon-core = { path = "../horizon-core" }
+horizon-web-pack = { path = "../horizon-web-pack" }
 regex = { version = "1", default-features = false, features = ["std", "unicode-perl"] }
 sha1 = "0.10"
 sha2 = "0.10"

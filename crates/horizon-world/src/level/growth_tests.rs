@@ -22,8 +22,8 @@ fn fixture() -> Option<&'static Fixture> {
                         .join(horizon_core::VANILLA_VERSION)
                 });
             // Trees need the feature block-behaviour exports in the worldgen bundle.
-            if !root.join("block-behaviours.json").exists()
-                || !root.join("worldgen/blocks/block-properties.nbt").exists()
+            if !horizon_files::exists(root.join("block-behaviours.json"))
+                || !horizon_files::exists(root.join("worldgen/blocks/block-properties.nbt"))
             {
                 eprintln!("skipping growth tests: no resources at {}", root.display());
                 return None;

@@ -7,6 +7,11 @@ rust-version.workspace = true
 description = "Horizon vanilla world data, NBT, regions and chunk storage"
 
 [dependencies]
+horizon-threads = { path = "../horizon-threads" }
+# The browser has no std clock.
+web-time = "1.1.0"
+# Resource reads: std::fs natively, the mounted resource package in the browser.
+horizon-files = { path = "../horizon-files" }
 indexmap = "2"
 libm = "=0.2.16"
 log = "0.4"
@@ -18,7 +23,6 @@ horizon-core = { path = "../horizon-core" }
 horizon-simd = { path = "../horizon-simd" }
 horizon-mod-api-macros = { path = "../horizon-mod-api-macros" }
 horizon-assets = { path = "../horizon-assets" }
-horizon-threads = { path = "../horizon-threads" }
 flate2 = { version = "1.1.10", default-features = false, features = ["zlib-rs", "runtime_detection"] }
 lz4_flex = { version = "0.14", default-features = false, features = ["std", "safe-encode", "safe-decode", "checked-decode"] }
 xxhash-rust = { version = "0.8.19", features = ["xxh32"] }

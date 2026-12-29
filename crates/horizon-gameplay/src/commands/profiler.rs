@@ -36,8 +36,8 @@ fn two_places(v: f64) -> String {
 }
 /// `Util.getFilenameFormattedDateTime` (`yyyy-MM-dd_HH.mm.ss`, local time).
 pub fn filename_date_time() -> String {
-    let secs = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
+    let secs = web_time::SystemTime::now()
+        .duration_since(web_time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs() as i64);
     let (y, mo, d, h, mi, s) = civil(secs);
     format!("{y:04}-{mo:02}-{d:02}_{h:02}.{mi:02}.{s:02}")
@@ -110,7 +110,9 @@ pub fn jfr(host: &mut dyn ProfilerHost, ctx: &Context) -> R<i32> {
         ));
     };
     let relative = format!("debug/client-{stamp}.json");
-    let path = std::env::current_dir().unwrap_or_default().join(&relative);
+    let path = horizon_files::current_dir()
+        .unwrap_or_default()
+        .join(&relative);
     let report = serde_json::json!({
         "environment": "client",
         "seconds": seconds,
@@ -118,8 +120,8 @@ pub fn jfr(host: &mut dyn ProfilerHost, ctx: &Context) -> R<i32> {
     });
     let written = path
         .parent()
-        .map_or(Ok(()), std::fs::create_dir_all)
-        .and_then(|()| std::fs::write(&path, report.to_string()));
+        .map_or(Ok(()), horizon_files::create_dir_all)
+        .and_then(|()| horizon_files::write(&path, report.to_string()));
     if let Err(e) = written {
         return Err(tr_error(
             "commands.jfr.dump.failed",

@@ -401,8 +401,8 @@ pub(super) fn chain_cancellable(
         let validation = device.push_error_scope(wgpu::ErrorFilter::Validation);
         let internal = device.push_error_scope(wgpu::ErrorFilter::Internal);
         let pipeline = compute_pipeline(device, &stage.label, layout, stage.module, constants);
-        let internal = pollster::block_on(internal.pop());
-        if let Some(e) = internal.or(pollster::block_on(validation.pop())) {
+        let internal = crate::gfx::scope_error(internal.pop(), "gpu");
+        if let Some(e) = internal.or(crate::gfx::scope_error(validation.pop(), "gpu")) {
             return Err(BuildError::Refused(format!("{}: {e}", stage.file)));
         }
         store.computes.push(ComputePass {
@@ -1109,7 +1109,7 @@ fn unmade(device: &wgpu::Device, kept: &Kept) -> Option<String> {
                 texture_binding_view_dimension: None,
             })
             .destroy();
-        if let Some(e) = pollster::block_on(scope.pop()) {
+        if let Some(e) = crate::gfx::scope_error(scope.pop(), "gpu") {
             return Some(format!(
                 "{}: the device can't make an {} texture to keep: {e}",
                 r.name,
@@ -1145,7 +1145,7 @@ fn made<'a>(
         .map(|r| make(device, r, size))
         .collect();
     // Native error scopes resolve at once.
-    let error = pollster::block_on(memory.pop()).or(pollster::block_on(validation.pop()));
+    let error = crate::gfx::scope_error(memory.pop(), "gpu").or(crate::gfx::scope_error(validation.pop(), "gpu"));
     let error = error.map(|e| e.to_string());
     #[cfg(test)]
     let error = error.or_else(|| {

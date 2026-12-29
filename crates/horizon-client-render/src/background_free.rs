@@ -151,9 +151,9 @@ mod tests {
     fn wait_for(done: &(Mutex<usize>, Condvar), target: usize) {
         let (lock, cvar) = done;
         let mut n = lock.lock().unwrap();
-        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        let deadline = web_time::Instant::now() + Duration::from_secs(5);
         while *n < target {
-            let left = deadline.saturating_duration_since(std::time::Instant::now());
+            let left = deadline.saturating_duration_since(web_time::Instant::now());
             assert!(
                 !left.is_zero(),
                 "timed out waiting for background drops ({}/{})",
@@ -199,10 +199,10 @@ mod tests {
 
         // The process-wide queue may have been full for every drop above (other tests share
         // it): send more until the worker takes one.
-        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        let deadline = web_time::Instant::now() + Duration::from_secs(5);
         while threads.lock().unwrap().iter().all(|&id| id == caller) {
             assert!(
-                std::time::Instant::now() < deadline,
+                web_time::Instant::now() < deadline,
                 "the worker never took a drop"
             );
             defer(DropRecorder {

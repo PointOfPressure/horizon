@@ -227,14 +227,14 @@ pub fn frozen_registry_ids<'a>(
         );
     }
     if kinds.contains(&"entity_type")
-        && let Ok(bytes) = fs::read(root.join("entity-types.json"))
+        && let Ok(bytes) = horizon_files::read(root.join("entity-types.json"))
         && let Ok(rows) = serde_json::from_slice::<HashMap<String, serde::de::IgnoredAny>>(&bytes)
             .inspect_err(|e| log::warn!("Horizon: entity-types.json is unreadable: {e}"))
     {
         result.insert("entity_type", rows.into_keys().map(qualify).collect());
     }
     // `registries.json` holds content mods' block entity types too.
-    if let Ok(bytes) = fs::read(root.join("registries.json"))
+    if let Ok(bytes) = horizon_files::read(root.join("registries.json"))
         && let Ok(mut rows) = serde_json::from_slice::<HashMap<String, Registry>>(&bytes)
             .inspect_err(|e| log::warn!("Horizon: registries.json is unreadable: {e}"))
     {
@@ -250,7 +250,7 @@ pub fn frozen_registry_ids<'a>(
     if result.len() == kinds.len() {
         return result;
     }
-    let Ok(bytes) = fs::read(root.join("command-registries.json")) else {
+    let Ok(bytes) = horizon_files::read(root.join("command-registries.json")) else {
         return result;
     };
     let Ok(export) = serde_json::from_slice::<Export>(&bytes)
@@ -283,10 +283,10 @@ pub fn frozen_registry_ids<'a>(
 pub fn paths(root: &Path, kind: &str) -> io::Result<Vec<PathBuf>> {
     let mut out = Vec::new();
     let data_dir = root.join("data");
-    if data_dir.is_dir() {
+    if horizon_files::is_dir(&data_dir) {
         for namespace in crate::json_folder::namespaces(&data_dir) {
             let dir = data_dir.join(namespace).join("tags").join(kind);
-            if dir.is_dir() {
+            if horizon_files::is_dir(&dir) {
                 out.extend(
                     crate::json_folder::list(&dir)?
                         .into_iter()

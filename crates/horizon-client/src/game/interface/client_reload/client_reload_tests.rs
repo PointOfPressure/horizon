@@ -263,7 +263,7 @@ fn initial_load_stages_and_applies_client_reload_listeners() {
                 None,
                 &game.options.resources,
                 &game.settings,
-                std::time::Instant::now(),
+                web_time::Instant::now(),
                 false,
                 crate::game::execution_role::ExecutionRole::Client,
                 &Progress::new(),
@@ -752,8 +752,8 @@ fn resolved_ui_resources_do_not_restore_a_filtered_panorama_face() {
     let scratch = Scratch(std::env::temp_dir().join(format!(
             "horizon-ui-filter-{}-{}",
             std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
+            web_time::SystemTime::now()
+                .duration_since(web_time::UNIX_EPOCH)
                 .unwrap()
                 .as_nanos()
         )));
@@ -898,7 +898,8 @@ fn client_startup_finishes_configs_before_the_first_runtime_callback() {
                 ClientHost, ClientSetupEvent, ClientTickPreEvent, ConfigLoadingEvent, Hooks,
                 HostSide, ModEntry, RegisterConfigsEvent, ScreenOpening, ScreenOpeningEvent,
             };
-            use std::{sync::Mutex, time::Instant};
+            use std::{sync::Mutex};
+            use web_time::Instant;
 
             struct Probe(Arc<Mutex<Vec<String>>>);
             #[mod_api::__subscriptions]

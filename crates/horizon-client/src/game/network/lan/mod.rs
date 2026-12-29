@@ -52,7 +52,8 @@ use horizon_protocol::{
     packets::play::{self, Clientbound as C},
 };
 use horizon_world::block_collision::BlockCollisionRegistry;
-use std::{collections::HashMap, sync::Arc, time::Instant};
+use std::{collections::HashMap, sync::Arc};
+use web_time::Instant;
 
 /// The settings of the open world (WorldOptionsScreen's multiplayer section).
 #[derive(Clone, Copy, Debug)]
@@ -121,7 +122,7 @@ pub(super) struct LanHost {
     pub far: Option<horizon_client::lod_net::Service>,
     /// When the far ring's and far terrain's brakes were last fed the average tick
     /// (`brake_far_work`).
-    pub braked: std::time::Instant,
+    pub braked: web_time::Instant,
     /// Native mods' commands and the level each needs, once asked (game/modding/native_server.rs).
     /// The generation of the session's mod commands the hub was given.
     pub(super) native_commands_sent: Option<u64>,
@@ -171,7 +172,7 @@ impl LanHost {
             events: Default::default(),
             quiet: Default::default(),
             far: None,
-            braked: std::time::Instant::now(),
+            braked: web_time::Instant::now(),
             native_commands_sent: self.native_commands_sent,
             sleep_ignored: Default::default(),
             states: Default::default(),
@@ -1655,7 +1656,7 @@ impl Game<'_> {
         self.lan = Some(LanHost {
             placing: None,
             players_told_left: false,
-            braked: std::time::Instant::now(),
+            braked: web_time::Instant::now(),
             hub,
             settings: LanSettings { port, ..settings },
             play: Default::default(),
@@ -1726,12 +1727,12 @@ impl Game<'_> {
         // The disconnect packets reach the sockets before the stop goes on. A
         // connection tells the hub it left before its thread goes on to the next
         // one, so what the threads hand over is read and dropped meanwhile.
-        let until = std::time::Instant::now() + std::time::Duration::from_millis(100);
+        let until = web_time::Instant::now() + std::time::Duration::from_millis(100);
         loop {
             drop(host.hub.lan.poll());
             let sent =
                 horizon_client::lan::wait_for_disconnects(std::time::Duration::from_millis(1));
-            if sent || std::time::Instant::now() >= until {
+            if sent || web_time::Instant::now() >= until {
                 break;
             }
         }
@@ -4875,7 +4876,7 @@ mod tests {
             None,
             &root,
             &settings,
-            std::time::Instant::now(),
+            web_time::Instant::now(),
             false,
             crate::game::execution_role::ExecutionRole::IntegratedServer,
             &Progress::new(),
@@ -4967,7 +4968,7 @@ mod tests {
             placing: None,
             hub,
             players_told_left: false,
-            braked: std::time::Instant::now(),
+            braked: web_time::Instant::now(),
             settings: super::LanSettings {
                 port: 0,
                 guest_commands: false,
@@ -5455,8 +5456,8 @@ mod tests {
         let root = std::env::temp_dir().join(format!(
             "horizon-lazy-wire-{}-{}",
             std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
+            web_time::SystemTime::now()
+                .duration_since(web_time::UNIX_EPOCH)
                 .unwrap()
                 .as_nanos()
         ));
@@ -8193,7 +8194,7 @@ mod merchant_packet_tests {
                 placing: None,
                 hub,
                 players_told_left: false,
-                braked: std::time::Instant::now(),
+                braked: web_time::Instant::now(),
                 settings: super::LanSettings {
                     port: 0,
                     guest_commands: false,

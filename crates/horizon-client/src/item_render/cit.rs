@@ -391,7 +391,8 @@ mod tests {
 
     /// A stick, a bow's frames and a potion; with `cit`, rules over them.
     fn root(name: &str, cit: bool) -> PathBuf {
-        let root = std::env::temp_dir().join(format!("horizon-cit-{name}-{}", std::process::id()));
+        let root =
+            horizon_files::temp_dir().join(format!("horizon-cit-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         let write = |rel: &str, text: &str| {
             let path = root.join(rel);

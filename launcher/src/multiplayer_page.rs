@@ -112,6 +112,7 @@ impl Launcher {
             &self.links.official_server,
             &self.links.official_server_previous,
         );
+        let _ = server_list::add_nulls_world(&home);
         let read = self.multiplayer.reads.ask();
         let task = cx.background_executor().spawn(async move {
             server_list::List::load(&home)

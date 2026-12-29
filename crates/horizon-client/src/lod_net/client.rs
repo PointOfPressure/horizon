@@ -15,8 +15,9 @@ use std::{
         atomic::{AtomicUsize, Ordering},
         mpsc,
     },
-    time::{Duration, Instant},
+    time::Duration,
 };
+use web_time::Instant;
 
 /// How long a client waits for a tile before asking again.
 const TIMEOUT: Duration = Duration::from_secs(30);
@@ -618,7 +619,7 @@ mod tests {
                     inbox.deliver(refusal(id));
                     return;
                 }
-                std::thread::sleep(Duration::from_millis(1));
+                horizon_threads::sleep(Duration::from_millis(1));
             }
         });
         // No columns, not 256 empty ones: Lod doesn't keep it.

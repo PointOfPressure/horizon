@@ -9,7 +9,8 @@
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Sender};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 use horizon_bench::compare::Ab;
 use horizon_bench::{App, Frames, Kind, Report};
@@ -391,7 +392,7 @@ fn run(control: &Control, setup: Setup) -> Result<PathBuf, String> {
             &[median as f64 / f64::from(1 << 20)],
         );
     }
-    if let Ok(meta) = std::env::current_exe().and_then(std::fs::metadata) {
+    if let Ok(meta) = std::env::current_exe().and_then(horizon_files::metadata) {
         report.metric("game.binary_bytes", &[meta.len() as f64]);
     }
     if !matches!(scenario, Scenario::Autotune { .. }) {
@@ -452,7 +453,7 @@ fn measure(
                 control.call("time 6000")?;
                 load_scene(control, name, start, end, pitch, report)?;
                 if !time_passes(control, name, report)? {
-                    thread::sleep(SETTLE);
+                    horizon_threads::sleep(SETTLE);
                 }
                 let frames = fly(control, name, start, end, FLIGHT_SECONDS, pitch, steady)?;
                 fps_metrics(report, name, std::slice::from_ref(&frames));
@@ -709,7 +710,7 @@ fn ab_blocks(
                 ("ab.a", switch.a)
             };
             control.call(&format!("{} {value}", switch.word))?;
-            thread::sleep(plan.warmup);
+            horizon_threads::sleep(plan.warmup);
             let held = control.call(&format!("bench {BLOCK_SECONDS} raw"))?;
             blocks.push(frames_of(&held, phase, 2 * pair + n)?);
         }
@@ -792,7 +793,7 @@ fn poll(
         if ready(&status) {
             return Ok(status);
         }
-        thread::sleep(Duration::from_millis(50));
+        horizon_threads::sleep(Duration::from_millis(50));
     }
     Err(format!("not ready after {} s", limit.as_secs()))
 }
@@ -848,7 +849,7 @@ fn wait_loaded_with(
                     && now - began > Duration::from_secs(5));
             if min_chunks > 0 && (!moved || resident < min_chunks) {
                 (last, changed, previous, meshing) = (None, now, None, now);
-                thread::sleep(Duration::from_millis(50));
+                horizon_threads::sleep(Duration::from_millis(50));
                 continue;
             }
             if last != Some(counts) {
@@ -877,7 +878,7 @@ fn wait_loaded_with(
                 return Ok(changed.max(meshing));
             }
         }
-        thread::sleep(Duration::from_millis(50));
+        horizon_threads::sleep(Duration::from_millis(50));
     }
     Err(format!("not loaded after {} s", LOAD_LIMIT.as_secs()))
 }
@@ -1429,19 +1430,19 @@ mod tests {
 
     #[test]
     fn only_replaces_its_own_world() {
-        let dir =
-            std::env::temp_dir().join(format!("horizon-benchmark-test-{}", std::process::id()));
+        let dir = horizon_files::temp_dir()
+            .join(format!("horizon-benchmark-test-{}", std::process::id()));
         let world = dir.join("saves").join(WORLD);
-        std::fs::create_dir_all(&world).unwrap();
+        horizon_files::create_dir_all(&world).unwrap();
         assert!(
             replace_world(&dir).is_err(),
             "a player's world of that name stays"
         );
-        assert!(world.exists());
-        std::fs::write(world.join(MARKER), "").unwrap();
+        assert!(horizon_files::exists(&world));
+        horizon_files::write(world.join(MARKER), "").unwrap();
         replace_world(&dir).unwrap();
-        assert!(!world.exists());
+        assert!(!horizon_files::exists(&world));
         replace_world(&dir).unwrap();
-        std::fs::remove_dir_all(dir).unwrap();
+        horizon_files::remove_dir_all(dir).unwrap();
     }
 }

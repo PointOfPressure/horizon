@@ -504,10 +504,10 @@ pub struct NativeFrame {
     pub(super) lens: Mat4,
     /// A pack with kept resources: their epochs (`NativePack::carry` moves them on).
     pub(super) epochs: Option<kept::Epochs>,
-    start: std::time::Instant,
+    start: web_time::Instant,
     frames: u32,
     /// `frame.wetness`, and when it was last written.
-    wetness: (f32, Option<std::time::Instant>),
+    wetness: (f32, Option<web_time::Instant>),
     /// Whether the world's frame holds linear light for the pack (`[frame] blend = "linear"`),
     /// the decoding copy and the mirror it decoded (`linear_mirror`).
     pub linear: bool,
@@ -845,7 +845,7 @@ impl NativeFrame {
             jitter: [0.0; 2],
             lens: Mat4::IDENTITY,
             epochs: None,
-            start: std::time::Instant::now(),
+            start: web_time::Instant::now(),
             frames: 0,
             wetness: (0.0, None),
         })
@@ -1259,7 +1259,7 @@ impl NativeFrame {
         // eased values sit at their targets.
         // A scripted clock (`PackInputs::frame_timing`) comes first, and eased values
         // move by its delta.
-        let now = std::time::Instant::now();
+        let now = web_time::Instant::now();
         let timing = frame.pack.frame_timing;
         // Seconds, frame index, and the seconds eased values move by when not the
         // measured ones.
@@ -1384,19 +1384,19 @@ impl NativeFrame {
         self.frame_gap = 0.0;
         self.frames = 0;
         self.wetness = (0.0, None);
-        self.start = std::time::Instant::now();
+        self.start = web_time::Instant::now();
     }
 }
 
 /// A frame's view-projection, camera, time and `frame.jitter`, kept for the next one.
-type LastFrame = ([[f32; 4]; 4], glam::DVec3, std::time::Instant, [f32; 2]);
+type LastFrame = ([[f32; 4]; 4], glam::DVec3, web_time::Instant, [f32; 2]);
 
 /// `last` where it carries over into a frame drawn at `now`: always under a scripted clock,
 /// else when it was drawn less than `gap_limit` seconds before (`pause_gap`). Without it the
 /// frame's `previous_view_projection` is its own and `previous_jitter` zero, as after a reset.
 fn carried(
     last: Option<LastFrame>,
-    now: std::time::Instant,
+    now: web_time::Instant,
     scripted: bool,
     gap_limit: f32,
 ) -> Option<LastFrame> {
@@ -3399,7 +3399,7 @@ file = "selection.wgsl"
     /// `previous_view_projection` is, and zero after a gap or a reset (`last` is `None`).
     #[test]
     fn the_previous_jitter_is_last_frame_s_unless_a_gap_or_reset_came_between() {
-        let now = std::time::Instant::now();
+        let now = web_time::Instant::now();
         let jitter = [0.25, -0.125];
         let drawn = |ago: f32| {
             let time = now - std::time::Duration::from_secs_f32(ago);

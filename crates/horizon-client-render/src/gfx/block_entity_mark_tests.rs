@@ -1,5 +1,5 @@
 use super::*;
-use std::time::Instant;
+use web_time::Instant;
 
 fn or_scan(blocks: &[([i32; 3], u32)], marks: &[u8]) -> u8 {
     blocks.iter().fold(0u8, |all, (_, state)| {

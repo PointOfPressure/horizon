@@ -7,6 +7,7 @@
 //! series). [`OFFICIAL_ADDRESS`] is the official server's built-in address for both; the launcher
 //! takes the current one from `launcher/links.json`.
 use std::time::Duration;
+use web_time::Instant;
 
 use horizon_platform::protocol::server_status;
 pub use horizon_platform::protocol::server_status::{

@@ -106,7 +106,7 @@ pub(super) fn bind(
         }
         for ns in crate::json_folder::namespaces(&root.join("data")) {
             let dir = root.join("data").join(&ns).join(kind);
-            if !dir.is_dir() {
+            if !horizon_files::is_dir(&dir) {
                 continue;
             }
             for (name, _) in crate::json_folder::list(&dir)? {

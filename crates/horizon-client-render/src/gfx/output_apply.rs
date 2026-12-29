@@ -9,7 +9,8 @@ use super::{DisplayReading, DisplayWatch, Renderer, hdr, output};
 use crate::graphics::HdrMode;
 use output::{EffectiveOutput, FrameRequest, OutputCapabilities};
 use std::sync::{Arc, Mutex, PoisonError, mpsc};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 /// What an output's resources are made for: the encoding presented and the frame.
 type Key = (Option<hdr::Output>, output::FrameConfiguration);
@@ -488,8 +489,8 @@ impl Renderer {
                 hdr
             }
         };
-        let memory = pollster::block_on(memory.pop());
-        if let Some(e) = memory.or(pollster::block_on(validation.pop())) {
+        let memory = crate::gfx::scope_error(memory.pop(), "gpu");
+        if let Some(e) = memory.or(crate::gfx::scope_error(validation.pop(), "gpu")) {
             return Err(e.to_string());
         }
         // The metadata the swapchain's configuration sends.
@@ -801,7 +802,7 @@ mod tests {
         let settings = on();
         let (mut caps, mut reading) = window(Some(Pq), Some(true));
         let applied = snapshot(&settings, NO_PACK, caps, reading);
-        let start = std::time::Instant::now();
+        let start = web_time::Instant::now();
         let mut watch = DisplayWatch {
             #[cfg(target_os = "linux")]
             wayland: None,

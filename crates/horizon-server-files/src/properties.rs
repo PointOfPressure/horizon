@@ -261,12 +261,12 @@ impl ServerProperties {
     /// `DedicatedServerProperties.fromFile`; unlike vanilla's `Settings.loadFromFile`,
     /// only a missing file is empty. Do not let callers store defaults over unreadable settings.
     pub fn from_file(path: &std::path::Path, entropy: &mut dyn Entropy) -> Result<Self, String> {
-        let p = match std::fs::read(path) {
+        let p = match horizon_files::read(path) {
             Ok(bytes) => Properties::load_file(&bytes).map_err(|e| e.to_string())?,
             // `read` also returns NotFound for a dangling link; renaming over it would lose it.
             Err(e)
                 if e.kind() == std::io::ErrorKind::NotFound
-                    && std::fs::symlink_metadata(path)
+                    && horizon_files::symlink_metadata(path)
                         .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound) =>
             {
                 Properties::default()
@@ -533,23 +533,31 @@ impl ServerProperties {
     /// its owner's only, as it holds the RCON password and that secret; an existing one keeps its
     /// permissions.
     pub fn store(&self, path: &std::path::Path) -> std::io::Result<()> {
-        let tmp = path.with_extension(format!("properties.{}.tmp", std::process::id()));
-        let mut options = std::fs::OpenOptions::new();
-        options.write(true).create(true).truncate(true);
-        #[cfg(unix)]
-        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-        let written = options.open(&tmp).and_then(|mut file| {
-            std::io::Write::write_all(&mut file, self.stored(now_millis()).as_bytes())?;
-            file.sync_all()?;
-            if let Ok(meta) = std::fs::metadata(path) {
-                std::fs::set_permissions(&tmp, meta.permissions())?;
-            }
-            std::fs::rename(&tmp, path)
-        });
-        if written.is_err() {
-            let _ = std::fs::remove_file(&tmp);
+        // A page's files are in memory: no modes to keep, no half-written file to guard against.
+        #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+        {
+            horizon_files::write(path, self.stored(now_millis()))
         }
-        written
+        #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+        {
+            let tmp = path.with_extension(format!("properties.{}.tmp", std::process::id()));
+            let mut options = std::fs::OpenOptions::new();
+            options.write(true).create(true).truncate(true);
+            #[cfg(unix)]
+            std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+            let written = options.open(&tmp).and_then(|mut file| {
+                std::io::Write::write_all(&mut file, self.stored(now_millis()).as_bytes())?;
+                file.sync_all()?;
+                if let Ok(meta) = std::fs::metadata(path) {
+                    std::fs::set_permissions(&tmp, meta.permissions())?;
+                }
+                std::fs::rename(&tmp, path)
+            });
+            if written.is_err() {
+                let _ = std::fs::remove_file(&tmp);
+            }
+            written
+        }
     }
 
     /// MutableValue.update: change one key and re-read everything (the

@@ -1,11 +1,14 @@
 //! Overlay reuse validated by source topology and filesystem stamps.
 //! Published output is an owned cache artifact; hits do not traverse its tree.
+// A page builds its overlays in memory and keeps no cache.
+#![cfg_attr(all(target_arch = "wasm32", target_os = "unknown"), allow(dead_code))]
 use super::{Pack, Source, build_overlay_uncached};
 use crate::zip::Zip;
+use horizon_files as fs;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::io::Read;
-use std::{collections::BTreeSet, fs, io, path::Path, path::PathBuf};
+use std::{collections::BTreeSet, io, path::Path, path::PathBuf};
 
 // Bump when overlay/merge semantics change. Markers are disposable cache data.
 // Version 4 mirrored every untouched directory file by file on Windows.
@@ -68,7 +71,7 @@ fn field(hash: &mut Sha256, bytes: &[u8]) {
     hash.update(bytes);
 }
 fn content(hash: &mut Sha256, path: &Path) -> io::Result<()> {
-    let mut file = fs::File::open(path)?;
+    let mut file = horizon_files::File::open(path)?;
     hash.update(file.metadata()?.len().to_le_bytes());
     let mut buffer = [0; 64 * 1024];
     loop {
@@ -130,7 +133,7 @@ fn stamp(hash: &mut Sha256, path: &Path, read: bool) -> io::Result<()> {
     Ok(())
 }
 fn entries(path: &Path) -> io::Result<Vec<PathBuf>> {
-    let mut entries = fs::read_dir(path)?
+    let mut entries = horizon_files::read_dir(path)?
         .map(|e| e.map(|e| e.path()))
         .collect::<io::Result<Vec<_>>>()?;
     entries.sort();
@@ -139,7 +142,7 @@ fn entries(path: &Path) -> io::Result<Vec<PathBuf>> {
 fn dependency_signature(path: &Path, directory: bool, vanilla: &Path) -> io::Result<String> {
     let mut hash = Sha256::new();
     let read = !(path.starts_with(vanilla) || absolute(path).is_ok_and(|p| p.starts_with(vanilla)));
-    match fs::metadata(path) {
+    match horizon_files::metadata(path) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => field(&mut hash, b"missing"),
         Err(e) => return Err(e),
         Ok(meta) if directory && meta.is_dir() => {
@@ -194,7 +197,7 @@ fn tree_inner(
             return Ok(());
         }
     }
-    if path.is_dir() {
+    if horizon_files::is_dir(path) {
         let canonical = if pack.is_some() {
             let canonical = fs::canonicalize(path)?;
             if !active.insert(canonical.clone()) {
@@ -296,7 +299,7 @@ fn absolute(path: &Path) -> io::Result<PathBuf> {
     if path.is_absolute() {
         Ok(path.into())
     } else {
-        std::env::current_dir().map(|cwd| cwd.join(path))
+        horizon_files::current_dir().map(|cwd| cwd.join(path))
     }
 }
 
@@ -338,7 +341,7 @@ pub(super) fn hold(out: &Path) -> io::Result<()> {
         }
     };
     // Only the order of the prune depends on it: a filesystem without the time loses nothing.
-    let _ = held[at].1.set_modified(std::time::SystemTime::now());
+    let _ = held[at].1.set_modified(web_time::SystemTime::now());
     Ok(())
 }
 
@@ -348,21 +351,21 @@ pub(super) fn prune(cache: &Path) {
     let Ok(entries) = fs::read_dir(cache) else {
         return;
     };
-    let mut overlays: Vec<(std::time::SystemTime, PathBuf)> = entries
+    let mut overlays: Vec<(web_time::SystemTime, PathBuf)> = entries
         .flatten()
         .map(|e| e.path())
         .filter(|p| {
             p.file_name()
                 .and_then(|n| n.to_str())
                 .is_some_and(|n| n.len() == 16 && n.bytes().all(|b| b.is_ascii_hexdigit()))
-                && p.is_dir()
+                && horizon_files::is_dir(&p)
         })
         .map(|p| {
             // An overlay built before use files existed goes by its marker or its folder.
             let used = [use_path(&p), marker_path(&p), p.clone()]
                 .iter()
                 .find_map(|f| fs::metadata(f).and_then(|m| m.modified()).ok())
-                .unwrap_or(std::time::UNIX_EPOCH);
+                .unwrap_or(web_time::UNIX_EPOCH);
             (used, p)
         })
         .collect();
@@ -422,7 +425,7 @@ pub(super) fn build(vanilla: &Path, packs: &[Pack], out: &Path) -> io::Result<()
     let marker_path = marker_path(out);
     let signature = pack_signature(packs);
     if let Ok(signature) = &signature
-        && let Ok(bytes) = fs::read(&marker_path)
+        && let Ok(bytes) = horizon_files::read(&marker_path)
         && let Ok(mut marker) = serde_json::from_slice::<Marker>(&bytes)
         && marker.version == VERSION
         && marker.vanilla == vanilla_key
@@ -431,7 +434,7 @@ pub(super) fn build(vanilla: &Path, packs: &[Pack], out: &Path) -> io::Result<()
             marker.dependencies.vanilla = vanilla_key.clone();
             marker.dependencies.valid()
         }
-        && out.is_dir()
+        && horizon_files::is_dir(out)
     {
         return Ok(());
     }
@@ -480,7 +483,7 @@ mod tests {
     fn prune_keeps_the_most_recently_used_overlays_and_those_in_use() {
         let f = Fixture::new();
         let cache = f.0.join("cache");
-        let now = std::time::SystemTime::now();
+        let now = web_time::SystemTime::now();
         // KEEP + 4 overlays, overlay 0 used last; one more not an overlay.
         let overlays: Vec<PathBuf> = (0..KEEP + 4)
             .map(|i| {
@@ -533,7 +536,7 @@ mod tests {
         f.write("cache/00000000000000ff/assets/a.png", b"x");
         hold(&held).unwrap();
         // Older than KEEP others, and still in use.
-        let old = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
+        let old = web_time::SystemTime::now() - std::time::Duration::from_secs(3600);
         fs::File::options()
             .write(true)
             .open(use_path(&held))
@@ -551,7 +554,7 @@ mod tests {
     impl Fixture {
         fn new() -> Self {
             static NEXT: AtomicUsize = AtomicUsize::new(0);
-            let path = std::env::temp_dir().join(format!(
+            let path = horizon_files::temp_dir().join(format!(
                 "horizon-overlay-cache-{}-{}",
                 std::process::id(),
                 NEXT.fetch_add(1, Ordering::Relaxed)
@@ -574,12 +577,12 @@ mod tests {
             // New bytes each time: NTFS keeps the time of a write that changes nothing.
             let stamp = |n: u32| {
                 fs::write(&probe, n.to_le_bytes()).unwrap();
-                fs::metadata(&probe).unwrap().modified().unwrap()
+                horizon_files::metadata(&probe).unwrap().modified().unwrap()
             };
             let start = stamp(0);
             // A second at most: no clock is that coarse, and a test never hangs on one.
             for n in 1..1000 {
-                std::thread::sleep(std::time::Duration::from_millis(1));
+                horizon_threads::sleep(std::time::Duration::from_millis(1));
                 if stamp(n) != start {
                     break;
                 }
@@ -702,18 +705,21 @@ mod tests {
             let check = || {
                 for name in [blockstate, model, font] {
                     assert_eq!(
-                        fs::read(out.join(name)).unwrap(),
-                        fs::read(vanilla.join(name)).unwrap()
+                        horizon_files::read(out.join(name)).unwrap(),
+                        horizon_files::read(vanilla.join(name)).unwrap()
                     );
                 }
-                assert_eq!(fs::read(out.join(texture)).unwrap(), b"pack texture");
+                assert_eq!(
+                    horizon_files::read(out.join(texture)).unwrap(),
+                    b"pack texture"
+                );
             };
             check();
             // Before #1688, Windows silently omitted untouched directories.
             // A v3 marker still validates because it checks only source files.
             let marker_path = marker_path(&out);
             let mut marker: Marker =
-                serde_json::from_slice(&fs::read(&marker_path).unwrap()).unwrap();
+                serde_json::from_slice(&horizon_files::read(&marker_path).unwrap()).unwrap();
             marker.version = 3;
             for dir in ["blockstates", "models", "textures/font"] {
                 fs::remove_dir_all(out.join("assets/minecraft").join(dir)).unwrap();
@@ -742,26 +748,32 @@ mod tests {
         let out = f.0.join("cached");
         let marker = marker_path(&out);
         // A hit keeps the actual merged file (and marker) in place.
-        let time = fs::metadata(out.join(resource))
+        let time = horizon_files::metadata(out.join(resource))
             .unwrap()
             .modified()
             .unwrap();
-        let marker_time = fs::metadata(&marker).unwrap().modified().unwrap();
+        let marker_time = horizon_files::metadata(&marker)
+            .unwrap()
+            .modified()
+            .unwrap();
         f.rebuild_matches(&[low.clone(), high.clone()]);
         assert_eq!(
-            fs::metadata(out.join(resource))
+            horizon_files::metadata(out.join(resource))
                 .unwrap()
                 .modified()
                 .unwrap(),
             time
         );
         assert_eq!(
-            fs::metadata(&marker).unwrap().modified().unwrap(),
+            horizon_files::metadata(&marker)
+                .unwrap()
+                .modified()
+                .unwrap(),
             marker_time
         );
         // Same-length rewrites cannot hide behind file size or preserved mtime.
         let path = f.0.join(format!("high/{resource}"));
-        let original_time = fs::metadata(&path).unwrap().modified().unwrap();
+        let original_time = horizon_files::metadata(&path).unwrap().modified().unwrap();
         fs::write(&path, br#"{"p":"c"}"#).unwrap();
         // Windows requires a writable handle to restore the timestamp.
         fs::OpenOptions::new()
@@ -792,8 +804,9 @@ mod tests {
         // Published output is trusted; clearing the marker explicitly repairs
         // a cache tree changed outside the builder.
         packs::build_overlay(&f.0.join("vanilla"), std::slice::from_ref(&low), &out).unwrap();
-        assert_eq!(fs::read(out.join(resource)).unwrap(), b"corrupt");
-        let mut old: Marker = serde_json::from_slice(&fs::read(&marker).unwrap()).unwrap();
+        assert_eq!(horizon_files::read(out.join(resource)).unwrap(), b"corrupt");
+        let mut old: Marker =
+            serde_json::from_slice(&horizon_files::read(&marker).unwrap()).unwrap();
         old.version = VERSION - 1;
         fs::write(&marker, serde_json::to_vec(&old).unwrap()).unwrap();
         f.rebuild_matches(std::slice::from_ref(&low));
@@ -811,16 +824,16 @@ mod tests {
             low.filter.clear();
             f.rebuild_matches(std::slice::from_ref(&low));
             // Unrelated vanilla content remains live through the directory symlink.
-            let before = fs::read(&marker).unwrap();
+            let before = horizon_files::read(&marker).unwrap();
             f.write("vanilla/assets/minecraft/textures/untouched/a", b"new live");
             f.write(
                 "vanilla/assets/minecraft/textures/untouched/b",
                 b"added live",
             );
             f.rebuild_matches(std::slice::from_ref(&low));
-            assert_eq!(fs::read(&marker).unwrap(), before);
+            assert_eq!(horizon_files::read(&marker).unwrap(), before);
             assert_eq!(
-                fs::read(out.join("assets/minecraft/textures/untouched/b")).unwrap(),
+                horizon_files::read(out.join("assets/minecraft/textures/untouched/b")).unwrap(),
                 b"added live"
             );
         }
@@ -828,14 +841,14 @@ mod tests {
         // still tolerates it, and does not publish a marker for an incomplete input.
         fs::remove_dir_all(f.0.join("low")).unwrap();
         f.rebuild_matches(&[low]);
-        assert!(!marker.exists());
+        assert!(!horizon_files::exists(&marker));
     }
 
     #[test]
     fn a_large_zip_is_stamped_by_its_directory_and_time() {
         let f = Fixture::new();
         let path = f.0.join("large.zip");
-        let at = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1 << 30);
+        let at = web_time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1 << 30);
         let write = |name: &str, first: u8, modified| {
             let mut body = vec![0u8; 1 << 18];
             body[0] = first;
@@ -886,7 +899,10 @@ mod tests {
         f.rebuild_matches(std::slice::from_ref(&pack));
         f.write("pack.zip", &archive(&files(b"bbb"), false));
         f.rebuild_matches(std::slice::from_ref(&pack));
-        assert_eq!(fs::read(f.0.join("cached").join(name)).unwrap(), b"bbb");
+        assert_eq!(
+            horizon_files::read(f.0.join("cached").join(name)).unwrap(),
+            b"bbb"
+        );
         // A central directory whose second name runs past the archive fails
         // the build (an unreadable entry alone only costs that file). No
         // reusable marker survives.
@@ -902,14 +918,14 @@ mod tests {
         assert!(
             packs::build_overlay(&f.0.join("vanilla"), std::slice::from_ref(&pack), &out).is_err()
         );
-        assert!(!marker_path(&out).exists());
+        assert!(!horizon_files::exists(marker_path(&out)));
         f.write("pack.zip", &archive(&files(b"ddd"), true));
         f.rebuild_matches(std::slice::from_ref(&pack));
         fs::remove_file(f.0.join("pack.zip")).unwrap();
         assert!(
             packs::build_overlay(&f.0.join("vanilla"), std::slice::from_ref(&pack), &out).is_err()
         );
-        assert!(!marker_path(&out).exists());
+        assert!(!horizon_files::exists(marker_path(&out)));
         assert!(
             packs::resource_root(&f.0.join("vanilla"), &[pack], &f.0.join("selection-cache"))
                 .is_err()
@@ -937,7 +953,7 @@ mod tests {
         packs::build_overlay(&vanilla, std::slice::from_ref(&pack), &out).unwrap();
         // A rebuild empties the output first: this file survives a cache hit only.
         fs::write(out.join("kept"), b"").unwrap();
-        let later = std::time::SystemTime::now() + std::time::Duration::from_secs(60);
+        let later = web_time::SystemTime::now() + std::time::Duration::from_secs(60);
         fs::OpenOptions::new()
             .append(true)
             .open(&zip)
@@ -945,7 +961,10 @@ mod tests {
             .set_modified(later)
             .unwrap();
         packs::build_overlay(&vanilla, std::slice::from_ref(&pack), &out).unwrap();
-        assert!(out.join("kept").exists(), "the overlay was rebuilt");
+        assert!(
+            horizon_files::exists(out.join("kept")),
+            "the overlay was rebuilt"
+        );
     }
 
     #[cfg(unix)]
@@ -958,7 +977,7 @@ mod tests {
         fs::create_dir_all(f.0.join("pack/docs")).unwrap();
         std::os::unix::fs::symlink(f.0.join("pack"), f.0.join("pack/docs/back")).unwrap();
         f.rebuild_matches(std::slice::from_ref(&pack));
-        assert!(!marker_path(&f.0.join("cached")).exists());
+        assert!(!horizon_files::exists(marker_path(&f.0.join("cached"))));
     }
 
     #[cfg(unix)]
@@ -972,30 +991,45 @@ mod tests {
         f.rebuild_matches(std::slice::from_ref(&pack));
         let out = f.0.join("cached");
         let marker = marker_path(&out);
-        let before = fs::metadata(&marker).unwrap().modified().unwrap();
+        let before = horizon_files::metadata(&marker)
+            .unwrap()
+            .modified()
+            .unwrap();
         let path = f.0.join("pack").join(name);
-        let original_time = fs::metadata(&path).unwrap().modified().unwrap();
+        let original_time = horizon_files::metadata(&path).unwrap().modified().unwrap();
         fs::write(&path, b"bbb").unwrap();
-        fs::File::open(&path)
+        horizon_files::File::open(&path)
             .unwrap()
             .set_times(fs::FileTimes::new().set_modified(original_time))
             .unwrap();
         f.rebuild_matches(std::slice::from_ref(&pack));
-        assert_eq!(fs::read(out.join(name)).unwrap(), b"bbb");
-        assert_eq!(fs::metadata(&marker).unwrap().modified().unwrap(), before);
+        assert_eq!(horizon_files::read(out.join(name)).unwrap(), b"bbb");
+        assert_eq!(
+            horizon_files::metadata(&marker)
+                .unwrap()
+                .modified()
+                .unwrap(),
+            before
+        );
         // Replacing a regular file at the same linked path is also already live.
         f.write("replacement", b"ccc");
         fs::rename(f.0.join("replacement"), &path).unwrap();
         f.rebuild_matches(std::slice::from_ref(&pack));
-        assert_eq!(fs::read(out.join(name)).unwrap(), b"ccc");
-        assert_eq!(fs::metadata(&marker).unwrap().modified().unwrap(), before);
+        assert_eq!(horizon_files::read(out.join(name)).unwrap(), b"ccc");
+        assert_eq!(
+            horizon_files::metadata(&marker)
+                .unwrap()
+                .modified()
+                .unwrap(),
+            before
+        );
         // A changed source symlink identity is fingerprinted. Output is trusted
         // until its marker is cleared explicitly.
         fs::remove_file(&path).unwrap();
         f.write("other", b"ddd");
         std::os::unix::fs::symlink(f.0.join("other"), &path).unwrap();
         f.rebuild_matches(std::slice::from_ref(&pack));
-        assert_eq!(fs::read(out.join(name)).unwrap(), b"ddd");
+        assert_eq!(horizon_files::read(out.join(name)).unwrap(), b"ddd");
         fs::remove_file(out.join(name)).unwrap();
         std::os::unix::fs::symlink(f.0.join("other"), out.join(name)).unwrap();
         fs::remove_file(&marker).unwrap();
@@ -1017,11 +1051,11 @@ mod tests {
             pack.overlays = vec![overlay.into()];
             f.rebuild_matches(std::slice::from_ref(&pack));
             let marker = marker_path(&f.0.join("cached"));
-            assert!(marker.exists());
+            assert!(horizon_files::exists(&marker));
             f.write(&format!("pack/extra/{name}"), br#"{"p":2}"#);
             f.rebuild_matches(std::slice::from_ref(&pack));
             assert_eq!(
-                fs::read(f.0.join("cached").join(name)).unwrap(),
+                horizon_files::read(f.0.join("cached").join(name)).unwrap(),
                 br#"{"p":"2","v":"1"}"#
             );
             f.write(&format!("pack/extra/{name}"), br#"{"p":1}"#);
@@ -1033,11 +1067,11 @@ mod tests {
         ] {
             pack.overlays = vec![overlay];
             f.rebuild_matches(std::slice::from_ref(&pack));
-            assert!(!marker_path(&f.0.join("cached")).exists());
+            assert!(!horizon_files::exists(marker_path(&f.0.join("cached"))));
             f.write(&format!("outside/{name}"), br#"{"p":4}"#);
             f.rebuild_matches(std::slice::from_ref(&pack));
             assert_eq!(
-                fs::read(f.0.join("cached").join(name)).unwrap(),
+                horizon_files::read(f.0.join("cached").join(name)).unwrap(),
                 br#"{"p":"4","v":"1"}"#
             );
             f.write(&format!("outside/{name}"), br#"{"p":3}"#);
@@ -1070,13 +1104,16 @@ mod tests {
         std::os::unix::fs::symlink(f.0.join("vanilla-b"), &vanilla).unwrap();
         std::os::unix::fs::symlink(f.0.join("pack-b"), &source).unwrap();
         let out = f.0.join("cached");
-        assert_eq!(fs::read(out.join("facts.json")).unwrap(), b"b");
+        assert_eq!(horizon_files::read(out.join("facts.json")).unwrap(), b"b");
         assert_eq!(
-            fs::read(out.join("assets/minecraft/textures/a")).unwrap(),
+            horizon_files::read(out.join("assets/minecraft/textures/a")).unwrap(),
             b"b"
         );
         f.rebuild_matches(std::slice::from_ref(&pack));
-        assert_eq!(fs::read(out.join(name)).unwrap(), br#"{"p":"b","v":"b"}"#);
+        assert_eq!(
+            horizon_files::read(out.join(name)).unwrap(),
+            br#"{"p":"b","v":"b"}"#
+        );
     }
 
     #[test]
@@ -1131,9 +1168,9 @@ mod tests {
             } else {
                 br#"{"p":"b","v":"1"}"#
             };
-            assert_eq!(fs::read(out.join(name)).unwrap(), expected);
+            assert_eq!(horizon_files::read(out.join(name)).unwrap(), expected);
         }
-        assert!(lock_path(&out).exists());
+        assert!(horizon_files::exists(lock_path(&out)));
     }
 
     #[cfg(unix)]
@@ -1144,7 +1181,7 @@ mod tests {
         let mut pack = f.dir_pack("pack");
         let name = "assets/minecraft/textures/a";
         f.write(&format!("pack/{name}"), b"pack");
-        let cwd = std::env::current_dir().unwrap();
+        let cwd = horizon_files::current_dir().unwrap();
         let mut relative = PathBuf::new();
         for component in cwd.components() {
             if matches!(component, std::path::Component::Normal(_)) {
@@ -1166,20 +1203,23 @@ mod tests {
         .unwrap();
         for root in [&out, &reference] {
             assert!(fs::read_link(root.join(name)).unwrap().is_absolute());
-            assert_eq!(fs::read(root.join(name)).unwrap(), b"pack");
-            assert_eq!(fs::read(root.join("facts.json")).unwrap(), b"[]");
+            assert_eq!(horizon_files::read(root.join(name)).unwrap(), b"pack");
+            assert_eq!(horizon_files::read(root.join("facts.json")).unwrap(), b"[]");
         }
         packs::build_overlay(&vanilla, &[pack], &out).unwrap();
-        assert_eq!(fs::read(out.join(name)).unwrap(), b"pack");
-        assert_eq!(fs::read(out.join("facts.json")).unwrap(), b"[]");
+        assert_eq!(horizon_files::read(out.join(name)).unwrap(), b"pack");
+        assert_eq!(horizon_files::read(out.join("facts.json")).unwrap(), b"[]");
     }
 
     #[test]
     #[ignore = "requires prepared resources and real pack paths in environment"]
     fn benchmark_real_resource_root() {
-        use std::{hint::black_box, time::Instant};
+        use std::hint::black_box;
+        use web_time::Instant;
         let vanilla = PathBuf::from(std::env::var("HORIZON_OVERLAY_BENCH_VANILLA").unwrap());
-        assert!(vanilla.join("horizon-resources.json").is_file());
+        assert!(horizon_files::is_file(
+            vanilla.join("horizon-resources.json")
+        ));
         let paths: Vec<PathBuf> =
             serde_json::from_str(&std::env::var("HORIZON_OVERLAY_BENCH_PACKS").unwrap()).unwrap();
         // The original resource_root selection/cache-key path, with its original builder.
@@ -1215,7 +1255,7 @@ mod tests {
             let reference = original(&vanilla, selected, &reference_cache);
             let out = packs::resource_root(&vanilla, selected, &cached_cache).unwrap();
             assert_ne!(out, vanilla, "resource_root must not fall back to vanilla");
-            assert!(marker_path(&out).exists());
+            assert!(horizon_files::exists(marker_path(&out)));
             let expected = output_signature(&reference).unwrap();
             assert_eq!(output_signature(&out).unwrap(), expected);
             for _ in 0..2 {
@@ -1273,7 +1313,7 @@ mod tests {
             println!(
                 "real pack={} ZIP={} bytes: original={baseline:.3} ms cold={cold:.3} ms hit={hit:.3} ms speedup={:.2}x saved={:.3} ms cold_overhead={:.2}% (11 medians, 2 warmups)",
                 path.display(),
-                fs::metadata(&path).unwrap().len(),
+                horizon_files::metadata(&path).unwrap().len(),
                 baseline / hit,
                 baseline - hit,
                 (cold / baseline - 1.0) * 100.0

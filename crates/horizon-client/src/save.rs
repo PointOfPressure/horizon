@@ -32,7 +32,7 @@ use far_lod::{SavedFar, SavedLodSampler};
 /// `internals.json` lists it under.
 #[derive(Default)]
 struct LodDecoded {
-    chunks: crate::fast_hash::FxHashMap<(i32, i32), (std::time::Instant, SavedFar)>,
+    chunks: crate::fast_hash::FxHashMap<(i32, i32), (web_time::Instant, SavedFar)>,
     order: std::collections::VecDeque<(i32, i32)>,
 }
 mod far_regions;
@@ -60,11 +60,11 @@ use horizon_core::{
     position::{BlockPos, ChunkPos},
     ticks::{SavedTick, TickPriority, TickTypeId},
 };
+use horizon_files as fs;
 use horizon_mod_runtime::attachments::{ATTACHMENTS_KEY, attachment_compound};
 use horizon_world::worldgen::blending::BlendingData;
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
-    fs,
     path::{Path, PathBuf},
     sync::{
         Arc, Condvar, Mutex, OnceLock,
@@ -400,7 +400,14 @@ pub fn saved_slot(equipment_slot: usize) -> Option<u8> {
 /// `LevelStorageAccess.estimateDiskSpace`: the usable bytes of the disk holding `dir`
 /// (`FileStore.getUsableSpace`), `u64::MAX` when it cannot be asked.
 pub fn estimate_disk_space(dir: &Path) -> u64 {
-    fs4::available_space(dir).unwrap_or(u64::MAX)
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+    return fs4::available_space(dir).unwrap_or(u64::MAX);
+    // The browser's IndexedDB quota is not asked: it cannot be read synchronously.
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    {
+        let _ = dir;
+        u64::MAX
+    }
 }
 /// `LevelStorageAccess.checkForLowDiskSpace`.
 pub fn low_disk_space(dir: &Path) -> bool {
@@ -638,12 +645,12 @@ pub fn migrate_legacy(world: &Path) -> Result<()> {
                 }
                 continue;
             }
-            if src.is_dir() && !dst.exists() {
+            if horizon_files::is_dir(&src) && !horizon_files::exists(&dst) {
                 fs::create_dir_all(&to)?;
                 fs::rename(&src, &dst)?;
             }
         }
-        if !native && !old.is_empty() && from.is_dir() && fs::read_dir(&from)?.next().is_none() {
+        if !native && !old.is_empty() && horizon_files::is_dir(&from) && fs::read_dir(&from)?.next().is_none() {
             let _ = fs::remove_dir(&from);
         }
     }
@@ -3131,8 +3138,8 @@ fn write_region_batch(
         }
         return;
     }
-    let timestamp = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
+    let timestamp = web_time::SystemTime::now()
+        .duration_since(web_time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs() as u32);
     #[cfg(test)]
     let timestamp = (cache.lock().ok())
@@ -3268,6 +3275,14 @@ fn share_out<R: Send>(
             out.push((i, job(i)));
         }
     };
+    // The browser has no helper threads and no working `thread::scope`: this
+    // thread does every index.
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    let mut done: Vec<(usize, R)> = {
+        let _ = (helpers, &mut start);
+        work()
+    };
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
     let mut done: Vec<(usize, R)> = std::thread::scope(|scope| {
         let threads: Vec<_> = (1..helpers)
             .filter(|_| start())
@@ -4101,7 +4116,7 @@ impl SaveDir {
     ) -> Result<()> {
         let path = self.attachments_path();
         let data = attachments.to_nbt();
-        if data.is_empty() && !path.exists() {
+        if data.is_empty() && !horizon_files::exists(&path) {
             return Ok(());
         }
         write_dat(
@@ -4140,7 +4155,7 @@ impl SaveDir {
         let root = dimension_dir(world, dimension);
         let backend = match factory {
             Some(factory) => factory(world, &root, shape)?,
-            None if is_native_world(world) || root.join(NATIVE_STORE).exists() => {
+            None if is_native_world(world) || horizon_files::exists(&root.join(NATIVE_STORE)) => {
                 return Err("This Horizon executable has no native chunk backend".into());
             }
             None => {
@@ -4148,7 +4163,7 @@ impl SaveDir {
                 None
             }
         };
-        if backend.is_some() && root.join(NATIVE_STORE).is_dir() && is_native_world(world) {
+        if backend.is_some() && horizon_files::is_dir(&root.join(NATIVE_STORE)) && is_native_world(world) {
             finish_native_creation(world)?;
         }
         if backend.is_none() {
@@ -4306,7 +4321,7 @@ impl SaveDir {
     ) -> Result<()> {
         if forced.is_empty()
             && portal.is_empty()
-            && !saved_data_path(&self.root, "chunk_tickets").exists()
+            && !horizon_files::exists(saved_data_path(&self.root, "chunk_tickets"))
         {
             return Ok(());
         }
@@ -4493,7 +4508,7 @@ impl SaveDir {
             list.extend_from_slice(inactive);
         }
         // An empty list replaces a lone `_old` file too, or its tickets would come back.
-        if list.is_empty() && !path.exists() && !path.with_extension("dat_old").exists() {
+        if list.is_empty() && !horizon_files::exists(&path) && !horizon_files::exists(&path.with_extension("dat_old")) {
             return Ok(());
         }
         // Staged first: tickets that can't be written leave the saved file in place.
@@ -5344,7 +5359,7 @@ impl SaveDir {
             .map(|(_, record)| !matches!(record, Record::Delete));
         match pending {
             Some(true) => {
-                let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+                let now = web_time::SystemTime::now().duration_since(web_time::UNIX_EPOCH);
                 return now.ok().map(|d| d.as_secs() as i64);
             }
             Some(false) => return None,
@@ -5408,7 +5423,7 @@ impl SaveDir {
         let base = self.root.join("backups").join("delete_chunks");
         let mut target = base.join(stamp.to_string());
         let mut n = 0;
-        while target.exists() {
+        while horizon_files::exists(&target) {
             n += 1;
             target = base.join(format!("{stamp}-{n}"));
         }
@@ -5740,7 +5755,7 @@ pub fn dedicated_world_needs_creation(world: &Path) -> Result<bool> {
     {
         return Err(format!("{}: native world metadata is missing", world.display()).into());
     }
-    Ok(!native && !level_dat.exists())
+    Ok(!native && !horizon_files::exists(&level_dat))
 }
 
 /// In a native world an empty store still counts: it is a dimension opened before its first save.
@@ -6013,7 +6028,7 @@ pub(crate) fn level_dat_version(dir: &Path, old: bool) -> std::result::Result<i3
 /// level.dat_old is a world not made yet, not a broken one.
 pub fn level_data_needs_recovery(world: &Path) -> Option<DatIssue> {
     match level_dat_issue(world, false)? {
-        DatIssue::Missing if !is_native_world(world) && !world.join("level.dat_old").exists() => {
+        DatIssue::Missing if !is_native_world(world) && !horizon_files::exists(world.join("level.dat_old")) => {
             None
         }
         DatIssue::Unreadable(reason) if !is_native_world(world) => {
@@ -6038,11 +6053,11 @@ pub fn restore_level_data_from_old(dir: &Path) -> bool {
     }
     let (current, latest) = (dir.join("level.dat"), dir.join("level.dat_old"));
     let backup = dir.join(format!("level.dat_corrupted_{}", backup_stamp()));
-    if current.exists() && fs::rename(&current, &backup).is_err() {
+    if horizon_files::exists(&current) && fs::rename(&current, &backup).is_err() {
         return false;
     }
     if fs::rename(&latest, &current).is_err() {
-        if backup.exists() {
+        if horizon_files::exists(&backup) {
             let _ = fs::rename(&backup, &current);
         }
         return false;
@@ -6074,7 +6089,7 @@ pub fn set_aside_player_json(path: &Path) -> std::io::Result<PathBuf> {
 pub fn fall_back_to_level_dat_old(world: &Path) -> bool {
     !has_conversion_journal(world)
         && level_dat_issue(world, false).is_some()
-        && world.join("level.dat_old").exists()
+        && horizon_files::exists(&world.join("level.dat_old"))
         && level_dat_issue(world, true).is_none()
         && restore_level_data_from_old(world)
 }
@@ -6094,7 +6109,7 @@ fn restore_level_dat(dir: &Path) {
     if read_dat(&path).is_some() {
         return;
     }
-    if path.exists() {
+    if horizon_files::exists(&path) {
         let _ = fs::rename(
             &path,
             dir.join(format!("level.dat_corrupted_{}", backup_stamp())),
@@ -6274,8 +6289,8 @@ fn own_staging(path: &Path) -> std::io::Result<PathBuf> {
     static CLEANED: std::sync::Mutex<std::collections::BTreeSet<PathBuf>> =
         std::sync::Mutex::new(std::collections::BTreeSet::new());
     static START: std::sync::LazyLock<u128> = std::sync::LazyLock::new(|| {
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
+        web_time::SystemTime::now()
+            .duration_since(web_time::UNIX_EPOCH)
             .map_or(0, |since| since.as_nanos())
     });
     let dir = path
@@ -6825,7 +6840,7 @@ fn stage_dat_bytes_at(temporary: &Path, bytes: &[u8], durable: bool) -> Result<(
 /// tickets of an older `_old`.
 fn replace_unreadable(bad: &Path, why: &str, path: &Path, temporary: &Path) -> Result<()> {
     // Only a file can be a damaged save; anything else at its name is left alone.
-    if !bad.is_file() {
+    if !horizon_files::is_file(&bad) {
         return Err(format!("{}: {why}; it is not a file", bad.display()).into());
     }
     let aside = unused_corrupt_name(bad)?;
@@ -6858,7 +6873,7 @@ fn put_in_place(path: &Path, temporary: &Path, allow: impl FnOnce() -> bool) -> 
     if !allow() {
         return Ok(false);
     }
-    if path.exists() {
+    if horizon_files::exists(&path) {
         let file = path
             .file_name()
             .and_then(|n| n.to_str())
@@ -6962,10 +6977,16 @@ pub use horizon_client_core::uuid::{uuid_from_text, uuid_text};
 pub fn random_uuid() -> [i32; 4] {
     static NEXT: OnceLock<AtomicU64> = OnceLock::new();
     let next = NEXT.get_or_init(|| {
-        let t = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
+        let t = web_time::SystemTime::now()
+            .duration_since(web_time::UNIX_EPOCH)
             .map_or(0, |d| d.as_nanos() as u64);
-        AtomicU64::new(t ^ (std::process::id() as u64).rotate_left(32))
+        // The browser has no process id; its one page seeds from the clock
+        // and this crate's address, enough to tell this run's uuids apart.
+        #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+        let pid = (&NEXT as *const _ as u64).rotate_left(32);
+        #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+        let pid = (std::process::id() as u64).rotate_left(32);
+        AtomicU64::new(t ^ pid)
     });
     // SplitMix64: distinct steps give distinct outputs.
     let split = || {
@@ -8369,8 +8390,8 @@ impl Level {
             "locked",
             Tag::Byte(i8::from(self.difficulty_locked)),
         );
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
+        let now = web_time::SystemTime::now()
+            .duration_since(web_time::UNIX_EPOCH)
             .map_or(0, |d| d.as_millis() as i64);
         for (key, value) in [
             ("DataVersion", Tag::Int(WORLD_DATA_VERSION)),
@@ -8481,7 +8502,7 @@ impl Level {
         if legacy || !has_valid_gen {
             self.write_world_gen_snapshot(dir)?;
         }
-        if !saved_data_path(dir, "game_rules").exists() || !self.game_rules.is_empty() {
+        if !horizon_files::exists(saved_data_path(dir, "game_rules")) || !self.game_rules.is_empty() {
             // Preserve other namespaces even when their mod is not currently loaded.
             let mut rules = match read_saved_data(dir, "game_rules") {
                 Some(Tag::Compound(entries)) => Tag::Compound(

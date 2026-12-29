@@ -1087,7 +1087,7 @@ mod tests {
     fn benchmark_lava_flood() {
         use crate::level::tests::{Fixture, World};
         use serde_json::json;
-        use std::time::Instant;
+        use web_time::Instant;
 
         const TICKS: usize = 240;
         const RANDOM_TICKS_PER_TICK: usize = 8;

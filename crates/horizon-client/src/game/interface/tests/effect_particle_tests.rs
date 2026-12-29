@@ -10,7 +10,7 @@ use horizon_client::effects::EffectInstance;
 use horizon_client::motion::PlayerMotion;
 use horizon_client::particles::{ParticleOptions, ParticleType};
 use std::path::PathBuf;
-use std::time::Instant;
+use web_time::Instant;
 
 /// The particle type an effect shows, or a panic naming the effect.
 fn ty(effect: &str, ambient: bool) -> ParticleType {

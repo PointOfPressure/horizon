@@ -11,13 +11,15 @@ use horizon_client::controller_ui::Device;
 use horizon_client::gamepad::{self, Button, GlyphStyle, PadState, Rumble, TriggerFeel};
 use horizon_dualsense::xbox;
 use serde_json::{Value, json};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 mod face_buttons;
 mod grips;
 mod hid_layout;
 mod joycon_pair;
 mod sdl_row;
+#[cfg_attr(all(target_arch = "wasm32", target_os = "unknown"), path = "hardware/steam_sdl_web.rs")]
 mod steam_sdl;
 mod trigger_effects;
 mod triggers;

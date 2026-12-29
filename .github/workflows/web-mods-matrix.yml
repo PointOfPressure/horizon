@@ -1,0 +1,75 @@
+name: web mods matrix
+# Which of horizon-mods-lib's mods apply to this Horizon source? Each is packed as a .hnmod and applied alone with
+# horizon-mixins to a copy of the source (tools/web_native_matrix.py); nothing is compiled. The table is in the
+# job summary and printed in the log. Run it by hand, or it runs when the script or this file changes on a
+# claude/ branch (run 6: bettergrassify rebuilt on the lighting step and Mesher::quad).
+on:
+  workflow_dispatch:
+    inputs:
+      only:
+        description: Comma-separated mod folder names to try (empty = all)
+        required: false
+        type: string
+  push:
+    branches: ['claude/**']
+    paths:
+      - 'tools/web_native_matrix.py'
+      - 'tools/web_native_build.py'
+      - 'web-mods/**'
+      - '.github/workflows/web-mods-matrix.yml'
+permissions:
+  contents: read
+env:
+  MIXINS_REV: 4b21053b491513f3991272cca1898e39889de06c
+  WASM_BINDGEN: 0.2.130
+jobs:
+  matrix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: The mods (pxdns/horizon-mods-lib, public)
+        uses: actions/checkout@v4
+        with:
+          repository: pxdns/horizon-mods-lib
+          ref: claude/update-for-new-horizon
+          path: mods-lib
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Restore the tools
+        id: tools
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/bin/horizon-mixins
+            ~/.cargo/bin/wasm-bindgen
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: web-native-tools-${{ env.MIXINS_REV }}-${{ env.WASM_BINDGEN }}
+      - name: Install horizon-mixins
+        run: command -v horizon-mixins >/dev/null || cargo install --locked --git https://github.com/horizon-rust/horizon-mixins --rev "$MIXINS_REV" horizon-mixins-cli
+      - name: Keep the tools
+        if: steps.tools.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.cargo/bin/horizon-mixins
+            ~/.cargo/bin/wasm-bindgen
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: web-native-tools-${{ env.MIXINS_REV }}-${{ env.WASM_BINDGEN }}
+      - name: Apply every mod alone
+        env:
+          ONLY: ${{ inputs.only }}
+        run: python3 tools/web_native_matrix.py --lib mods-lib --out .local/matrix --only "$ONLY" --hnmod web-mods/templates/example_mod.hnmod
+      - name: Keep the table
+        if: always()
+        uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: web-mods-matrix
+          path: .local/matrix/matrix.*

@@ -25,8 +25,9 @@ use std::{
         mpsc::{Receiver, Sender, channel},
     },
     thread::JoinHandle,
-    time::{Duration, Instant},
+    time::Duration,
 };
+use web_time::Instant;
 
 /// Wrong short codes tried at the relay before the host retires it.
 pub const MAX_WRONG: u32 = 5;
@@ -387,7 +388,7 @@ fn share(shared: Arc<Shared>, port: u16) {
     };
     // Renew the router mapping at half-lease until stopped.
     while !shared.stopped() {
-        std::thread::sleep(Duration::from_millis(100));
+        horizon_threads::sleep(Duration::from_millis(100));
         // Renewed without the lock: the router may be slow, and stop() waits for this thread
         // anyway before it releases the mapping, so it is always back by then.
         let due = shared
@@ -461,7 +462,7 @@ fn route_inbound(listeners: Vec<TcpListener>, shared: Arc<Shared>) {
                 });
         }
         if idle {
-            std::thread::sleep(Duration::from_millis(20));
+            horizon_threads::sleep(Duration::from_millis(20));
         }
     }
 }
@@ -637,7 +638,7 @@ fn run_relay(shared: Arc<Shared>, relay: String) {
                 shared.publish(None);
                 let until = Instant::now() + backoff;
                 while Instant::now() < until && !shared.stopped() {
-                    std::thread::sleep(Duration::from_millis(50));
+                    horizon_threads::sleep(Duration::from_millis(50));
                 }
                 backoff = (backoff * 2).min(Duration::from_secs(30));
             }

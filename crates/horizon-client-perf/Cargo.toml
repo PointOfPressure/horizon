@@ -7,8 +7,8 @@ rust-version.workspace = true
 description = "Performance captures, network transfer, overlay, profiler pie chart, and server health recording below horizon-client-lib"
 
 [dependencies]
-# `disk_mb` in server_perf/system.rs: usable disk space, without unsafe code on Windows.
-fs4 = { version = "1.1.0", default-features = false, features = ["sync"] }
+horizon-files = { path = "../horizon-files" }
+web-time = "1.1.0"
 horizon-bench = { path = "../horizon-bench" }
 horizon-client-core = { path = "../horizon-client-core" }
 horizon-client-render = { path = "../horizon-client-render", default-features = false }
@@ -20,6 +20,10 @@ log = "0.4"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1.0.151", features = ["raw_value"] }
 tempfile = "3"
+
+[target.'cfg(not(all(target_arch = "wasm32", target_os = "unknown")))'.dependencies]
+# `disk_mb` in server_perf/system.rs: usable disk space, without unsafe code on Windows.
+fs4 = { version = "1.1.0", default-features = false, features = ["sync"] }
 
 [dev-dependencies]
 # Reads back the captures the client_perf and server_perf tests write.

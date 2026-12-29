@@ -9,7 +9,8 @@
 use super::{Dim, Game};
 use mod_api::LevelResetError;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 /// The levels every world has, which a reset regenerates.
 const VANILLA: [Dim; 3] = [Dim::Overworld, Dim::Nether, Dim::End];
@@ -203,7 +204,7 @@ impl Game<'_> {
         }
         // What belongs to the old world as a whole.
         let trader = self.world_root.join("data/minecraft/wandering_trader.dat");
-        if let Err(why) = std::fs::remove_file(&trader)
+        if let Err(why) = horizon_files::remove_file(&trader)
             && why.kind() != std::io::ErrorKind::NotFound
         {
             failed.push(format!("wandering_trader.dat: {why}"));
@@ -355,9 +356,9 @@ fn erase_terrain(root: &Path, id: &str) -> std::io::Result<()> {
             check_native_store(&target.path)?;
         }
         super::runtime_levels::ignore_missing(if target.directory {
-            std::fs::remove_dir_all(&target.path)
+            horizon_files::remove_dir_all(&target.path)
         } else {
-            std::fs::remove_file(&target.path)
+            horizon_files::remove_file(&target.path)
         })?;
     }
     Ok(())

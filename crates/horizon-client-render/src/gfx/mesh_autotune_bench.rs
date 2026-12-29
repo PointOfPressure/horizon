@@ -9,7 +9,7 @@
 //!    scene spanning near/mid/far terrain bands at up to 1080p, alternating which of the
 //!    two goes first, at steady boost clocks.
 
-use std::time::Instant;
+use web_time::Instant;
 
 use super::{BenchmarkReport, CALIBRATION_TIMEOUT, CandidateTiming, MeshTuneConfig};
 

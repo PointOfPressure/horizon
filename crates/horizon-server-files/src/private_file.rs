@@ -29,9 +29,9 @@ pub fn write_private(path: &Path, text: impl AsRef<[u8]>) -> io::Result<()> {
     let mut file = options.open(&tmp)?;
     let written = file.write_all(text.as_ref()).and_then(|()| file.sync_all());
     drop(file);
-    let result = written.and_then(|()| std::fs::rename(&tmp, path));
+    let result = written.and_then(|()| horizon_files::rename(&tmp, path));
     if result.is_err() {
-        let _ = std::fs::remove_file(&tmp);
+        let _ = horizon_files::remove_file(&tmp);
     }
     result
 }

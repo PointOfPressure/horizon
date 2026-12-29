@@ -10,6 +10,7 @@ use crate::resource_source::stays_inside;
 use crate::text::Style;
 use crate::text::Text;
 pub use horizon_client_core::pattern;
+use horizon_files as fs;
 #[cfg(windows)]
 use horizon_threads::junction;
 pub use import::{DropOutcome, import_dropped};
@@ -17,7 +18,7 @@ pub use leaf_overrides::packs_override_leaves;
 use pattern::Pattern;
 use std::{
     collections::{BTreeMap, BTreeSet},
-    fs, io,
+    io,
     path::{Path, PathBuf},
 };
 
@@ -797,7 +798,7 @@ pub fn discover(resources: &Path, packs_dir: &Path) -> Vec<Pack> {
         ("high_contrast", "resourcePack.high_contrast.name"),
     ] {
         let z = resources.join(format!("assets/minecraft/resourcepacks/{id}.zip"));
-        if z.exists()
+        if horizon_files::exists(&z)
             && let Some(p) = pack(id.into(), Text::translate(key, &[]), Source::Zip(z))
         {
             out.push(p);
@@ -817,7 +818,7 @@ pub(crate) fn folder_with(
     format: (i64, i64),
     validator: &DirectoryValidator,
 ) -> Vec<Pack> {
-    let mut user: Vec<Pack> = fs::read_dir(dir)
+    let mut user: Vec<Pack> = horizon_files::read_dir(dir)
         .into_iter()
         .flatten()
         .flatten()
@@ -834,7 +835,7 @@ pub(crate) fn folder_with(
                     return None;
                 }
             };
-            let source = if path.is_dir() {
+            let source = if horizon_files::is_dir(&path) {
                 Source::Dir(path)
             } else if path
                 .extension()
@@ -916,7 +917,7 @@ impl DirectoryValidator {
     /// working directory, as for `options.txt`.
     pub fn game() -> Self {
         Self::parse(
-            &std::env::current_dir()
+            &horizon_files::current_dir()
                 .unwrap_or_default()
                 .join(ALLOWED_SYMLINKS_CONFIG_NAME),
         )
@@ -974,6 +975,10 @@ pub(crate) fn validated_entry(
     validator: &DirectoryValidator,
     issues: &mut Vec<(PathBuf, PathBuf)>,
 ) -> io::Result<Option<(PathBuf, fs::FileType)>> {
+    // A page's files are its own and have no links.
+    if cfg!(target_arch = "wasm32") {
+        return Ok(fs::metadata(path).ok().map(|m| (path.to_path_buf(), m.file_type())));
+    }
     let mut kind = match fs::symlink_metadata(path) {
         Ok(meta) => meta.file_type(),
         Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(None), // `NoSuchFileException`
@@ -1045,15 +1050,24 @@ fn pack_files(
     }
     Ok(out)
 }
-
+/// A browser has no links: a file is a second name for the same bytes, and a
+/// folder is mirrored file by file (the caller's mirror recurses into it).
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+fn link(target: &Path, at: &Path) -> io::Result<()> {
+    if horizon_files::is_dir(target) {
+        Ok(())
+    } else {
+        horizon_files::link_file(target, at)
+    }
+}
 #[cfg(unix)]
 fn link(target: &Path, at: &Path) -> io::Result<()> {
     // Relative sources are relative to the process, not the overlay directory.
     std::os::unix::fs::symlink(std::path::absolute(target)?, at)
 }
-#[cfg(not(unix))]
+#[cfg(all(not(unix), not(all(target_arch = "wasm32", target_os = "unknown"))))]
 fn link(target: &Path, at: &Path) -> io::Result<()> {
-    if target.is_dir() {
+    if horizon_files::is_dir(target) {
         Ok(())
     } else {
         // The mirror only reads these files, and unix links them: a hardlink gives
@@ -1070,6 +1084,12 @@ fn junction(_: &Path, _: &Path) -> io::Result<()> {
 /// Build `out` as `vanilla` with the packs' files layered on top (packs in
 /// load order, last wins). Untouched directories are links into vanilla.
 pub fn build_overlay(vanilla: &Path, packs: &[Pack], out: &Path) -> io::Result<()> {
+    // A page has no folder to keep the cache in: it builds the overlay in memory each time.
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    {
+        build_overlay_uncached(vanilla, packs, out, &mut cache::Dependencies::default())
+    }
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
     cache::build(vanilla, packs, out)
 }
 
@@ -1374,7 +1394,7 @@ fn build_overlay_uncached(
     out: &Path,
     dependencies: &mut cache::Dependencies,
 ) -> io::Result<()> {
-    if out.exists() {
+    if horizon_files::exists(out) {
         fs::remove_dir_all(out)?;
     }
     fs::create_dir_all(out)?;
@@ -1435,7 +1455,7 @@ fn build_overlay_uncached(
         fs::create_dir_all(&dst)?;
         dependencies.directory(&src);
         let mut names: BTreeSet<String> = BTreeSet::new();
-        if let Ok(entries) = fs::read_dir(&src) {
+        if let Ok(entries) = horizon_files::read_dir(&src) {
             names.extend(
                 entries
                     .flatten()
@@ -1473,7 +1493,7 @@ fn build_overlay_uncached(
                 }
             } else if filters.is_empty()
                 && !touched.contains(&child)
-                && vanilla.join(&child).is_dir()
+                && horizon_files::is_dir(vanilla.join(&child))
                 && junction(&vanilla.join(&child), &out.join(&child)).is_ok()
             {
                 // Linked whole, like the unix symlink: no file in it is visited or copied.
@@ -1482,7 +1502,7 @@ fn build_overlay_uncached(
                 // above), so an untouched one has to be mirrored: skipping it hid textures/font
                 // and the title panorama from the overlay, and a font json that names those
                 // sheets then failed to load (#1688).
-                || (vanilla.join(&child).is_dir() && (cfg!(not(unix)) || !filters.is_empty()))
+                || (horizon_files::is_dir(vanilla.join(&child)) && (cfg!(not(unix)) || !filters.is_empty()))
             {
                 mirror(
                     &child,
@@ -1500,7 +1520,7 @@ fn build_overlay_uncached(
                 // Hidden by a pack's filter.
             } else {
                 #[cfg(not(unix))]
-                if vanilla.join(&child).is_file() {
+                if horizon_files::is_file(vanilla.join(&child)) {
                     dependencies.file(&vanilla.join(&child));
                 }
                 link(&vanilla.join(&child), &out.join(&child))?;
@@ -2474,7 +2494,7 @@ mod tests {
 
     #[test]
     fn mcmeta_with_utf8_bom_is_read() {
-        let dir = std::env::temp_dir().join(format!("horizon-bom-{}", std::process::id()));
+        let dir = horizon_files::temp_dir().join(format!("horizon-bom-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         let mut meta = b"\xEF\xBB\xBF".to_vec();
         meta.extend_from_slice(br#"{"pack":{"description":"d","pack_format":104}}"#);
@@ -2949,8 +2969,8 @@ mod tests {
 
     #[test]
     fn companion_maps_follow_the_winning_colour_or_a_higher_map_only_pack() {
-        let root =
-            std::env::temp_dir().join(format!("horizon-material-owner-{}", std::process::id()));
+        let root = horizon_files::temp_dir()
+            .join(format!("horizon-material-owner-{}", std::process::id()));
         let vanilla = root.join("vanilla");
         let relative = "assets/minecraft/textures/block";
         fs::create_dir_all(vanilla.join(relative)).unwrap();
@@ -2992,20 +3012,26 @@ mod tests {
             fs::read(out.join(relative).join("stone.png")).unwrap(),
             b"colour"
         );
-        assert!(!out.join(relative).join("stone_n.png").exists());
-        assert!(!out.join(relative).join("stone_s.png").exists());
+        assert!(!horizon_files::exists(
+            out.join(relative).join("stone_n.png")
+        ));
+        assert!(!horizon_files::exists(
+            out.join(relative).join("stone_s.png")
+        ));
         build_overlay(&vanilla, &order(&["low", "colour", "maps"]), &out).unwrap();
         assert_eq!(
             fs::read(out.join(relative).join("stone_n.png")).unwrap(),
             b"maps"
         );
-        assert!(!out.join(relative).join("stone_s.png").exists());
+        assert!(!horizon_files::exists(
+            out.join(relative).join("stone_s.png")
+        ));
         fs::remove_dir_all(root).unwrap();
     }
     #[test]
     fn overlay_layers_packs_over_vanilla() {
         // `&` would split an unquoted `cmd /C mklink` line.
-        let base = std::env::temp_dir().join(format!("horizon-packs-&{}", std::process::id()));
+        let base = horizon_files::temp_dir().join(format!("horizon-packs-&{}", std::process::id()));
         let _ = fs::remove_dir_all(&base);
         let vanilla = base.join("vanilla");
         fs::create_dir_all(vanilla.join("assets/minecraft/textures/block")).unwrap();
@@ -3057,21 +3083,21 @@ mod tests {
         let out = base.join("overlay");
         build_overlay(&vanilla, &packs, &out).unwrap();
         assert_eq!(
-            fs::read(out.join("assets/minecraft/textures/block/stone.png")).unwrap(),
+            horizon_files::read(out.join("assets/minecraft/textures/block/stone.png")).unwrap(),
             b"pack"
         );
         assert_eq!(
-            fs::read(out.join("assets/minecraft/textures/block/dirt.png")).unwrap(),
+            horizon_files::read(out.join("assets/minecraft/textures/block/dirt.png")).unwrap(),
             b"vanilla dirt"
         );
         // A pack's language file adds to vanilla's instead of replacing it.
         assert_eq!(
-            fs::read(out.join("assets/minecraft/lang/en_us.json")).unwrap(),
+            horizon_files::read(out.join("assets/minecraft/lang/en_us.json")).unwrap(),
             br#"{"a":"vanilla","b":"pack"}"#
         );
-        assert_eq!(fs::read(out.join("facts.json")).unwrap(), b"[]");
+        assert_eq!(horizon_files::read(out.join("facts.json")).unwrap(), b"[]");
         assert_eq!(
-            fs::read(out.join("assets/minecraft/textures/font/ascii.png")).unwrap(),
+            horizon_files::read(out.join("assets/minecraft/textures/font/ascii.png")).unwrap(),
             b"font"
         );
         // Linked, not mirrored: a junction on Windows, a symlink on unix.
@@ -3174,7 +3200,8 @@ mod tests {
     #[test]
     fn every_file_of_a_big_stack_comes_from_its_top_pack() {
         use std::io::Write as _;
-        let base = std::env::temp_dir().join(format!("horizon-pack-stack-{}", std::process::id()));
+        let base =
+            horizon_files::temp_dir().join(format!("horizon-pack-stack-{}", std::process::id()));
         let _ = fs::remove_dir_all(&base);
         let vanilla = base.join("vanilla");
         // Folders whose names start alike (`item`, `item_extra`, `item2`) and files beside
@@ -3224,7 +3251,7 @@ mod tests {
         fn walk(dir: &Path, root: &Path, out: &mut BTreeMap<String, Vec<u8>>) {
             for entry in fs::read_dir(dir).unwrap().flatten() {
                 let path = entry.path();
-                if path.is_dir() {
+                if horizon_files::is_dir(&path) {
                     walk(&path, root, out);
                 } else {
                     let name = path.strip_prefix(root).unwrap().to_string_lossy();
@@ -3305,7 +3332,8 @@ mod tests {
     #[test]
     fn zip_entries_never_leave_the_overlay() {
         use std::io::Write as _;
-        let base = std::env::temp_dir().join(format!("horizon-pack-escape-{}", std::process::id()));
+        let base =
+            horizon_files::temp_dir().join(format!("horizon-pack-escape-{}", std::process::id()));
         let _ = fs::remove_dir_all(&base);
         let vanilla = base.join("vanilla");
         fs::create_dir_all(vanilla.join("assets/minecraft/textures/block")).unwrap();
@@ -3348,14 +3376,18 @@ mod tests {
             "work/escaped_lang.json",
             "work/escaped_backslash.txt",
         ] {
-            assert!(!base.join(escaped).exists(), "{escaped} was written");
+            assert!(
+                !horizon_files::exists(base.join(escaped)),
+                "{escaped} was written"
+            );
         }
         let _ = fs::remove_dir_all(base);
     }
     #[test]
     fn built_in_and_folder_packs_give_their_pack_png() {
         use std::io::Write as _;
-        let base = std::env::temp_dir().join(format!("horizon-pack-icons-{}", std::process::id()));
+        let base =
+            horizon_files::temp_dir().join(format!("horizon-pack-icons-{}", std::process::id()));
         let _ = fs::remove_dir_all(&base);
         let meta = br#"{"pack":{"description":"d","pack_format":104}}"#;
         let built_in = base.join("vanilla/assets/minecraft/resourcepacks");
@@ -3460,7 +3492,8 @@ mod tests {
             {"formats":104,"directory":"C:"},
             {"formats":104,"directory":"ok_1.21-x"}]}}"#);
         assert_eq!(overlays_of(&meta, &Default::default()), ["ok_1.21-x"]);
-        let base = std::env::temp_dir().join(format!("horizon-packs-ov-{}", std::process::id()));
+        let base =
+            horizon_files::temp_dir().join(format!("horizon-packs-ov-{}", std::process::id()));
         let _ = fs::remove_dir_all(&base);
         let vanilla = base.join("vanilla");
         fs::create_dir_all(vanilla.join("assets/minecraft/textures/block")).unwrap();
@@ -3498,7 +3531,7 @@ mod tests {
         let out = base.join("overlay");
         build_overlay(&vanilla, &packs, &out).unwrap();
         assert_eq!(
-            fs::read(out.join("assets/minecraft/textures/block/stone.png")).unwrap(),
+            horizon_files::read(out.join("assets/minecraft/textures/block/stone.png")).unwrap(),
             b"overlay"
         );
         assert!(

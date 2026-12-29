@@ -8,6 +8,10 @@
 *.class
 *.jfr
 *.hprof
+# Browser resource packages (horizon-prepare web-pack): the player's own game resources.
+*.hwp
+# Single-file pages (web/build-single.py) with the resource package inside.
+voltan*.html
 /decompiled/
 /minecraft/
 /assets/
@@ -39,6 +43,41 @@
 
 # Release-only compiled original exporter bundle.
 /exporters/
+
+# A local test server with its worlds and jars: never committed.
+/Server/
+
+# Logs, temp data and editor/OS leftovers: never committed.
+*.log
+*.log.*
+*.tmp
+*.temp
+*.bak
+*.orig
+*.rej
+*.swp
+*.swo
+*~
+*.pid
+*.lock.tmp
+Thumbs.db
+.DS_Store
+/tmp/
+/temp/
+/latest.log
+/command_history.txt
+/.worktrees/
+/launcher/target/
+node_modules/
+.env
+.env.*
+# Test and tool output (screenshots, JSON reports, workflow artifacts).
+/.agents/
+/test-results/
+/playwright-report/
+*.heapsnapshot
+*.profraw
+*.trace
 # A local build's Microsoft client ID (launcher/build.rs): never committed.
 /launcher/.msa-client-id
 

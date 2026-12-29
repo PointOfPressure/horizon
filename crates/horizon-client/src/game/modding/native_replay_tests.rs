@@ -505,14 +505,14 @@ fn play(game: &mut crate::game::Game<'_>, duration: u32) {
 /// A frame `ms` after the replay's last one.
 fn frame(game: &mut crate::game::Game<'_>, ms: u64) {
     // One time sample: the frame lasts exactly `ms`.
-    let now = std::time::Instant::now();
+    let now = web_time::Instant::now();
     game.replay.last_tick = Some(now - Duration::from_millis(ms));
     game.advance_studio_replay_at(now).unwrap();
 }
 
 /// Frame ends until the accepted open's recording is read and taken up.
 fn finish_opening(game: &mut crate::game::Game<'_>) {
-    let started = std::time::Instant::now();
+    let started = web_time::Instant::now();
     while game.replay.opening.is_some() || game.replay.queued.is_some() {
         assert!(
             started.elapsed() < Duration::from_secs(20),
@@ -661,7 +661,7 @@ fn a_replay_keeps_gameplay_input_off_and_leaves_mods_the_wheel() {
             )
             .unwrap(),
         );
-        game.focus_lost = Some(std::time::Instant::now() - Duration::from_secs(1));
+        game.focus_lost = Some(web_time::Instant::now() - Duration::from_secs(1));
         game.pause_if_inactive();
         assert_eq!(game.screen, crate::game::Screen::Paused, "without a replay");
         game.screen = crate::game::Screen::Playing;
@@ -1451,14 +1451,14 @@ fn save_and_quit_during_a_read_opens_no_replay() {
             Some(&options),
         )
         .unwrap();
-        let deadline = std::time::Instant::now() + Duration::from_secs(60);
+        let deadline = web_time::Instant::now() + Duration::from_secs(60);
         while !game
             .remote
             .as_ref()
             .is_some_and(|r| r.logged_in && r.joined)
         {
             game.poll_remote().unwrap();
-            assert!(std::time::Instant::now() < deadline);
+            assert!(web_time::Instant::now() < deadline);
             std::thread::yield_now();
         }
 
@@ -1468,7 +1468,7 @@ fn save_and_quit_during_a_read_opens_no_replay() {
         while game.pending_save.is_some() || game.integrated.is_some() || game.remote.is_some() {
             game.poll_closing_save().unwrap();
             assert!(
-                std::time::Instant::now() < deadline,
+                web_time::Instant::now() < deadline,
                 "the world never closed"
             );
             std::thread::yield_now();
@@ -2140,7 +2140,7 @@ fn a_session_change_while_reading_fails_immediately_before_read_finishes() {
 
             // Release the worker and wait for it to finish, then poll again to clean up.
             drop(release_tx);
-            let deadline = std::time::Instant::now() + Duration::from_secs(5);
+            let deadline = web_time::Instant::now() + Duration::from_secs(5);
             while game
                 .replay
                 .opening
@@ -2149,7 +2149,7 @@ fn a_session_change_while_reading_fails_immediately_before_read_finishes() {
                 .is_some_and(|t| !t.is_finished())
             {
                 assert!(
-                    std::time::Instant::now() < deadline,
+                    web_time::Instant::now() < deadline,
                     "timed out waiting for cancelled replay reader worker to exit"
                 );
                 std::thread::yield_now();
@@ -2215,14 +2215,14 @@ fn replay_open_fails_when_split_players_are_active() {
             Some(&options),
         )
         .unwrap();
-        let deadline = std::time::Instant::now() + Duration::from_secs(60);
+        let deadline = web_time::Instant::now() + Duration::from_secs(60);
         while !game
             .remote
             .as_ref()
             .is_some_and(|r| r.logged_in && r.joined)
         {
             game.poll_remote().unwrap();
-            assert!(std::time::Instant::now() < deadline);
+            assert!(web_time::Instant::now() < deadline);
             std::thread::yield_now();
         }
         let _split = game
@@ -2236,7 +2236,7 @@ fn replay_open_fails_when_split_players_are_active() {
         game.close_world().unwrap();
         while game.pending_save.is_some() || game.integrated.is_some() || game.remote.is_some() {
             game.poll_closing_save().unwrap();
-            assert!(std::time::Instant::now() < deadline);
+            assert!(web_time::Instant::now() < deadline);
             std::thread::yield_now();
         }
     });
@@ -2267,14 +2267,14 @@ fn opening_from_a_single_player_world_queues_prepared_replay_and_failed_entry_re
             Some(&options),
         )
         .unwrap();
-        let deadline = std::time::Instant::now() + Duration::from_secs(60);
+        let deadline = web_time::Instant::now() + Duration::from_secs(60);
         while !game
             .remote
             .as_ref()
             .is_some_and(|r| r.logged_in && r.joined)
         {
             game.poll_remote().unwrap();
-            assert!(std::time::Instant::now() < deadline);
+            assert!(web_time::Instant::now() < deadline);
             std::thread::yield_now();
         }
 
@@ -2282,7 +2282,7 @@ fn opening_from_a_single_player_world_queues_prepared_replay_and_failed_entry_re
         ids.push(req);
         while game.replay.opening.is_some() && game.pending_entry.is_none() {
             game.native_replay_requests();
-            assert!(std::time::Instant::now() < deadline);
+            assert!(web_time::Instant::now() < deadline);
             std::thread::yield_now();
         }
         assert!(
@@ -2298,7 +2298,7 @@ fn opening_from_a_single_player_world_queues_prepared_replay_and_failed_entry_re
 
         while game.pending_save.is_some() || game.integrated.is_some() || game.remote.is_some() {
             game.poll_closing_save().unwrap();
-            assert!(std::time::Instant::now() < deadline);
+            assert!(web_time::Instant::now() < deadline);
             std::thread::yield_now();
         }
 

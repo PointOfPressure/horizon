@@ -52,9 +52,18 @@ fn is_current(file: &fs::File, name: &Path) -> bool {
     if !fs::symlink_metadata(name).is_ok_and(|m| m.is_file()) {
         return false;
     }
-    let held = file.try_clone().and_then(same_file::Handle::from_file);
-    let named = same_file::Handle::from_path(name);
-    matches!((held, named), (Ok(held), Ok(named)) if held == named)
+    // A page is the only user of its files: the file at the name is the one.
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    {
+        let _ = file;
+        true
+    }
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+    {
+        let held = file.try_clone().and_then(same_file::Handle::from_file);
+        let named = same_file::Handle::from_path(name);
+        matches!((held, named), (Ok(held), Ok(named)) if held == named)
+    }
 }
 
 /// A shared hold on a root's lock file; `None` leaves only the in-process pin.
@@ -106,7 +115,7 @@ fn lock_shared_from(root: &Path, mut opened: Option<fs::File>) -> Option<fs::Fil
                     }
                     Ok(()) => {}
                     // Another game clearing it, or a prune: wait a moment for either.
-                    Err(_) => std::thread::sleep(std::time::Duration::from_millis(10)),
+                    Err(_) => horizon_threads::sleep(std::time::Duration::from_millis(10)),
                 }
             }
             // A name whose deletion is still pending can refuse opens (Windows): retry.
@@ -186,7 +195,7 @@ fn mark_dead(lock: &mut fs::File) {
 pub(super) fn renew_root(path: &Path) {
     if fs::write(used_path(path), b"").is_err() {
         // A cache that could be read but not marked used still works for this process.
-        let renewed = std::time::Instant::now();
+        let renewed = web_time::Instant::now();
         register(path, Box::new(move || renewed.elapsed() <= KEEP_ROOTS));
     }
 }
@@ -216,7 +225,7 @@ pub(super) fn prune_roots(roots: &Path, current: &Path, keep: std::time::Duratio
     let Ok(entries) = fs::read_dir(roots) else {
         return;
     };
-    let old_layout = roots.join(STAMP).exists();
+    let old_layout = horizon_files::exists(roots.join(STAMP));
     // Newest first, so the roots the cap keeps are the most recently built or used. Lock
     // files last, so the locks of roots this prune retires go in the same prune.
     let mut paths: Vec<_> = entries
@@ -242,7 +251,7 @@ pub(super) fn prune_roots(roots: &Path, current: &Path, keep: std::time::Duratio
                 continue;
             }
         };
-        let removed = if doomed.is_dir() {
+        let removed = if horizon_files::is_dir(&doomed) {
             fs::remove_dir_all(&doomed)
         } else {
             fs::remove_file(&doomed)
@@ -413,7 +422,8 @@ mod tests {
     #[test]
     fn an_admitted_prune_cannot_delete_the_root_a_reload_builds() {
         use std::sync::mpsc::channel;
-        use std::time::{Duration, SystemTime};
+        use std::time::Duration;
+        use web_time::SystemTime;
 
         let scratch = tempfile::tempdir().unwrap();
         let base = scratch.path().join("base");
@@ -468,7 +478,8 @@ mod tests {
 
     #[test]
     fn only_the_newest_unretained_roots_outlive_a_prune() {
-        use std::time::{Duration, SystemTime};
+        use std::time::Duration;
+        use web_time::SystemTime;
         let scratch = tempfile::tempdir().unwrap();
         let root = |name: &str, age_s: u64| {
             let dir = scratch.path().join(name);
@@ -517,7 +528,7 @@ mod tests {
             .write(true)
             .open(root.join(STAMP))
             .unwrap()
-            .set_modified(std::time::SystemTime::now() - age)
+            .set_modified(web_time::SystemTime::now() - age)
             .unwrap();
         root
     }
@@ -714,7 +725,7 @@ mod tests {
             .write(true)
             .open(ahead.join(STAMP))
             .unwrap()
-            .set_modified(std::time::SystemTime::now() + std::time::Duration::from_secs(3600))
+            .set_modified(web_time::SystemTime::now() + std::time::Duration::from_secs(3600))
             .unwrap();
         let current = scratch.path().join("00000000000000aa");
         prune_roots(scratch.path(), &current, std::time::Duration::from_secs(60));

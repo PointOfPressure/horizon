@@ -110,13 +110,13 @@ impl RecipeFilters {
 }
 
 fn read_dir(dir: &Path, prefix: &str, out: &mut std::collections::BTreeMap<String, Vec<u8>>) {
-    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+    for entry in horizon_files::read_dir(dir).into_iter().flatten().flatten() {
         let path = entry.path();
         let name = entry.file_name().to_string_lossy().into_owned();
-        if path.is_dir() {
+        if horizon_files::is_dir(&path) {
             read_dir(&path, &format!("{prefix}{name}/"), out);
         } else if let Some(stem) = name.strip_suffix(".json")
-            && let Ok(bytes) = std::fs::read(&path)
+            && let Ok(bytes) = horizon_files::read(&path)
         {
             out.insert(format!("{prefix}{stem}"), bytes);
         }
@@ -344,20 +344,20 @@ mod tests {
 
     #[test]
     fn packs_replace_a_mods_file_and_files_apply_in_id_order() {
-        let root =
-            std::env::temp_dir().join(format!("horizon-recipe-filters-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
+        let root = horizon_files::temp_dir()
+            .join(format!("horizon-recipe-filters-{}", std::process::id()));
+        let _ = horizon_files::remove_dir_all(&root);
         let dir = root.join("data/mymod/recipe_filter");
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(
+        horizon_files::create_dir_all(&dir).unwrap();
+        horizon_files::write(
             root.join(crate::content_namespaces::MARKER),
             json!(["mymod"]).to_string(),
         )
         .unwrap();
         let remove_sticks = json!({"filters": [{"id": "minecraft:stick", "remove": true}]});
-        std::fs::write(dir.join("a.json"), remove_sticks.to_string()).unwrap();
+        horizon_files::write(dir.join("a.json"), remove_sticks.to_string()).unwrap();
         let swap = json!({"filters": [{"replace_output": {"from": "minecraft:stone", "to": "minecraft:dirt"}}]});
-        std::fs::write(dir.join("b.json"), swap.to_string()).unwrap();
+        horizon_files::write(dir.join("b.json"), swap.to_string()).unwrap();
         let mut stone = json!({"type": "minecraft:smelting", "ingredient": "minecraft:cobblestone", "result": {"id": "minecraft:stone"}});
         let f = RecipeFilters::load(&root, &PackOverlay::NONE);
         assert!(!f.apply("minecraft:stick", &mut json!({})));
@@ -370,6 +370,6 @@ mod tests {
         )];
         let f = RecipeFilters::load(&root, &PackOverlay::new(&files));
         assert!(f.apply("minecraft:stick", &mut json!({})));
-        let _ = std::fs::remove_dir_all(&root);
+        let _ = horizon_files::remove_dir_all(&root);
     }
 }

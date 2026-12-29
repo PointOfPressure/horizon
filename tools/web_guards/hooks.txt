@@ -1,0 +1,39 @@
+# Every hook the native game installs at startup, then `page` (horizon-client-web calls it) or why the page does not.
+# `python3 tools/web_guards.py hooks` fails on a startup call that is not here. When a merge adds one, find out what
+# breaks without it (a missing wire::install_resource_access once stopped every world from opening) before listing it.
+# The reasons below that say "not in the browser" record what the page did when this list was made, not a proof that
+# nothing is lost.
+wire::install_resource_access page
+# The engine's own registrations, shared with `entry::start` (BrowserGame::load calls them).
+register_engine_parts page
+player_hooks::register page
+settings::register page
+lang::install_crate_files page
+pad_glyph::install page
+
+# Code mods: a page loads none (its plugins go through horizon-client-web/src/plugins.rs).
+__private::install code mods' dispatch list; no code mods in the browser
+__private::install_profile_spans mod profiler; no code mods in the browser
+install_native_profile_spans mod profiler; no code mods in the browser
+horizon_engine_slots::install_platform mod packages, parts and profiler handed to the engine; no code mods in the browser
+api_values::install_stack_hooks mod item-stack hooks; no code mods in the browser
+install_client_hooks mod client hooks; no code mods in the browser
+native_client_hooks::install mod client hooks; no code mods in the browser
+native_enchantment_hooks::install mod hook; no code mods in the browser
+native_load_hooks::install mod data-load hooks; no code mods in the browser
+native_worldgen_hooks::install mod worldgen hooks; no code mods in the browser
+tag_layers::install_declared_fluids fluids mods declare; no code mods in the browser
+
+# Platform features not in the browser.
+horizon_antidupe::install not in the browser
+horizon_chat_filter::install not in the browser
+horizon_chunk_native::install not in the browser
+horizon_pack_formats::install not in the browser: OptiFine and Polytone pack formats are not read
+horizon_pregen_runner::register not in the browser
+horizon_mod_host::register_platform not in the browser: only registers the pregeneration runner
+horizon_gamecontroller::register not in the browser: native controller library
+render::install not in the browser: mod rendering
+mods_button::register not in the browser: native Mods button
+split::register not in the browser: splitscreen
+startup_progress::install native startup progress output
+crash::install native crash handler; the page has its own panic hook (console.rs)

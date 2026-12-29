@@ -15,8 +15,8 @@ use std::{
         atomic::{AtomicBool, Ordering},
         mpsc,
     },
-    time::{Duration, Instant},
-};
+    time::Duration};
+use web_time::Instant;
 
 pub(super) type Column = (i32, i32);
 pub(super) type Pos = (i32, i32, i32);

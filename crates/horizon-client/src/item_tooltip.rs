@@ -2610,17 +2610,17 @@ mod tests {
 
     #[test]
     fn fireworks_use_loaded_tooltip_translations() {
-        let root = std::env::temp_dir().join(format!(
+        let root = horizon_files::temp_dir().join(format!(
             "horizon-firework-tooltip-language-{}-{}",
             std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
+            web_time::SystemTime::now()
+                .duration_since(web_time::UNIX_EPOCH)
                 .unwrap()
                 .as_nanos(),
         ));
         let dir = root.join("assets/minecraft/lang");
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(
+        horizon_files::create_dir_all(&dir).unwrap();
+        horizon_files::write(
             dir.join("en_us.json"),
             serde_json::to_vec(&serde_json::json!({
                 "item.minecraft.firework_rocket.flight_duration": "Flight Duration: %s",
@@ -2754,17 +2754,17 @@ mod tests {
                 slot,
             )
         });
-        let root = std::env::temp_dir().join(format!(
+        let root = horizon_files::temp_dir().join(format!(
             "horizon-tooltip-language-{}-{}",
             std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
+            web_time::SystemTime::now()
+                .duration_since(web_time::UNIX_EPOCH)
                 .unwrap()
                 .as_nanos(),
         ));
         let dir = root.join("assets/minecraft/lang");
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(
+        horizon_files::create_dir_all(&dir).unwrap();
+        horizon_files::write(
             dir.join("en_us.json"),
             serde_json::to_vec(&serde_json::json!({
                 "item.modifiers.mainhand": "When in Main Hand:",

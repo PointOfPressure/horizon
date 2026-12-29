@@ -27,7 +27,9 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, TrySendError};
 use std::sync::{Arc, Mutex, PoisonError, Weak};
-use std::time::{Duration, Instant, SystemTime};
+use std::time::Duration;
+use std::time::SystemTime;
+use web_time::Instant;
 
 /// Server ticks a second.
 const TICKS: u64 = 20;
@@ -2513,7 +2515,13 @@ fn write_loop(mut store: Store, windows: Receiver<Window>, every: Duration) {
         let refused = match window.to_bytes() {
             Ok(bytes) => store
                 .save(&file_name(&window, now), &bytes, now, |d| {
-                    fs4::available_space(d).ok()
+                    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+                    return fs4::available_space(d).ok();
+                    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+                    {
+                        let _ = d;
+                        None
+                    }
                 })
                 .err(),
             Err(_) => Some(Refused::Io),

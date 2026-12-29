@@ -1,0 +1,168 @@
+name: web native mods
+# The run is named after its build key, so the launcher's "Build in the cloud" can find the run it started.
+run-name: web native mods ${{ inputs.key }}
+# Builds Web Horizon with native mods (.hnmod) patched in: tools/web_native_build.py applies them with
+# horizon-mixins and compiles the browser game. The page cannot compile Rust, so this is where a mod set
+# becomes a game the launcher can load (docs/web-native-mods.md).
+#
+#   Run it by hand: Actions > web native mods > Run workflow, one mod per line (a path in this
+#   repository such as web-mods/hello-web.hnmod, or an https:// address). Or let a pull request that
+#   changes web-mods/ build everything in that folder, to check it.
+#
+# The result is a zip `web-native-<key>.zip` (the artifact; with a manual run also a release asset on the
+# tag `web-native-<key>`): unpack it next to the launcher page as `mod-builds/` (see the doc).
+on:
+  workflow_dispatch:
+    inputs:
+      mods:
+        description: One .hnmod per line, a repository path or an https:// address
+        required: false
+        type: string
+      mods_b64:
+        description: 'The launcher''s one-click build: JSON {"name.hnmod": "<base64>"} (small mods only)'
+        required: false
+        type: string
+      key:
+        description: The build key the launcher computed for these files; the run fails if it differs
+        required: false
+        type: string
+      allow_version_mismatch:
+        description: Build mods made for another Horizon commit (they often still apply)
+        type: boolean
+        default: false
+  pull_request:
+    paths:
+      - 'web-mods/**'
+      - 'tools/web_native_build.py'
+      - '.github/workflows/web-native-mods.yml'
+permissions:
+  contents: read
+concurrency:
+  group: web-native-mods-${{ inputs.key || github.ref }}
+  cancel-in-progress: true
+env:
+  WASM_BINDGEN: 0.2.130
+  MIXINS_REV: 4b21053b491513f3991272cca1898e39889de06c
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - name: Restore the tools and Cargo's downloads
+        id: tools
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/bin/horizon-mixins
+            ~/.cargo/bin/wasm-bindgen
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: web-native-tools-${{ env.MIXINS_REV }}-${{ env.WASM_BINDGEN }}
+      - name: Install horizon-mixins and wasm-bindgen
+        run: |
+          set -euo pipefail
+          command -v horizon-mixins >/dev/null || cargo install --locked --git https://github.com/horizon-rust/horizon-mixins --rev "$MIXINS_REV" horizon-mixins-cli
+          command -v wasm-bindgen >/dev/null || cargo install --locked wasm-bindgen-cli --version "$WASM_BINDGEN"
+      - name: Keep the tools for the next run
+        if: steps.tools.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.cargo/bin/horizon-mixins
+            ~/.cargo/bin/wasm-bindgen
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: web-native-tools-${{ env.MIXINS_REV }}-${{ env.WASM_BINDGEN }}
+      - name: Collect the mods
+        id: collect
+        env:
+          INPUT_MODS: ${{ inputs.mods }}
+          INPUT_MODS_B64: ${{ inputs.mods_b64 }}
+        run: |
+          set -euo pipefail
+          mkdir -p .local/mods-in
+          if [ -n "$INPUT_MODS_B64" ]; then
+            # Names are checked: a bare file name ending in .hnmod or .hmod, nothing else is written.
+            python3 - <<'PY'
+          import base64, json, os, re
+          mods = json.loads(os.environ["INPUT_MODS_B64"])
+          assert isinstance(mods, dict) and mods, "mods_b64 must be a JSON object of name: base64"
+          for name, data in mods.items():
+              assert re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,100}\.(hnmod|hmod)", name), f"bad file name {name!r}"
+              with open(os.path.join(".local/mods-in", name), "wb") as f:
+                  f.write(base64.b64decode(data, validate=True))
+          PY
+          elif [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            while IFS= read -r line; do
+              line="$(echo "$line" | xargs)"
+              [ -z "$line" ] && continue
+              case "$line" in
+                https://*) curl --fail --location --proto '=https' --max-filesize 67108864 -sS -o ".local/mods-in/$(basename "${line%%\?*}")" "$line" ;;
+                web-mods/*.hnmod) cp -- "$line" .local/mods-in/ ;;
+                *) echo "::error::not a web-mods/*.hnmod path or an https address: $line"; exit 1 ;;
+              esac
+            done <<< "$INPUT_MODS"
+          else
+            cp web-mods/*.hnmod .local/mods-in/ 2>/dev/null || true
+          fi
+          ls -l .local/mods-in
+          if ! compgen -G ".local/mods-in/*.hnmod" >/dev/null && ! compgen -G ".local/mods-in/*.hmod" >/dev/null; then
+            echo "found=false" >> "$GITHUB_OUTPUT"
+            echo "No .hnmod files: nothing to build."
+          else
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Check the mods
+        if: steps.collect.outputs.found == 'true'
+        env:
+          WANT_KEY: ${{ inputs.key }}
+        run: |
+          set -euo pipefail
+          out="$(python3 tools/web_native_build.py --mods .local/mods-in --out .local/web-native --check-only ${{ inputs.allow_version_mismatch && '--allow-version-mismatch' || '' }})"
+          echo "$out"
+          got="$(echo "$out" | sed -n 's/^key \([0-9a-f]*\),.*/\1/p')"
+          if [ -n "$WANT_KEY" ] && [ "$WANT_KEY" != "$got" ]; then
+            echo "::error::the launcher expected build key $WANT_KEY but these files make $got"
+            exit 1
+          fi
+      - name: Build
+        if: steps.collect.outputs.found == 'true'
+        run: python3 tools/web_native_build.py --mods .local/mods-in --out .local/web-native ${{ inputs.allow_version_mismatch && '--allow-version-mismatch' || '' }}
+      - name: Pack
+        id: pack
+        if: steps.collect.outputs.found == 'true'
+        run: |
+          set -euo pipefail
+          key="$(python3 -c "import json;print(json.load(open('.local/web-native/builds.json'))['builds'][-1]['key'])")"
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+          (cd .local/web-native && zip -qr "../web-native-$key.zip" builds.json "$key")
+          ls -l ".local/web-native-$key.zip"
+      - name: Keep the zip as an artifact (skipped when the account's artifact storage is full)
+        uses: actions/upload-artifact@v4
+        continue-on-error: true
+        if: steps.collect.outputs.found == 'true'
+        with:
+          name: web-native-${{ steps.pack.outputs.key }}
+          path: .local/web-native-${{ steps.pack.outputs.key }}.zip
+          if-no-files-found: error
+      - name: Publish a release asset
+        # Every build is published, a pull request's too: a release asset does not count against the
+        # artifact storage, and it is the file the page's host unpacks.
+        if: steps.collect.outputs.found == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="web-native-${{ steps.pack.outputs.key }}"
+          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --title "Web Horizon with native mods $tag" --notes "Built by web native mods from $GITHUB_SHA. Unpack as mod-builds/ next to the launcher page." --latest=false
+          gh release upload "$tag" ".local/web-native-${{ steps.pack.outputs.key }}.zip" --clobber

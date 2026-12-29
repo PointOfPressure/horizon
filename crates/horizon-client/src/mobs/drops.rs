@@ -993,7 +993,7 @@ mod death_loot_table_tests {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../.local/horizon-client")
             .join(horizon_core::VANILLA_VERSION);
-        if !root.join("data").exists() {
+        if !horizon_files::exists(root.join("data")) {
             return;
         }
         let table = br#"{"type":"minecraft:entity","pools":[{"rolls":1,

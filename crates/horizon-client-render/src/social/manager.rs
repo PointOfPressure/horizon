@@ -8,8 +8,8 @@ use super::{
 use serde_json::{Value, json};
 use std::{
     collections::HashSet,
-    time::{Duration, Instant},
-};
+    time::Duration};
+use web_time::Instant;
 
 /// `PlayerSocialManager`'s flags.
 pub(super) struct Manager {

@@ -186,7 +186,7 @@ fn network_recipes_built(
             key(resources, overlay, defaults, sources, damage)
         })
     };
-    let (built, key) = if dir.join(FILE_NAME).is_file() {
+    let (built, key) = if horizon_files::is_file(&dir.join(FILE_NAME)) {
         let key = key_of(&damage);
         if let Some(key) = &key
             && let Some(found) = startup::time("sync.network_recipes.snapshot", || load(&dir, key))
@@ -373,7 +373,7 @@ fn resources_digest(h: &mut Hashing, root: &Path) -> io::Result<()> {
         Ok(namespaces) => {
             for namespace in namespaces {
                 let tags_dir = namespace?.path().join("tags");
-                if tags_dir.is_dir() {
+                if horizon_files::is_dir(&tags_dir) {
                     walk(&tags_dir, &mut tags)?;
                 }
             }

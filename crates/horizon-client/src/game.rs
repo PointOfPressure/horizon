@@ -110,7 +110,7 @@ use hand::interact_location;
 pub(crate) use hit::Hit;
 use horizon_client::random_source;
 use loading_window::{
-    build_renderer, loading_frame, loading_renderer, prepare_renderer_textures, start_game,
+    build_renderer, build_renderer_async, loading_frame, loading_renderer, prepare_renderer_textures, start_game,
 };
 use resource_loader::{
     EntityModels, GameCpuResources, Loaded, LoaderMsg, PendingWorldEntry, WorldRestLoader,
@@ -191,8 +191,9 @@ use std::{
         mpsc::{Receiver, TryRecvError},
     },
     thread::JoinHandle,
-    time::{Duration, Instant},
+    time::Duration,
 };
+use web_time::Instant;
 use winit::{
     application::ApplicationHandler,
     error::EventLoopError,
@@ -1192,12 +1193,17 @@ struct Game<'a> {
     /// When `resourcepacks/` was last looked at for the open pack screen, and what it held
     /// (`watch_pack_folder`).
     pack_folder: Option<(
-        std::time::Instant,
-        Vec<(String, u64, Option<std::time::SystemTime>)>,
+        web_time::Instant,
+        Vec<(String, u64, Option<web_time::SystemTime>)>,
     )>,
     /// A pack reload staged on a worker (`LoadingOverlay`): the frame draws
     /// its progress and fades back to the screen after application.
     pack_reload: Option<packs::PackReload>,
+    /// A browser stages a pack on the spot but opens its renderer later, on
+    /// the page's event loop (`browser::BrowserGame::finish_pack`).
+    staged_pack: Option<packs::StagedPack>,
+    /// The renderer is to be made again, by the page in a browser.
+    rebuild_waiting: bool,
     /// A mod hid the reload overlay in `reload_overlay` on the last frame it
     /// was consulted: the world or screen draws as usual and input stays
     /// live until the reload applies. Cleared when a reload starts or applies.
@@ -1323,7 +1329,7 @@ struct Game<'a> {
     /// The wheel and hovered slot of `BundleMouseActions`.
     bundle_mouse: bundles::BundleMouse,
     /// The last inventory click, for the double click that gathers a stack.
-    last_inv_click: Option<(std::time::Instant, Option<usize>, bool)>,
+    last_inv_click: Option<(web_time::Instant, Option<usize>, bool)>,
     /// The pending double click (`doubleclick`): its release gathers or
     /// quick-moves (`mouseReleased`).
     inv_double_click: bool,
@@ -1427,6 +1433,8 @@ struct Game<'a> {
     /// An agent moved the mouse (`mouse-move`) since the pointer was last
     /// grabbed or released: its motion turns the view like a grabbed pointer.
     agent_pointer: bool,
+    /// The browser's touch controls (`game/touch.rs`).
+    touch: touch::TouchState,
     /// `Options.smoothCamera` (cinematic camera), not persisted.
     smooth_camera: bool,
     /// Sneak, sprint, attack and use as ToggleKeyMappings.
@@ -1649,7 +1657,7 @@ struct Game<'a> {
     /// An open book, book and quill or lectern screen.
     book: Option<books::BookScreen>,
     /// The last click on the book screen, for double clicks.
-    book_last_click: Option<std::time::Instant>,
+    book_last_click: Option<web_time::Instant>,
     /// Lecterns whose page-turn pulse is running (ticks left).
     lectern_pulses: Vec<((i32, i32, i32), i32)>,
     /// LevelLoadingScreen.smoothedProgress while the player is not placed yet.
@@ -1657,8 +1665,20 @@ struct Game<'a> {
     /// `CreateWorldScreen.openCreateWorldScreen`'s data read, on a worker,
     /// while the title says `createWorld.preparing`.
     creation_job: Option<std::thread::JoinHandle<std::result::Result<(), String>>>,
+    /// The browser's preparing screen has had its frame drawn: the read may
+    /// start on the next poll, so the panorama and `createWorld.preparing` are
+    /// on screen instead of appearing only after the read blocked the thread.
+    #[cfg_attr(
+        not(all(target_arch = "wasm32", target_os = "unknown")),
+        allow(dead_code)
+    )]
+    creation_paint: bool,
+    /// The page's server started settling the world spawn (`settle_spawn_step`),
+    /// so the 600 s "the spawn area did not load" deadline has a start.
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    settle_since: Option<web_time::Instant>,
     /// When `loading_progress` last eased (the server thread's load, 50 ms a step).
-    loading_progress_at: Option<std::time::Instant>,
+    loading_progress_at: Option<web_time::Instant>,
     /// A received packet started or ended a piston's move: `poll_remote`
     /// syncs the moving pistons once its packets are handled, not once per packet.
     moving_pistons_stale: bool,
@@ -2186,7 +2206,7 @@ struct Game<'a> {
     pending_sign_edit: Option<(
         [i32; 3],
         std::sync::mpsc::Sender<String>,
-        std::time::Instant,
+        web_time::Instant,
     )>,
     pending_bench: Option<control::PendingBench>,
     /// Recent frame times for the performance overlay.
@@ -2323,7 +2343,7 @@ struct Game<'a> {
     test_defs_snapshot: bool,
     test_timelines: HashMap<Dim, (Vec<String>, Environment)>,
     /// `GameTestBlockHighlightRenderer.markers`: block, text, removal time.
-    test_highlights: HashMap<(i32, i32, i32), (String, std::time::Instant)>,
+    test_highlights: HashMap<(i32, i32, i32), (String, web_time::Instant)>,
     /// `GameTestTicker.SINGLETON`: the game tests running on this server.
     game_tests: game_tests::GameTests,
     /// KeyboardHandler's debug key state (game/interface/debug_keys.rs), the physical
@@ -7007,7 +7027,7 @@ impl Game<'_> {
         lan::sync::forget_sync_data();
         lan::sync::forget_server_sources();
         let mut title = self
-            .new_title(std::env::current_dir()?.join("saves"))
+            .new_title(horizon_files::current_dir()?.join("saves"))
             .with_user(|| self.options.player_name());
         title.last_server = self.settings.file.string("lastServer");
         title.skip_multiplayer_warning = self.settings.file.bool("skipMultiplayerWarning");
@@ -8018,6 +8038,10 @@ impl Game<'_> {
         if self.options.paced_by_split {
             return Err("the graphics device was lost during split-screen play".into());
         }
+        // Making the renderer again blocks on the device, which a browser cannot.
+        if cfg!(all(target_arch = "wasm32", target_os = "unknown")) {
+            return Err("the graphics device was lost: press Play to start again".into());
+        }
         // Before anything that can fail or panic on the lost device: the next start finds it
         // unless this run proves healthy (`gfx::safe_start`).
         if owns_device_loss_marker(&self.options)
@@ -8070,7 +8094,7 @@ impl Game<'_> {
             previous_api,
             fallback_api,
             &DEVICE_RECOVERY_RETRY_DELAYS,
-            std::thread::sleep,
+            horizon_threads::sleep,
             Renderer::graphics_api,
             |api| {
                 build_renderer(
@@ -8087,6 +8111,7 @@ impl Game<'_> {
                     picked_pack,
                     display,
                     (texture_filtering, max_anisotropy_bit),
+                    false, // compat_mode: native build
                 )
             },
         )?;
@@ -11669,7 +11694,9 @@ impl Game<'_> {
                     let rendered = if exporting {
                         self.shader_overlay_frame = false;
                         self.export.is_some() && self.export_draw()
-                    } else if self.skips_render(framerate_limit.value) {
+                    } else if self.skips_render(framerate_limit.value)
+                        || self.frame_not_due(framerate_limit.value)
+                    {
                         false
                     } else {
                         self.render_and_flip(elapsed)?
@@ -11732,7 +11759,7 @@ impl Game<'_> {
                                     settled,
                                     (&mut self.gpu_culling_auto, &mut self.dynamic_resolution),
                                     &mut self.frame_graph,
-                                    r,
+                                    (r, self.window.as_deref()),
                                     (ms(cpu), ms(presented)),
                                 );
                             }
@@ -12023,7 +12050,7 @@ impl<'a> Game<'a> {
         streaming.paused = true;
         let level = Level::default();
         let save = Arc::new(SaveDir::new(
-            std::env::current_dir()?
+            horizon_files::current_dir()?
                 .join("saves")
                 .join(".horizon-title"),
             horizon_client::save::LevelShape::OVERWORLD,
@@ -12075,6 +12102,8 @@ impl<'a> Game<'a> {
             frame_attempted: render_settings::FrameAttempt::default(),
             pack_folder: None,
             pack_reload: None,
+            staged_pack: None,
+            rebuild_waiting: false,
             reload_overlay_hidden: false,
             reload_overlay_draw: None,
             loading_overlay_preview: Cell::new(None),
@@ -12195,6 +12224,7 @@ impl<'a> Game<'a> {
             video_modes: Default::default(),
             mouse: MouseLook::default(),
             agent_pointer: false,
+            touch: Default::default(),
             smooth_camera: false,
             toggles: Default::default(),
             was_playing: false,
@@ -12318,6 +12348,9 @@ impl<'a> Game<'a> {
             lectern_pulses: Vec::new(),
             loading_progress: 0.0,
             creation_job: None,
+            creation_paint: false,
+            #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+            settle_since: None,
             loading_progress_at: None,
             moving_pistons_stale: false,
             spawn_origin: None,
@@ -12514,7 +12547,7 @@ impl<'a> Game<'a> {
             text_display_vertices: 0,
             skin_downloads: RefCell::new({
                 let mut downloads = horizon_client::skins::Downloader::new(
-                    std::env::current_dir()
+                    horizon_files::current_dir()
                         .unwrap_or_default()
                         .join("assets/skins"),
                 );
@@ -12661,7 +12694,7 @@ impl<'a> Game<'a> {
             debug_charts: Default::default(),
             debug_subscriber: Default::default(),
             debug_entries: horizon_client::debug_entries::DebugEntries::load(
-                &std::env::current_dir().unwrap_or_default(),
+                &horizon_files::current_dir().unwrap_or_default(),
             ),
             debug_options: None,
             memory_meter: Default::default(),
@@ -12962,7 +12995,7 @@ pub(crate) fn run_with(
     options.mods.capture_code_switches(&disabled);
     options
         .mods
-        .select(&std::env::current_dir()?, &early_settings.mods.enabled);
+        .select(&horizon_files::current_dir()?, &early_settings.mods.enabled);
     let mod_phase = mod_api::__private::PhaseOwner::new(mod_api::__private::ModPhase::Packages);
     horizon_client::spans::startup::tick("mods.packages");
     api_values::install_packages(options.mods.native.packages(), &options.mods.selected)?;
@@ -13024,7 +13057,7 @@ pub(crate) fn run_with(
     // Only the caches: before the start's own marks in options.txt, so the player's first
     // launch still is one.
     if options.prepare_caches {
-        let cache_dir = std::env::current_dir()?.join(".horizon-cache");
+        let cache_dir = horizon_files::current_dir()?.join(".horizon-cache");
         horizon_client::lan::recipe_snapshot::set_cache_dir(cache_dir.clone());
         Behaviours::set_cache_dir(cache_dir);
         let settings = Settings::load(&Game::options_path());
@@ -13064,7 +13097,7 @@ pub(crate) fn run_with(
     activity::client_started(&options);
     // Snapshots of derived tables live in the game folder, never beside the
     // shared resources.
-    let cache_dir = std::env::current_dir()?.join(".horizon-cache");
+    let cache_dir = horizon_files::current_dir()?.join(".horizon-cache");
     horizon_client::lan::recipe_snapshot::set_cache_dir(cache_dir.clone());
     horizon_client::hud::decode_cache::set_cache_dir(&cache_dir);
     Behaviours::set_cache_dir(cache_dir);

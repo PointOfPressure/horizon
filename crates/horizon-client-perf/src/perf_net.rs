@@ -6,7 +6,8 @@ use horizon_protocol::{
     Error, Result,
     buf::{Reader, Writer},
 };
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 pub const CHANNEL: &str = "horizon:perf";
 /// The server brand of every Horizon server and LAN host.

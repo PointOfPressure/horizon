@@ -21,8 +21,8 @@ use horizon_protocol::packets::{
 use std::{
     collections::{HashMap, VecDeque},
     io::Write,
-    time::{Duration, Instant},
-};
+    time::Duration};
+use web_time::Instant;
 
 /// A `/fetchprofile` lookup in flight: what it resolves, the message ids it
 /// answers with (`commands.fetchprofile.<kind>.success|failure`), the
@@ -1147,7 +1147,9 @@ impl Game<'_> {
         };
         let functions = self.functions_named(&id)?;
         let output = format!("debug-trace-{}.txt", filename_date_time());
-        let dir = std::env::current_dir().unwrap_or_default().join("debug");
+        let dir = horizon_files::current_dir()
+            .unwrap_or_default()
+            .join("debug");
         let mut trace = String::new();
         let mut total = 0;
         let mut traced: Vec<String> = Vec::new();
@@ -1171,8 +1173,8 @@ impl Game<'_> {
             trace.push('\n');
             self.trace_function(&f.id, &lines, 0, &mut trace);
         }
-        let written = std::fs::create_dir_all(&dir)
-            .and_then(|()| std::fs::write(dir.join(&output), trace))
+        let written = horizon_files::create_dir_all(&dir)
+            .and_then(|()| horizon_files::write(dir.join(&output), trace))
             .is_ok();
         if !written {
             self.command_failure(Text::translate("commands.debug.function.traceFailed", &[]));

@@ -117,7 +117,7 @@ impl Pinger {
                     let _ = socket.send_to(message.as_bytes(), target);
                     let mut slept = Duration::ZERO;
                     while slept < INTERVAL && !flag.load(Ordering::Relaxed) {
-                        std::thread::sleep(Duration::from_millis(50));
+                        horizon_threads::sleep(Duration::from_millis(50));
                         slept += Duration::from_millis(50);
                     }
                 }

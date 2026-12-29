@@ -13,9 +13,8 @@ use mod_api::{
 };
 use std::{
     cell::{Cell, RefCell},
-    sync::atomic::{AtomicBool, Ordering},
-    time::Instant,
-};
+    sync::atomic::{AtomicBool, Ordering}};
+use web_time::Instant;
 
 /// The longest session, in ticks (one hour).
 const MAX_TICKS: u32 = 72_000;

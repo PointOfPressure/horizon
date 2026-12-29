@@ -171,6 +171,18 @@ impl UiResources {
     pub fn load(root: &horizon_assets::resource_source::ResourceSource) -> Result<Self> {
         // The title screen waits for both: the panorama's six faces decode
         // beside the atlas.
+        // The browser has no thread to decode the panorama on.
+        #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+        return Ok(Self {
+            atlas: startup::time("ui.atlas", || {
+                HudAtlas::build_over_with_image(root, root, mod_image_slot())
+            })?,
+            panorama: Arc::new(startup::time("ui.panorama", || {
+                horizon_client::gfx::panorama::Faces::load(root, root)
+            })),
+            splashes: Arc::from(""),
+        });
+        #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
         std::thread::scope(|scope| {
             let panorama = named_scope(scope, "panorama", || {
                 startup::time("ui.panorama", || {

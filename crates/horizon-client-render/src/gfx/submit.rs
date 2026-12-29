@@ -9,7 +9,8 @@
 use std::ops::Deref;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 /// Whether frames go to the submit thread, unless `HORIZON_SUBMIT_THREAD` says (`0` off, `1` on):
 /// on Linux, where it was measured faster (+32% FPS in a CPU-bound view on Vulkan, #5779). On
@@ -270,7 +271,7 @@ fn out_of_memory<T>(
     };
     let scope = device.push_error_scope(wgpu::ErrorFilter::OutOfMemory);
     let value = work();
-    (value, pollster::block_on(scope.pop()))
+    (value, crate::gfx::scope_error(scope.pop(), "submit"))
 }
 
 impl Deref for Queue {

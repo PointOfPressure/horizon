@@ -11,7 +11,8 @@
 use crate::{BATCH, Item, Slot, Transport};
 use std::collections::HashMap;
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 /// The shortest time between two requests.
 pub const POLL: Duration = Duration::from_secs(1);

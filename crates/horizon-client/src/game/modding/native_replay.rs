@@ -4,8 +4,13 @@
 //! packets, so they too run at the end of the frame, outside every hook, as `disconnect` does.
 //! Pause, resume and speed only set the clock and apply at once.
 use super::{ClientQuit, Game, PendingWorldEntry};
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 use cap_fs_ext::{DirExt, FollowSymlinks, OpenOptionsFollowExt};
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 use cap_std::fs::{Dir, OpenOptions};
+/// The browser has no `cap-std`, so no recordings folder opens there.
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+type Dir = std::convert::Infallible;
 use horizon_client::file_id::{FileIdentity, reparse_point, valid_id};
 use horizon_client::studio::{ReplayDriver, mcpr::Marker};
 use mod_api::content::crash::current_native_mod;
@@ -123,6 +128,7 @@ pub(super) fn recording_path(dir: &Path, id: &str) -> Result<PathBuf, ReplayErro
 /// The recordings folder `dir`, opened as a folder handle: `dir`'s parent is opened as the game
 /// names it, and `dir` in it without following a link. Every recording is opened through this
 /// handle, so a folder renamed or replaced by a link afterwards can't redirect the open.
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 pub(super) fn recordings_folder(dir: &Path) -> Result<Dir, ReplayError> {
     let (Some(parent), Some(name)) = (dir.parent(), dir.file_name()) else {
         return Err(ReplayError::NotFound);
@@ -145,10 +151,16 @@ pub(super) fn recordings_folder(dir: &Path) -> Result<Dir, ReplayError> {
         .map_err(|_| ReplayError::NotFound)
 }
 
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+pub(super) fn recordings_folder(_dir: &Path) -> Result<Dir, ReplayError> {
+    Err(ReplayError::NotFound)
+}
+
 /// The recording `id` names in the recordings folder `folder`, opened once relative to that
 /// handle without following a link, and checked again once open: a regular file, not a reparse
 /// point, starting as a zip archive does (else `Unreadable`). It comes back rewound with its
 /// identity. Nothing later opens it by name.
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 pub(super) fn open_in_folder(folder: &Dir, id: &str) -> Result<(File, FileIdentity), ReplayError> {
     if !valid_id(id) {
         return Err(ReplayError::InvalidId);
@@ -179,6 +191,11 @@ pub(super) fn open_in_folder(folder: &Dir, id: &str) -> Result<(File, FileIdenti
         return Err(ReplayError::Unreadable);
     }
     Ok((file, identity))
+}
+
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+pub(super) fn open_in_folder(folder: &Dir, _id: &str) -> Result<(File, FileIdentity), ReplayError> {
+    match *folder {}
 }
 
 /// The recording `id` names in `dir`, opened once through the folder's handle

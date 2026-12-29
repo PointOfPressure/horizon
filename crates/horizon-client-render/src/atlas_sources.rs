@@ -9,6 +9,7 @@ use horizon_client_core::pattern::Pattern;
 use horizon_core::nbt::Tag;
 use mod_api::{Identifier, SpriteSourceOutput};
 use serde_json::Value;
+// Resource reads go through horizon_files (see hud.rs).
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
     path::{Path, PathBuf},

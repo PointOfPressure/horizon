@@ -9,8 +9,8 @@ use mod_api::{
 };
 use std::{
     sync::{Arc, Mutex},
-    time::{Duration, Instant},
-};
+    time::Duration};
+use web_time::Instant;
 
 const NAME: &str =
     "game::payload_transport::sender_tests::published_tcp_attributes_players_and_orders_actions";

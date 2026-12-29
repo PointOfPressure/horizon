@@ -19,7 +19,8 @@ use horizon_client::{
         WorldStorageFormat,
     },
 };
-use std::{fmt::Write as _, path::Path, sync::Arc, time::Instant};
+use std::{fmt::Write as _, path::Path, sync::Arc};
+use web_time::Instant;
 
 struct ConvertHost;
 impl mod_api::Host for ConvertHost {}

@@ -6,17 +6,23 @@ license.workspace = true
 rust-version.workspace = true
 description = "Horizon's Minecraft Java Edition 26.4.1 network protocol (version 779)"
 
+[features]
+default = ["native-transport"]
+# Kept so the browser client can ask for the codec alone; nothing is left out.
+codec = []
+native-transport = ["codec"]
+
 [dependencies]
+web-time = "1.1.0"
 horizon-mod-runtime = { path = "../horizon-mod-runtime" }
 horizon-core = { path = "../horizon-core" }
 horizon-world = { path = "../horizon-world" }
+horizon-files = { path = "../horizon-files" }
 flate2 = { version = "1.1.10", default-features = false, features = ["zlib-rs", "runtime_detection"] }
 serde_json = "1.0.151"
 idna = "1.1.0"
 idna_adapter = "1.2.2"
 log = "0.4"
-# The shared secret and RSA padding (OS randomness) and the server hash.
-getrandom = "0.3"
 sha1 = "0.10"
 # Secure chat: SHA256withRSA message signatures.
 sha2 = "0.10"
@@ -26,7 +32,14 @@ aes = "0.8.4"
 curve25519-dalek = "4.1"
 hkdf = "0.12"
 hmac = "0.12"
+
+# The shared secret and RSA padding use the operating system natively and Web Crypto in browsers.
+[target.'cfg(not(all(target_arch = "wasm32", target_os = "unknown")))'.dependencies]
+getrandom = "0.3"
 socket2 = { version = "0.5", features = ["all"] }
+
+[target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]
+getrandom = { version = "0.3", features = ["wasm_js"] }
 
 # The name servers of Windows' network adapters, for Minecraft SRV redirects.
 [target.'cfg(windows)'.dependencies]

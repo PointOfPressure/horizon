@@ -64,7 +64,7 @@ fn uuid_index_and_lock_free_written_tracking_match_linear_scan() {
 
     // Benchmark: 20,000 UUID lookups over 500 guests (linear scan vs O(1) uuid_index).
     let queries: Vec<u128> = (0..500_u32).map(|c| u128::from(c) + 100).collect();
-    let t0 = std::time::Instant::now();
+    let t0 = web_time::Instant::now();
     let mut acc_lin = 0usize;
     for _ in 0..40 {
         for &u in &queries {
@@ -75,7 +75,7 @@ fn uuid_index_and_lock_free_written_tracking_match_linear_scan() {
     }
     let dt_lin = t0.elapsed();
 
-    let t1 = std::time::Instant::now();
+    let t1 = web_time::Instant::now();
     let mut acc_idx = 0usize;
     for _ in 0..40 {
         for &u in &queries {

@@ -1,8 +1,8 @@
 use horizon_core::position::BlockPos;
+use horizon_files::{File, OpenOptions};
 use std::{
     collections::BTreeMap,
     error::Error,
-    fs::{File, OpenOptions},
     io::{Read, Write},
     path::Path,
 };
@@ -41,7 +41,7 @@ fn write_new(path: &str, bytes: &[u8]) -> Result<(), Box<dyn Error>> {
     let mut file = OpenOptions::new().write(true).create_new(true).open(path)?;
     if let Err(error) = file.write_all(bytes).and_then(|_| file.sync_all()) {
         drop(file);
-        let _ = std::fs::remove_file(path);
+        let _ = horizon_files::remove_file(path);
         return Err(error.into());
     }
     Ok(())
@@ -172,8 +172,8 @@ fn run(args: &[String]) -> Result<(), Box<dyn Error>> {
                     properties: properties.into(),
                 },
             )?;
-            let timestamp = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)?
+            let timestamp = web_time::SystemTime::now()
+                .duration_since(web_time::UNIX_EPOCH)?
                 .as_secs() as u32;
             let next = ChunkRecord::from_nbt(
                 &chunk.into_nbt(),

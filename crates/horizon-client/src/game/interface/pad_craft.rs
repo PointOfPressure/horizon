@@ -36,10 +36,8 @@
 use super::Game;
 use crate::recipe_book::RecipeKey;
 use horizon_client::{gamepad, items::ItemStack};
-use std::{
-    sync::Arc,
-    time::{Duration, Instant},
-};
+use std::{sync::Arc, time::Duration};
+use web_time::Instant;
 
 /// How long a request waits for the server's answer before the craft ends.
 const ANSWER_WAIT: Duration = Duration::from_secs(2);

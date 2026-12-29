@@ -18,8 +18,8 @@ fn a_packs_own_item_and_block_tags_admit_and_match_its_functions() {
     let dir = std::env::temp_dir().join(format!(
         "horizon-pack-tags-{}-{}",
         std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
+        web_time::SystemTime::now()
+            .duration_since(web_time::UNIX_EPOCH)
             .unwrap()
             .as_nanos()
     ));

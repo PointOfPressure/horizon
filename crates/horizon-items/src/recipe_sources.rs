@@ -21,7 +21,7 @@ impl RootItems<'_> {
     fn facts(&self) -> Option<&(HashSet<String>, HashMap<String, HashSet<String>>)> {
         self.facts
             .get_or_init(|| {
-                let bytes = std::fs::read(self.root.join("items.json")).ok()?;
+                let bytes = horizon_files::read(self.root.join("items.json")).ok()?;
                 let items: HashMap<String, serde::de::IgnoredAny> =
                     serde_json::from_slice(&bytes).ok()?;
                 let items: HashSet<String> = items.into_keys().collect();
@@ -229,7 +229,7 @@ pub fn collect_checked(
     }
     for namespace in crate::content_namespaces::namespaces(root) {
         let dir = root.join(format!("data/{namespace}/recipe"));
-        if dir.is_dir() {
+        if horizon_files::is_dir(&dir) {
             for file in &horizon_world::json_folder::read(&dir)?.files {
                 let id = format!("{namespace}:{}", file.name);
                 if horizon_core::level_id::valid_level_id(&id) && !overlay.hides_id("recipe", &id) {

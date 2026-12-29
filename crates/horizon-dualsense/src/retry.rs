@@ -1,5 +1,6 @@
 //! Back off and eventually stop after a port repeatedly fails just after opening.
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 pub(crate) const RETRY_INTERVAL: Duration = Duration::from_secs(1);
 const RAPID_LOSS_LIMIT: u8 = 5;

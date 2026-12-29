@@ -446,7 +446,14 @@ impl Title {
                         ];
                     }
                 }
-                let version = format!("Horizon {} (Rust)", horizon_core::VANILLA_VERSION);
+                let version = if cfg!(all(target_arch = "wasm32", target_os = "unknown")) {
+                    format!(
+                        "Web Horizon - Vanilla {} (Rust)",
+                        horizon_core::VANILLA_VERSION
+                    )
+                } else {
+                    format!("Horizon {} (Rust)", horizon_core::VANILLA_VERSION)
+                };
                 batch.text(atlas, &version, 2.0, h - 10.0, u32::MAX, true);
                 // A nightly names its build in the top-left corner, the one spot no button reaches at any GUI
                 // scale, so screenshots and reports say which build they come from.
@@ -555,7 +562,7 @@ impl Title {
                         );
                     }
                     batch.text(atlas, &world.name, x + 35.0, y + 1.0, u32::MAX, true);
-                    let date: chrono::DateTime<chrono::Local> = world.modified.into();
+                    let date = super::local_time(world.modified);
                     let line = format!("{} ({})", world.folder, date.format("%d/%m/%Y, %H:%M"));
                     batch.text(
                         atlas,

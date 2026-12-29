@@ -1,0 +1,74 @@
+[package]
+name = "horizon-client-web"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version = "1.90"
+description = "WebAssembly entry point for the Horizon browser client"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# The game's mod types, for the JavaScript plugin bridge.
+mod_api = { package = "horizon-mod-vocab", path = "../horizon-mod-vocab" }
+horizon-core = { path = "../horizon-core" }
+horizon-protocol = { path = "../horizon-protocol", default-features = false, features = ["codec"] }
+wasm-bindgen = "0.2.129"
+# The title screen and the rest of the game, without native-only features. Natively
+# only the game-data comparison test uses it.
+horizon-client = { path = "../horizon-client", default-features = false, features = ["audio", "controllers", "horizon-extras"] }
+serde_json = "1.0.151"
+web-time = "1.1.0"
+horizon-files = { path = "../horizon-files" }
+# facts.json without Java, for the game files downloaded from Mojang (game_app.rs).
+horizon-block-facts = { path = "../horizon-block-facts" }
+# entity-models.json from the downloaded client jar, by running its model code (game_app.rs).
+horizon-entity-models = { path = "../horizon-entity-models" }
+horizon-mod-package = { path = "../horizon-mod-package", default-features = false }
+# Plugins: the game's hooks handed to JavaScript (plugins.rs).
+horizon-plugin-bridge = { path = "../horizon-plugin-bridge" }
+
+# Browser-only: the renderer on the canvas, the menu and the resource package.
+[target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]
+horizon-client-render = { path = "../horizon-client-render" }
+# The menus' look, which `horizon-game` gives the native game (platform.rs).
+horizon-theme = { path = "../horizon-theme" }
+# The parts of `horizon-official` that run in a page, and what they plug into (platform.rs).
+horizon-addresses = { path = "../horizon-addresses" }
+horizon-name-tag = { path = "../horizon-name-tag" }
+horizon-platform = { path = "../horizon-platform" }
+horizon-web-pack = { path = "../horizon-web-pack" }
+horizon-world = { path = "../horizon-world" }
+glam = "0.30"
+log = "0.4"
+wasm-bindgen-futures = "0.4.79"
+# The resource package stays a JavaScript Uint8Array; entries are copied in when read.
+js-sys = "0.3.106"
+# Downloaded game files are kept compressed (game_app.rs).
+lz4_flex = { version = "0.14", default-features = false, features = ["std", "safe-encode", "safe-decode", "checked-decode"] }
+# Files kept in the browser's storage (persist.rs).
+base64 = "0.22"
+winit = "0.30.13"
+web-sys = { version = "0.3.106", features = [
+    "console",
+    "Document",
+    "Element",
+    "BinaryType",
+    "CloseEvent",
+    "Event",
+    "HtmlCanvasElement",
+    "HtmlElement",
+    "EventTarget",
+    "MouseEvent",
+    "Node",
+    "PointerEvent",
+    "MessageEvent",
+    "Navigator",
+    "Storage",
+    "WebSocket",
+    "Window",
+] }
+
+[lints]
+workspace = true

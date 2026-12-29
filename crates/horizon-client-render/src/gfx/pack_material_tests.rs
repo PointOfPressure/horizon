@@ -26,7 +26,7 @@ fn terrain_material_samplers_preserve_surface_and_encoded_bytes() {
         "#version 120\nvoid main(){gl_Position=gl_Vertex;}",
     )
     .unwrap();
-    std::fs::write(
+    horizon_files::write(
         root.join("shaders/gbuffers_terrain.fsh"),
         r#"#version 120
 uniform sampler2D gtexture;
@@ -255,12 +255,12 @@ void main() {
     let validation = device.push_error_scope(wgpu::ErrorFilter::Validation);
     let mut encoder = device.create_command_encoder(&Default::default());
     let _invalid_group = post.bind(&device, &queue, &mut encoder, &mut pass, [15, 1]);
-    let error = pollster::block_on(validation.pop())
+    let error = crate::gfx::scope_error(validation.pop(), "gpu")
         .expect("production material binding must reject a filtering sampler");
     assert!(
         error.to_string().to_ascii_lowercase().contains("filtering"),
         "{error}"
     );
     eprintln!("Material oracle negative filtering control: rejected by production binding");
-    std::fs::remove_dir_all(root).unwrap();
+    horizon_files::remove_dir_all(root).unwrap();
 }

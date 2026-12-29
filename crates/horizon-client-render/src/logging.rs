@@ -8,12 +8,13 @@
 //! Messages go through the `log` facade. Horizon's own still print their plain text on stderr,
 //! as they did before the log existed. Other crates, including native mods and their helper
 //! crates, reach the file through INFO too, with their target prefixed to identify the source.
+use horizon_files::{self as fs, File, OpenOptions};
 use std::collections::{HashMap, VecDeque};
-use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, mpsc};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 use chrono::{DateTime, Local, NaiveDate};
 
@@ -60,7 +61,7 @@ pub fn player_dir() -> PathBuf {
     PLAYER
         .get()
         .cloned()
-        .unwrap_or_else(|| std::env::current_dir().unwrap_or_default())
+        .unwrap_or_else(|| horizon_files::current_dir().unwrap_or_default())
 }
 
 /// `--player-dir`, if given.
@@ -73,7 +74,7 @@ pub fn player_dir_override() -> Option<&'static Path> {
 /// out of the game folder.
 pub fn shared_dir(options_dir: &Path) -> PathBuf {
     shared_dir_of(PLAYER.get().map(PathBuf::as_path), options_dir, || {
-        std::env::current_dir().unwrap_or_default()
+        horizon_files::current_dir().unwrap_or_default()
     })
 }
 
@@ -191,7 +192,7 @@ pub fn format_line(
 
 /// Gzips `text` into the next archive for `date` in `dir`.
 fn archive(dir: &Path, date: NaiveDate, text: &[u8]) -> io::Result<()> {
-    let names: Vec<String> = fs::read_dir(dir)?
+    let names: Vec<String> = horizon_files::read_dir(dir)?
         .flatten()
         .filter_map(|e| e.file_name().into_string().ok())
         .collect();
@@ -253,7 +254,11 @@ pub fn open_latest(dir: &Path) -> io::Result<Option<Latest>> {
         .truncate(false)
         .open(dir.join("latest.log"))?;
     let modified = file.metadata()?.modified()?;
-    let date = DateTime::<Local>::from(modified).date_naive();
+    // Through the epoch, as the browser's clock type is not std's.
+    let since = modified
+        .duration_since(web_time::UNIX_EPOCH)
+        .unwrap_or_default();
+    let date = DateTime::<Local>::from(std::time::UNIX_EPOCH + since).date_naive();
     roll(&mut file, dir, date)?;
     Ok(Some(Latest { file, _lock: lock }))
 }
@@ -738,7 +743,7 @@ pub fn flush() {
 
 /// The last `lines` lines of a text file.
 pub fn tail(path: &Path, lines: usize) -> io::Result<Vec<String>> {
-    let text = fs::read(path)?;
+    let text = horizon_files::read(path)?;
     let text = String::from_utf8_lossy(&text);
     let all: Vec<&str> = text.lines().collect();
     Ok(all[all.len().saturating_sub(lines)..]
@@ -749,7 +754,7 @@ pub fn tail(path: &Path, lines: usize) -> io::Result<Vec<String>> {
 
 /// The newest `crash-*.txt` in a game folder's crash-reports (names sort by time).
 pub fn newest_crash_report(home: &Path) -> Option<PathBuf> {
-    fs::read_dir(crash_reports_dir(home))
+    horizon_files::read_dir(crash_reports_dir(home))
         .ok()?
         .flatten()
         .map(|e| e.path())
@@ -1175,12 +1180,13 @@ mod tests {
 
     #[test]
     fn startup_archives_the_last_runs_log() {
-        let dir = std::env::temp_dir().join(format!("horizon-logs-test-{}", std::process::id()));
+        let dir =
+            horizon_files::temp_dir().join(format!("horizon-logs-test-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         // Empty: nothing is archived (OnStartupTriggeringPolicy's minSize is 1 byte).
         drop(open_latest(&dir).unwrap().unwrap());
-        assert_eq!(fs::read_dir(&dir).unwrap().count(), 2);
+        assert_eq!(horizon_files::read_dir(&dir).unwrap().count(), 2);
         fs::write(
             dir.join("latest.log"),
             "[10:00:00] [Render thread/INFO]: first run\n",
@@ -1199,7 +1205,7 @@ mod tests {
             .unwrap();
         assert_eq!(text, "[10:00:00] [Render thread/INFO]: first run\n");
         assert_eq!(
-            fs::read_to_string(dir.join("latest.log")).unwrap(),
+            horizon_files::read_to_string(dir.join("latest.log")).unwrap(),
             "second run\n"
         );
         assert_eq!(
@@ -1211,7 +1217,8 @@ mod tests {
 
     #[test]
     fn the_newest_crash_report_is_found_by_name() {
-        let home = std::env::temp_dir().join(format!("horizon-crash-test-{}", std::process::id()));
+        let home =
+            horizon_files::temp_dir().join(format!("horizon-crash-test-{}", std::process::id()));
         let _ = fs::remove_dir_all(&home);
         assert!(newest_crash_report(&home).is_none());
         let dir = crash_reports_dir(&home);

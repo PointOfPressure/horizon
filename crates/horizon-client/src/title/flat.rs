@@ -423,7 +423,7 @@ fn load(
             let path = root.join(format!(
                 "data/{namespace}/worldgen/flat_level_generator_preset/{path}.json"
             ));
-            let text = std::fs::read_to_string(path).ok()?;
+            let text = horizon_files::read_to_string(path).ok()?;
             serde_json::from_str::<Value>(&text).ok()?
         };
         let settings = preset_settings(&value)?;
@@ -466,7 +466,7 @@ fn load_builtin_flat_preset_tags(
         filters: &[horizon_world::pack_filter::PackFilter],
         tags: &mut horizon_world::worldgen::tags::TagDefinitions,
     ) {
-        let Ok(entries) = std::fs::read_dir(dir) else {
+        let Ok(entries) = horizon_files::read_dir(dir) else {
             return;
         };
         let mut entries: Vec<_> = entries.flatten().collect();
@@ -476,7 +476,7 @@ fn load_builtin_flat_preset_tags(
             let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
                 continue;
             };
-            if path.is_dir() {
+            if horizon_files::is_dir(&path) {
                 let next = if prefix.is_empty() {
                     name
                 } else {
@@ -493,7 +493,7 @@ fn load_builtin_flat_preset_tags(
                 if horizon_world::pack_filter::any_hides(filters, namespace, &rel_path) {
                     continue;
                 }
-                if let Ok(json) = std::fs::read_to_string(&path)
+                if let Ok(json) = horizon_files::read_to_string(&path)
                     && let Err(error) =
                         tags.apply_json(&format!("{namespace}:{rel_id}"), "vanilla", &json)
                 {
@@ -502,7 +502,7 @@ fn load_builtin_flat_preset_tags(
             }
         }
     }
-    let Ok(namespaces) = std::fs::read_dir(root.join("data")) else {
+    let Ok(namespaces) = horizon_files::read_dir(root.join("data")) else {
         return;
     };
     let mut namespaces: Vec<_> = namespaces.flatten().collect();
@@ -514,7 +514,7 @@ fn load_builtin_flat_preset_tags(
         let tag_dir = entry
             .path()
             .join("tags/worldgen/flat_level_generator_preset");
-        if tag_dir.is_dir() {
+        if horizon_files::is_dir(&tag_dir) {
             walk(&tag_dir, &namespace, "", filters, tags);
         }
     }
@@ -562,7 +562,7 @@ fn preset_settings(value: &Value) -> Option<FlatSettings> {
 }
 /// The ids of a registry in the prepared `registries.json`.
 fn registry_ids(root: &Path, registry: &str) -> BTreeSet<String> {
-    let Ok(text) = std::fs::read_to_string(root.join("registries.json")) else {
+    let Ok(text) = horizon_files::read_to_string(root.join("registries.json")) else {
         return BTreeSet::new();
     };
     let Ok(value) = serde_json::from_str::<Value>(&text) else {
@@ -576,7 +576,7 @@ fn registry_ids(root: &Path, registry: &str) -> BTreeSet<String> {
         .unwrap_or_default()
 }
 fn json_keys(path: &Path) -> BTreeSet<String> {
-    let Ok(text) = std::fs::read_to_string(path) else {
+    let Ok(text) = horizon_files::read_to_string(path) else {
         return BTreeSet::new();
     };
     let Ok(value) = serde_json::from_str::<Value>(&text) else {
@@ -1383,7 +1383,7 @@ mod tests {
         let root = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../.local/horizon-client")
             .join(horizon_core::VANILLA_VERSION);
-        if !root.join("entity-models.json").exists() {
+        if !horizon_files::exists(root.join("entity-models.json")) {
             return;
         }
         let data = crate::test_resources::item_data(

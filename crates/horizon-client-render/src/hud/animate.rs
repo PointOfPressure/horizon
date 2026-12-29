@@ -89,8 +89,8 @@ fn pipeline(device: &wgpu::Device) -> Option<(wgpu::ComputePipeline, wgpu::BindG
         cache: None,
     });
     let layout = pipeline.get_bind_group_layout(0);
-    let internal = pollster::block_on(internal.pop());
-    match internal.or(pollster::block_on(validation.pop())) {
+    let internal = crate::gfx::scope_error(internal.pop(), "animate");
+    match internal.or(crate::gfx::scope_error(validation.pop(), "animate")) {
         None => Some((pipeline, layout)),
         Some(e) => {
             log::warn!("Horizon renderer: animated HUD sprites drawn on the CPU ({e})");
@@ -295,8 +295,8 @@ impl HudGpuAnimator {
             })
             .collect();
 
-        let memory = pollster::block_on(memory.pop());
-        if let Some(e) = memory.or(pollster::block_on(validation.pop())) {
+        let memory = crate::gfx::scope_error(memory.pop(), "animate");
+        if let Some(e) = memory.or(crate::gfx::scope_error(validation.pop(), "animate")) {
             log::warn!("Horizon renderer: animated HUD sprites drawn on the CPU ({e})");
             return None;
         }

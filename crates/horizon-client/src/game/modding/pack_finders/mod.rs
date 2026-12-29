@@ -60,7 +60,7 @@ impl PackFinders for Registry {
             .find(|(id, _)| *id == location.namespace())
             .map(|(_, path)| path)
             .ok_or(PackFinderError::MissingPackage)?;
-        let source = if package.is_dir() {
+        let source = if horizon_files::is_dir(&package) {
             ResourceSource::directory(package.clone())
         } else {
             // One snapshot, checked as the package's own checks check it and mounted from the same

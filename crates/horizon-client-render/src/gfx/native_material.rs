@@ -1051,8 +1051,8 @@ impl NativeMaterial {
             &stage.source,
             kept.as_ref().map_or(&frame.layout, |k| &k.layout),
         );
-        let internal = pollster::block_on(internal.pop());
-        if let Some(e) = internal.or(pollster::block_on(validation.pop())) {
+        let internal = crate::gfx::scope_error(internal.pop(), "gpu");
+        if let Some(e) = internal.or(crate::gfx::scope_error(validation.pop(), "gpu")) {
             return Err(format!("{}: {e}", stage.file));
         }
         let pipelines = built?;
@@ -1397,8 +1397,8 @@ impl NativeMaterial {
                         prepass.then(|| msaa_with("horizon_material_fs_msaa", Depth::Write));
                     (colour, depth, plain)
                 });
-                let msaa_internal = pollster::block_on(msaa_internal.pop());
-                let msaa = match msaa_internal.or(pollster::block_on(msaa_scope.pop())) {
+                let msaa_internal = crate::gfx::scope_error(msaa_internal.pop(), "native_material");
+                let msaa = match msaa_internal.or(crate::gfx::scope_error(msaa_scope.pop(), "native_material")) {
                     Some(e) => {
                         log::warn!(
                             "{}: no 4x MSAA pipelines, it draws single-sampled ({e})",
@@ -1619,8 +1619,8 @@ impl NativeMaterial {
                     plain: None,
                 }
             };
-            let internal_err = pollster::block_on(internal.pop());
-            if let Some(e) = internal_err.or(pollster::block_on(validation.pop())) {
+            let internal_err = crate::gfx::scope_error(internal.pop(), "native_material");
+            if let Some(e) = internal_err.or(crate::gfx::scope_error(validation.pop(), "native_material")) {
                 return Err(e.to_string());
             }
             Ok(built)

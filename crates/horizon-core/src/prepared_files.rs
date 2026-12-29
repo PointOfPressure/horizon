@@ -26,8 +26,8 @@
 //!   pool, data offset (u64, from the start of the file) and length (u64);
 //! - the name pool: `/`-separated paths from the root;
 //! - the files' bytes.
+use horizon_files::{self as fs, File};
 use std::{
-    fs::{self, File},
     io::{self, BufWriter, Read, Write},
     path::{Path, PathBuf},
     sync::{
@@ -568,7 +568,8 @@ mod tests {
 
     /// A prepared root with a few files, as `horizon-prepare` leaves it.
     fn root(tag: &str) -> PathBuf {
-        let root = std::env::temp_dir().join(format!("hz-prepared-{tag}-{}", std::process::id()));
+        let root =
+            horizon_files::temp_dir().join(format!("hz-prepared-{tag}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         for (name, bytes) in [
             (SOURCE, &b"{\"client_sha256\":\"a\"}"[..]),
@@ -754,7 +755,7 @@ mod tests {
         // A mirror of the root (a resource pack's, a content mod's) holding a
         // copy of its file and its horizon-resources.json.
         let mirror =
-            std::env::temp_dir().join(format!("hz-prepared-mirror-{}", std::process::id()));
+            horizon_files::temp_dir().join(format!("hz-prepared-mirror-{}", std::process::id()));
         let _ = fs::remove_dir_all(&mirror);
         fs::create_dir_all(&mirror).unwrap();
         fs::copy(&bin, mirror.join(FILE_NAME)).unwrap();

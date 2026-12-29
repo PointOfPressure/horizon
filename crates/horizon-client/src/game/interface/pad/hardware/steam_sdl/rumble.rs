@@ -2,7 +2,8 @@
 use super::super::{Grips, PadId};
 use super::{JoystickId, READER, SteamSdl};
 use horizon_client::gamepad::Pulse;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 pub(crate) fn supported(vendor: Option<u16>, product: Option<u16>) -> bool {
     matches!(

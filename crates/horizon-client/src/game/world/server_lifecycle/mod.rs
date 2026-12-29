@@ -45,7 +45,7 @@ impl Game<'_> {
 
     /// Vanilla's nested `stopServer` finally: a listener panic still reaches
     /// cleanup, storage release and `server_stopped`, and the error is kept.
-    fn shutdown_started_server(
+    pub(in crate::game) fn shutdown_started_server(
         &mut self,
         dedicated: bool,
         crashed: bool,

@@ -107,10 +107,10 @@ pub fn identity(
     {
         return Ok(cached.hash);
     }
-    let bytes = std::fs::read(root.join("facts.json")).map_err(IdentityError::Read)?;
+    let bytes = horizon_files::read(root.join("facts.json")).map_err(IdentityError::Read)?;
     let mut hash = hash_facts(&bytes)?;
     // A root without mod entries keeps its block-only identity.
-    let report = match std::fs::read(root.join("registries.json")) {
+    let report = match horizon_files::read(root.join("registries.json")) {
         Ok(bytes) => Some(crate::lan::data::with_custom_stats(parse_registries(
             &bytes,
         )?)),
@@ -127,7 +127,7 @@ pub fn identity(
             }
         }
     }
-    let membership = match std::fs::read(root.join(crate::mod_content::BLOCK_ENTITY_TYPES)) {
+    let membership = match horizon_files::read(root.join(crate::mod_content::BLOCK_ENTITY_TYPES)) {
         Ok(bytes) => serde_json::from_slice::<BTreeMap<String, String>>(&bytes)
             .map_err(IdentityError::Json)?,
         Err(error) if error.kind() == io::ErrorKind::NotFound => BTreeMap::new(),
@@ -304,13 +304,13 @@ mod tests {
     #[test]
     fn a_mod_menu_type_joins_the_identity() {
         let root = |name: &str, extra: &str| {
-            let root = std::env::temp_dir().join(format!(
+            let root = horizon_files::temp_dir().join(format!(
                 "horizon-content-identity-menu-{name}-{}",
                 std::process::id()
             ));
-            std::fs::create_dir_all(&root).unwrap();
+            horizon_files::create_dir_all(&root).unwrap();
             let facts = br#"{"states":[["minecraft:stone",false,false,"Block{minecraft:stone}",{"id":"minecraft:stone"}]]}"#;
-            std::fs::write(root.join("facts.json"), facts).unwrap();
+            horizon_files::write(root.join("facts.json"), facts).unwrap();
             let report = format!(
                 r#"{{"minecraft:menu":{{"entries":{{"minecraft:generic_9x1":{{"protocol_id":0}}{extra}}}}}}}"#
             );
@@ -416,14 +416,14 @@ mod tests {
 
     #[test]
     fn a_root_without_mod_entries_keeps_its_block_identity() {
-        let root = std::env::temp_dir().join(format!(
+        let root = horizon_files::temp_dir().join(format!(
             "horizon-content-identity-vanilla-{}",
             std::process::id()
         ));
-        std::fs::create_dir_all(&root).unwrap();
+        horizon_files::create_dir_all(&root).unwrap();
         let facts = br#"{"states":[["minecraft:stone",false,false,"Block{minecraft:stone}",{"id":"minecraft:stone"}]]}"#;
-        std::fs::write(root.join("facts.json"), facts).unwrap();
-        std::fs::write(
+        horizon_files::write(root.join("facts.json"), facts).unwrap();
+        horizon_files::write(
             root.join("registries.json"),
             br#"{"minecraft:item":{"entries":{"minecraft:air":{"protocol_id":0}}},
             "minecraft:mob_effect":{"entries":{"minecraft:speed":{"protocol_id":0}}}}"#,

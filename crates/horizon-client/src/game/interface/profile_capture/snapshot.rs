@@ -3,7 +3,8 @@ use super::super::memory::ColumnWalk;
 use super::{Game, MEMORY_EVERY_S, MemoryPart};
 use horizon_perf_format::v1::{BenchResult, StopReason};
 use std::sync::mpsc::{Receiver, TryRecvError};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 /// How long a memory snapshot waits for the server thread's part before going without it.
 pub(super) const MEMORY_ANSWER_WAIT: Duration = Duration::from_secs(2);

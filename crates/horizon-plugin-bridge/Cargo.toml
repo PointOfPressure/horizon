@@ -1,0 +1,21 @@
+[package]
+name = "horizon-plugin-bridge"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Hands the game's hooks to plugins written in another language (the web's JavaScript plugins)"
+
+[dependencies]
+horizon-client = { path = "../horizon-client", default-features = false }
+serde_json = "1"
+mod_api = { package = "horizon-mod-vocab", path = "../horizon-mod-vocab" }
+
+[dev-dependencies]
+mod_api = { package = "horizon-mod-vocab", path = "../horizon-mod-vocab", features = ["testing"] }
+
+[build-dependencies]
+horizon-mod-api-gen = { path = "../horizon-mod-api-gen" }
+
+[lints]
+workspace = true

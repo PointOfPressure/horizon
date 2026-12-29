@@ -34,9 +34,8 @@ use std::{
     sync::{
         Arc,
         atomic::{AtomicU8, Ordering},
-    },
-    time::Instant,
-};
+    }};
+use web_time::Instant;
 
 /// Quads in a chunk at most: its draw's indices are within 16 bits.
 const CHUNK: u32 = 256;
@@ -402,8 +401,8 @@ impl QuadCull {
         let memory = device.push_error_scope(wgpu::ErrorFilter::OutOfMemory);
         let validation = device.push_error_scope(wgpu::ErrorFilter::Validation);
         let cull = Self::build(device, terrain, hiz, mode);
-        let validation = pollster::block_on(validation.pop());
-        let memory = pollster::block_on(memory.pop());
+        let validation = crate::gfx::scope_error(validation.pop(), "quad_cull");
+        let memory = crate::gfx::scope_error(memory.pop(), "quad_cull");
         if let Some(e) = validation.or(memory) {
             log::warn!("Horizon renderer: per-quad culling unavailable ({e})");
             return None;

@@ -115,6 +115,11 @@ pub fn resolve_relay(url: &str) -> io::Result<Vec<SocketAddr>> {
 
 /// Configure TCP keepalive probes so dead peers (e.g. lost Wi-Fi, sleep, or silent NAT
 /// teardown) are detected by the OS instead of holding threads indefinitely.
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+pub fn set_tcp_keepalive(_: &TcpStream) -> io::Result<()> {
+    Err(io::ErrorKind::Unsupported.into())
+}
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 pub fn set_tcp_keepalive(stream: &TcpStream) -> io::Result<()> {
     let sock = socket2::SockRef::from(stream);
     let keepalive = socket2::TcpKeepalive::new()
@@ -176,11 +181,8 @@ pub fn pump(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::{
-        io::Read,
-        net::TcpListener,
-        time::{Duration, Instant},
-    };
+    use std::{io::Read, net::TcpListener, time::Duration};
+    use web_time::Instant;
 
     #[test]
     #[ignore = "daily"]
@@ -194,7 +196,7 @@ mod tests {
         let _running = deadline(&ended, Duration::from_millis(100)).unwrap();
         // Read once the limit has passed: a read already blocked when it
         // passes is not woken on Windows (shutdown doesn't cancel it there).
-        std::thread::sleep(Duration::from_millis(300));
+        horizon_threads::sleep(Duration::from_millis(300));
         ended
             .set_read_timeout(Some(Duration::from_secs(2)))
             .unwrap();
@@ -228,7 +230,7 @@ mod tests {
                 if peer.write_all(b"x").is_err() {
                     break;
                 }
-                std::thread::sleep(Duration::from_millis(50));
+                horizon_threads::sleep(Duration::from_millis(50));
             }
         });
         // What the callers do: a read timeout that restarts with every byte.

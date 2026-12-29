@@ -689,7 +689,7 @@ mod tests {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../.local/horizon-client")
             .join(horizon_core::VANILLA_VERSION);
-        if !root.join("movement-properties.nbt").exists() {
+        if !horizon_files::exists(root.join("movement-properties.nbt")) {
             return;
         }
         let assets = horizon_client::assets::Assets::load(&root).unwrap();
@@ -809,7 +809,7 @@ mod tests {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../.local/horizon-client")
             .join(horizon_core::VANILLA_VERSION);
-        if !root.join("movement-properties.nbt").exists() {
+        if !horizon_files::exists(root.join("movement-properties.nbt")) {
             return;
         }
         let assets = horizon_client::assets::Assets::load(&root).unwrap();
@@ -945,7 +945,7 @@ mod tests {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../.local/horizon-client")
             .join(horizon_core::VANILLA_VERSION);
-        if !root.join("movement-properties.nbt").exists() {
+        if !horizon_files::exists(root.join("movement-properties.nbt")) {
             return;
         }
         let assets = horizon_client::assets::Assets::load(&root).unwrap();
@@ -1099,7 +1099,7 @@ mod tests {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../.local/horizon-client")
             .join(horizon_core::VANILLA_VERSION);
-        if !root.join("movement-properties.nbt").exists() {
+        if !horizon_files::exists(root.join("movement-properties.nbt")) {
             return;
         }
         let assets = horizon_client::assets::Assets::load(&root).unwrap();
@@ -1197,7 +1197,7 @@ mod tests {
             None,
             &root,
             &settings,
-            std::time::Instant::now(),
+            web_time::Instant::now(),
             false,
             execution_role::ExecutionRole::IntegratedServer,
             &Progress::new(),

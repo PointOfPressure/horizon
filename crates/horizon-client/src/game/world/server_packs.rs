@@ -281,7 +281,9 @@ fn human_readable(bytes: u64) -> String {
 }
 
 pub(super) fn saves() -> PathBuf {
-    std::env::current_dir().unwrap_or_default().join("saves")
+    horizon_files::current_dir()
+        .unwrap_or_default()
+        .join("saves")
 }
 
 /// The saved entry a join answers for (`ServerList.set`): the first shown
@@ -371,7 +373,7 @@ impl Game<'_> {
             .join(folder)
             .join("resourcepacks")
             .join("resources.zip");
-        if path.is_file() {
+        if horizon_files::is_file(&path) {
             self.server_packs.packs.local_world();
             self.server_packs.packs.push_local(WORLD_PACK_ID, path);
         }
@@ -568,7 +570,7 @@ impl Game<'_> {
     fn start_pack_downloads(&mut self, requests: Vec<horizon_client::server_packs::Request>) {
         let state = &mut self.server_packs;
         if state.queue.is_none() {
-            let dir = std::env::current_dir()
+            let dir = horizon_files::current_dir()
                 .unwrap_or_default()
                 .join("downloads");
             match download::Queue::open(dir) {

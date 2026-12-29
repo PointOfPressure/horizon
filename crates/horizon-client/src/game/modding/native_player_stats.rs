@@ -104,7 +104,7 @@ impl Game<'_> {
             "stats",
             horizon_client::lan::playerdata::uuid_ints(uuid),
         );
-        if std::fs::metadata(&path).ok()?.len() > Self::OFFLINE_STATS_LIMIT {
+        if horizon_files::metadata(&path).ok()?.len() > Self::OFFLINE_STATS_LIMIT {
             return None;
         }
         let json = super::stats::read_stats_json(&path)?;

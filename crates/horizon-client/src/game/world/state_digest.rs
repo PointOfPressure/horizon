@@ -17,9 +17,8 @@ use std::{
     sync::{
         Mutex, OnceLock,
         atomic::{AtomicBool, AtomicU64, Ordering},
-    },
-    time::Instant,
-};
+    }};
+use web_time::Instant;
 
 struct Sink {
     out: std::io::BufWriter<std::fs::File>,
@@ -43,11 +42,11 @@ fn sink() -> Option<&'static Mutex<Sink>> {
     .as_ref()
 }
 
-fn dump_sink() -> Option<&'static Mutex<std::io::BufWriter<std::fs::File>>> {
-    static SINK: OnceLock<Option<Mutex<std::io::BufWriter<std::fs::File>>>> = OnceLock::new();
+fn dump_sink() -> Option<&'static Mutex<std::io::BufWriter<horizon_files::File>>> {
+    static SINK: OnceLock<Option<Mutex<std::io::BufWriter<horizon_files::File>>>> = OnceLock::new();
     SINK.get_or_init(|| {
         let path = std::env::var_os("HORIZON_STATE_DUMP")?;
-        match std::fs::File::create(&path) {
+        match horizon_files::File::create(&path) {
             Ok(file) => Some(Mutex::new(std::io::BufWriter::new(file))),
             Err(err) => {
                 eprintln!(
@@ -565,7 +564,7 @@ impl Game<'_> {
         }
         let path = std::env::var_os("HORIZON_RNG_TAPE")
             .ok_or_else(|| "HORIZON_RNG_TAPE is not set".to_string())?;
-        let text = std::fs::read_to_string(&path).map_err(|err| {
+        let text = horizon_files::read_to_string(&path).map_err(|err| {
             format!(
                 "cannot read {}: {err}",
                 std::path::Path::new(&path).display()
@@ -1096,7 +1095,7 @@ fn tape_write_report(tape: &TapeReplay) {
             "result=diverged\n"
         },
     );
-    if let Err(err) = std::fs::write(&path, text)
+    if let Err(err) = horizon_files::write(&path, text)
         && !TAPE_REPORT_FAILED.swap(true, Ordering::Relaxed)
     {
         eprintln!("HORIZON_RNG_TAPE_REPORT: writing the report failed: {err}");

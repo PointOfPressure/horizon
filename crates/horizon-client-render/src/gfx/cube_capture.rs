@@ -191,7 +191,7 @@ pub fn equirect_size(size: u32) -> [u32; 2] {
 }
 
 fn write_png(path: &std::path::Path, [w, h]: [u32; 2], rgba: &[u8]) -> Result<(), String> {
-    let file = std::fs::File::create(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let file = horizon_files::File::create(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let mut encoder = png::Encoder::new(std::io::BufWriter::new(file), w, h);
     encoder.set_color(png::ColorType::Rgba);
     encoder.set_depth(png::BitDepth::Eight);
@@ -225,13 +225,13 @@ pub fn write(
                 .ok_or_else(|| format!("{} is not in the panorama folder", file.display()))?
                 .replace(std::path::MAIN_SEPARATOR, "/");
             super::screenshot::screenshot_destination(root, &name).map_err(|e| e.to_string())?;
-            if std::fs::symlink_metadata(file).is_ok() {
+            if horizon_files::symlink_metadata(file).is_ok() {
                 return Err(format!("{} already exists", file.display()));
             }
         }
     }
     if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
-        std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        horizon_files::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     }
     let publish = |file: &std::path::Path, size: [u32; 2], rgba: &[u8]| match root {
         Some(_) => super::screenshot::publish_new(file, |temp| {

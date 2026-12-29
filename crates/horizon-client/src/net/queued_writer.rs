@@ -14,7 +14,143 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
 };
 
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 use std::thread::JoinHandle;
+
+/// What the writer thread owns.
+struct Drain {
+    writer: ConnWriter,
+    receiver: byte_channel::Receiver<WriteJob>,
+    batch: Vec<u8>,
+    scratch: Vec<u8>,
+    running: Arc<AtomicBool>,
+    #[cfg(any(test, feature = "test-payload-probe"))]
+    writing: Arc<[std::sync::atomic::AtomicUsize; 4]>,
+}
+impl Drain {
+    /// Write `first` and what is queued behind it. True when the connection is finished.
+    fn write(&mut self, first: WriteJob) -> bool {
+        let Self {
+            writer,
+            receiver,
+            batch,
+            scratch,
+            running,
+            #[cfg(any(test, feature = "test-payload-probe"))]
+            writing,
+        } = self;
+        batch.clear();
+        let mut disconnect = matches!(&first, WriteJob::Disconnect(_));
+        #[cfg(any(test, feature = "test-payload-probe"))]
+        let mut jobs_in_batch = 1usize;
+        #[cfg(any(test, feature = "test-payload-probe"))]
+        {
+            let bytes = match &first {
+                WriteJob::Packet(b) | WriteJob::Contents(b) | WriteJob::Disconnect(b) => b.len(),
+            };
+            writing[0].fetch_add(1, Ordering::Relaxed);
+            writing[2].store(bytes, Ordering::Relaxed);
+            writing[3].store(1, Ordering::Relaxed);
+        }
+        let mut result = match first {
+            WriteJob::Packet(body) | WriteJob::Disconnect(body) => {
+                writer.frame_body_into(&body, scratch, batch)
+            }
+            WriteJob::Contents(contents) => {
+                writer.frame_into(&contents, batch);
+                Ok(())
+            }
+        };
+        if result.is_err() {
+            batch.clear();
+        }
+        while result.is_ok() && !disconnect && batch.len() < 64 * 1024 {
+            let Ok(next) = receiver.try_recv() else {
+                break;
+            };
+            if matches!(&next, WriteJob::Disconnect(_)) {
+                disconnect = true;
+            }
+            #[cfg(any(test, feature = "test-payload-probe"))]
+            {
+                jobs_in_batch += 1;
+                writing[0].fetch_add(1, Ordering::Relaxed);
+            }
+            let batch_end = batch.len();
+            let next_result = match next {
+                WriteJob::Packet(body) | WriteJob::Disconnect(body) => {
+                    writer.frame_body_into(&body, scratch, batch)
+                }
+                WriteJob::Contents(contents) => {
+                    writer.frame_into(&contents, batch);
+                    Ok(())
+                }
+            };
+            if next_result.is_err() {
+                batch.truncate(batch_end);
+                result = next_result;
+                break;
+            }
+        }
+        if !batch.is_empty() {
+            let write_result = writer.write_framed(batch);
+            if write_result.is_err() {
+                result = write_result;
+            }
+        }
+        batch.clear();
+        scratch.clear();
+        if batch.capacity() > 256 * 1024 {
+            batch.shrink_to(64 * 1024);
+        }
+        if scratch.capacity() > 256 * 1024 {
+            scratch.shrink_to(64 * 1024);
+        }
+        #[cfg(any(test, feature = "test-payload-probe"))]
+        {
+            if result.is_ok() {
+                writing[1].fetch_add(jobs_in_batch, Ordering::Relaxed);
+            }
+            writing[2].store(0, Ordering::Relaxed);
+            writing[3].store(0, Ordering::Relaxed);
+        }
+        if result.is_err() || disconnect {
+            running.store(false, Ordering::Release);
+            writer.shutdown();
+            return true;
+        }
+        false
+    }
+}
+
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+type InlineWriter = Arc<Mutex<Option<Drain>>>;
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+thread_local! {
+    static INLINE: std::cell::RefCell<Vec<Weak<Mutex<Option<Drain>>>>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+fn drain_inline(worker: &Mutex<Option<Drain>>) {
+    if let Some(drain) = worker.lock().unwrap().as_mut() {
+        while let Ok(first) = drain.receiver.try_recv() {
+            if drain.write(first) {
+                break;
+            }
+        }
+    }
+}
+/// Writes what every live writer has queued: for a published payload, which knows no writer.
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+fn pump_inline() {
+    let live: Vec<InlineWriter> = INLINE.with_borrow_mut(|inline| {
+        inline.retain(|worker| worker.strong_count() > 0);
+        inline.iter().filter_map(Weak::upgrade).collect()
+    });
+    for worker in live {
+        drain_inline(&worker);
+    }
+}
 
 const CAPACITY: usize = 16 * 1024 * 1024;
 // Covers the pending transaction journal record as well as the queue's own node.
@@ -33,7 +169,10 @@ pub(crate) struct Inner {
     // ConnWriter::send_contents returns after write_all; it does not flush.
     probe: Arc<[std::sync::atomic::AtomicUsize; 4]>,
     sender: Mutex<Option<Sender<WriteJob>>>,
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
     worker: Mutex<Option<JoinHandle<ConnWriter>>>,
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    worker: InlineWriter,
     framing: Framing,
     closer: Arc<Closer>,
     alive: Arc<AtomicBool>,
@@ -66,7 +205,10 @@ impl PreparedPayload {
         }
         self.permit
             .publish(self.job)
-            .map_err(|_| PayloadSendError::Disconnected)
+            .map_err(|_| PayloadSendError::Disconnected)?;
+        #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+        pump_inline();
+        Ok(())
     }
 }
 enum PrepareFailure {
@@ -156,7 +298,7 @@ impl QueuedWriter {
             payload,
         })
     }
-    pub(crate) fn new(mut writer: ConnWriter) -> Result<Self> {
+    pub(crate) fn new(writer: ConnWriter) -> Result<Self> {
         let framing = writer.framing();
         let closer = Arc::new(writer.closer()?);
         let alive = Arc::new(AtomicBool::new(true));
@@ -169,106 +311,43 @@ impl QueuedWriter {
         let probe = Arc::new(std::array::from_fn::<_, 4, _>(|_| {
             std::sync::atomic::AtomicUsize::new(0)
         }));
-        #[cfg(any(test, feature = "test-payload-probe"))]
-        let writing = probe.clone();
-        let running = alive.clone();
+        let drain = Drain {
+            writer,
+            receiver,
+            batch: Vec::with_capacity(4096),
+            scratch: Vec::with_capacity(4096),
+            running: alive.clone(),
+            #[cfg(any(test, feature = "test-payload-probe"))]
+            writing: probe.clone(),
+        };
+        #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
         let worker = std::thread::Builder::new()
             .name("horizon-net-write".into())
             .spawn(move || {
-                let mut batch = Vec::with_capacity(4096);
-                let mut scratch = Vec::with_capacity(4096);
-                while let Ok(first) = receiver.recv() {
-                    batch.clear();
-                    let mut disconnect = matches!(&first, WriteJob::Disconnect(_));
-                    #[cfg(any(test, feature = "test-payload-probe"))]
-                    let mut jobs_in_batch = 1usize;
-                    #[cfg(any(test, feature = "test-payload-probe"))]
-                    {
-                        let bytes = match &first {
-                            WriteJob::Packet(b)
-                            | WriteJob::Contents(b)
-                            | WriteJob::Disconnect(b) => b.len(),
-                        };
-                        writing[0].fetch_add(1, Ordering::Relaxed);
-                        writing[2].store(bytes, Ordering::Relaxed);
-                        writing[3].store(1, Ordering::Relaxed);
-                    }
-                    let mut result = match first {
-                        WriteJob::Packet(body) | WriteJob::Disconnect(body) => {
-                            writer.frame_body_into(&body, &mut scratch, &mut batch)
-                        }
-                        WriteJob::Contents(contents) => {
-                            writer.frame_into(&contents, &mut batch);
-                            Ok(())
-                        }
-                    };
-                    if result.is_err() {
-                        batch.clear();
-                    }
-                    while result.is_ok() && !disconnect && batch.len() < 64 * 1024 {
-                        let Ok(next) = receiver.try_recv() else {
-                            break;
-                        };
-                        if matches!(&next, WriteJob::Disconnect(_)) {
-                            disconnect = true;
-                        }
-                        #[cfg(any(test, feature = "test-payload-probe"))]
-                        {
-                            jobs_in_batch += 1;
-                            writing[0].fetch_add(1, Ordering::Relaxed);
-                        }
-                        let batch_end = batch.len();
-                        let next_result = match next {
-                            WriteJob::Packet(body) | WriteJob::Disconnect(body) => {
-                                writer.frame_body_into(&body, &mut scratch, &mut batch)
-                            }
-                            WriteJob::Contents(contents) => {
-                                writer.frame_into(&contents, &mut batch);
-                                Ok(())
-                            }
-                        };
-                        if next_result.is_err() {
-                            batch.truncate(batch_end);
-                            result = next_result;
-                            break;
-                        }
-                    }
-                    if !batch.is_empty() {
-                        let write_result = writer.write_framed(&batch);
-                        if write_result.is_err() {
-                            result = write_result;
-                        }
-                    }
-                    batch.clear();
-                    scratch.clear();
-                    if batch.capacity() > 256 * 1024 {
-                        batch.shrink_to(64 * 1024);
-                    }
-                    if scratch.capacity() > 256 * 1024 {
-                        scratch.shrink_to(64 * 1024);
-                    }
-                    #[cfg(any(test, feature = "test-payload-probe"))]
-                    {
-                        if result.is_ok() {
-                            writing[1].fetch_add(jobs_in_batch, Ordering::Relaxed);
-                        }
-                        writing[2].store(0, Ordering::Relaxed);
-                        writing[3].store(0, Ordering::Relaxed);
-                    }
-                    if result.is_err() || disconnect {
-                        running.store(false, Ordering::Release);
-                        writer.shutdown();
+                let mut drain = drain;
+                while let Ok(first) = drain.receiver.recv() {
+                    if drain.write(first) {
                         break;
                     }
                 }
-                writer
+                drain.writer
             })
             .map_err(|error| Error::new(format!("cannot start client writer: {error}")))?;
+        // The page has no threads: what is queued is written as it is queued.
+        #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+        let worker = {
+            let worker = Arc::new(Mutex::new(Some(drain)));
+            INLINE.with_borrow_mut(|inline| inline.push(Arc::downgrade(&worker)));
+            worker
+        };
         Ok(Self(Arc::new(Inner {
             #[cfg(any(test, feature = "test-payload-probe"))]
             probe,
             sender: Mutex::new(Some(sender)),
+            #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
             worker: Mutex::new(Some(worker)),
+            #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+            worker,
             retired: AtomicBool::new(false),
             terminal: AtomicBool::new(false),
             framing,
@@ -287,13 +366,25 @@ impl QueuedWriter {
         self.retired.store(true, Ordering::Release);
         sender.take();
         drop(sender);
-        let worker = self
+        #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+        let writer = self
             .worker
             .lock()
             .unwrap()
             .take()
-            .ok_or_else(|| Error::new("writer already taken"))?;
-        let writer = worker.join().map_err(|_| Error::new("writer panicked"))?;
+            .ok_or_else(|| Error::new("writer already taken"))?
+            .join()
+            .map_err(|_| Error::new("writer panicked"))?;
+        #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+        let writer = {
+            drain_inline(&self.worker);
+            self.worker
+                .lock()
+                .unwrap()
+                .take()
+                .ok_or_else(|| Error::new("writer already taken"))?
+                .writer
+        };
         if !self.alive.swap(false, Ordering::AcqRel) {
             return Err(Error::new("writer disconnected"));
         }
@@ -341,7 +432,12 @@ impl QueuedWriter {
             return Err(Error::new("writer retired"));
         };
         match sender.try_send(WriteJob::Packet(owned), capacity) {
-            Ok(()) => Ok(()),
+            Ok(()) => {
+                // At once: the server's next step may be a blocking read of the reply.
+                #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+                drain_inline(&self.worker);
+                Ok(())
+            }
             Err(TrySendError::Full(_)) => {
                 self.alive.store(false, Ordering::Release);
                 self.closer.close();
@@ -360,6 +456,8 @@ impl QueuedWriter {
         if queue.try_send(WriteJob::Disconnect(body), bytes).is_err() {
             self.closer.close();
         }
+        #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+        drain_inline(&self.worker);
     }
     pub(crate) fn prepare_payload(
         &self,

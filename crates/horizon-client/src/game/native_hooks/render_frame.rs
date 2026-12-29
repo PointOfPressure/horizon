@@ -20,8 +20,8 @@ mod tests {
             Arc,
             atomic::{AtomicBool, Ordering},
         },
-        time::{Duration, Instant},
-    };
+        time::Duration};
+    use web_time::Instant;
 
     struct FullMap(Arc<AtomicBool>);
     const MOD_ID: &str = "fullmap";

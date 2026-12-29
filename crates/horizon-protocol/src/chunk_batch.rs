@@ -3,7 +3,8 @@
 //! (`ClientPacketListener.handleChunkBatchStart` /
 //! `handleChunkBatchFinished`).
 //! The game and `horizon-bots` both pace with it.
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 /// `ChunkBatchSizeCalculator`, timed by the monotonic clock vanilla reads
 /// through `Util.getNanos` (`System.nanoTime`).
@@ -160,7 +161,8 @@ mod tests {
     /// ask 7,000,000 / 1,500,000.
     #[test]
     fn between_poll_frame_waits_are_not_batch_time() {
-        use std::time::{Duration, Instant};
+        use std::time::Duration;
+        use web_time::Instant;
         let t0 = Instant::now();
         let at = |ms: u64| t0 + Duration::from_millis(ms);
         let mut c = ChunkBatchSizeCalculator::default();

@@ -17,7 +17,8 @@ pub use mod_api::game::ConfigFile;
 use mod_api::{ConfigFileError, ConfigPath};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 /// How often the files' modification times are read.
 const CHECK_EVERY: Duration = Duration::from_secs(1);
@@ -75,7 +76,7 @@ fn locate(
     }
     let text = match read_text(config_dir, false, &config.mod_id, file) {
         Err(ConfigFileError::NotFound) => {
-            fs::create_dir_all(config_dir).map_err(|e| ConfigFileError::Io(e.to_string()))?;
+            horizon_files::create_dir_all(config_dir).map_err(|e| ConfigFileError::Io(e.to_string()))?;
             write_config(config_dir, &config.mod_id, file, config.default.as_bytes())?;
             read_text(config_dir, false, &config.mod_id, file)
         }
@@ -265,6 +266,7 @@ impl Game<'_> {
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
     use super::*;
     use mod_api::ConfigKind::{Client, Common, Server};
 
@@ -380,7 +382,7 @@ mod tests {
 
     impl Folder {
         fn new(name: &str) -> Self {
-            let dir = std::env::temp_dir().join(format!(
+            let dir = horizon_files::temp_dir().join(format!(
                 "horizon-native-configs-{name}-{}",
                 std::process::id()
             ));
@@ -429,7 +431,7 @@ mod tests {
             "hud = true\n"
         );
         // Another side's kind is neither read nor written.
-        assert!(!config.join("gt-server.toml").exists());
+        assert!(!horizon_files::exists(config.join("gt-server.toml")));
     }
 
     #[test]
@@ -464,7 +466,7 @@ mod tests {
             ]
         );
         // The world's copy stands for the default: nothing is written beside it.
-        assert!(!config.join("gt/ores.toml").exists());
+        assert!(!horizon_files::exists(config.join("gt/ores.toml")));
         assert_eq!(configs.drop_server().len(), 2);
         assert!(configs.files.is_empty());
     }
@@ -519,7 +521,7 @@ mod tests {
             loaded.iter().map(|f| f.mod_id.as_str()).collect::<Vec<_>>(),
             ["a"]
         );
-        assert!(!root.0.join("options.txt").exists());
+        assert!(!horizon_files::exists(root.0.join("options.txt")));
     }
 
     #[cfg(unix)]

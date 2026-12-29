@@ -111,6 +111,9 @@ pub(crate) fn backend_order(
     wgpu_backend: bool,
 ) -> Vec<wgpu::Backends> {
     use wgpu::Backends;
+    if cfg!(all(target_arch = "wasm32", target_os = "unknown")) {
+        return web_order(crate::graphics::web_backend());
+    }
     if os == "macos" || wgpu_backend {
         return vec![Backends::default()];
     }
@@ -126,11 +129,21 @@ pub(crate) fn backend_order(
         GraphicsApi::OpenGl => vec![Backends::GL],
     }
 }
+/// The browser's backends: only the one chosen before the canvas was touched, never
+/// `Backends::all()`, whose fallback leaves a canvas with the wrong context (gfx-rs/wgpu#6166).
+pub(super) fn web_order(backend: Option<crate::graphics::WebBackend>) -> Vec<wgpu::Backends> {
+    match backend {
+        Some(crate::graphics::WebBackend::WebGl) => vec![wgpu::Backends::GL],
+        _ => vec![wgpu::Backends::BROWSER_WEBGPU],
+    }
+}
 fn backends_name(backends: wgpu::Backends) -> &'static str {
     match backends {
         wgpu::Backends::VULKAN => "Vulkan",
         wgpu::Backends::DX12 => "DirectX 12",
+        wgpu::Backends::GL if cfg!(all(target_arch = "wasm32", target_os = "unknown")) => "WebGL 2",
         wgpu::Backends::GL => "OpenGL",
+        wgpu::Backends::BROWSER_WEBGPU => "WebGPU",
         _ => "graphics",
     }
 }
@@ -205,6 +218,18 @@ pub(crate) fn describe_adapter(adapter: &wgpu::Adapter) {
         ),
     );
 }
+/// Logs the first frames the swapchain skips, then every power of two, with why:
+/// a surface that fails every acquire (a browser rejecting the canvas
+/// configuration) otherwise shows only as a black page while frames keep counting.
+pub(super) fn note_skipped_frame(reason: &str) {
+    use std::sync::atomic::{AtomicU32, Ordering};
+    static SKIPPED: AtomicU32 = AtomicU32::new(0);
+    let n = SKIPPED.fetch_add(1, Ordering::Relaxed) + 1;
+    if n <= 8 || n.is_power_of_two() {
+        log::warn!("Horizon renderer: frame skipped ({reason}); {n} so far");
+    }
+}
+
 /// Who chose the graphics API of the last device search, for `log_presenting`.
 static CHOICE: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
 /// What the search for a device was asked for: `WGPU_BACKEND` goes before

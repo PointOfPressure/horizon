@@ -100,8 +100,8 @@ fn read_bundle(
     name: &str,
 ) -> Result<Bundle, GeneratorError> {
     let path = dir.join(format!("{name}.json"));
-    let text =
-        fs::read_to_string(&path).map_err(|e| resource(format!("{}: {e}", path.display())))?;
+    let text = horizon_files::read_to_string(&path)
+        .map_err(|e| resource(format!("{}: {e}", path.display())))?;
     Ok(overrides.apply(name, serde_json::from_str(&text)?))
 }
 /// Leaves out the content mods' density functions that the data packs broke, by hiding or replacing
@@ -136,7 +136,7 @@ fn read_optional_bundle(
     overrides: &WorldgenOverrides,
     name: &str,
 ) -> Result<Option<Bundle>, GeneratorError> {
-    if dir.join(format!("{name}.json")).exists() {
+    if horizon_files::exists(dir.join(format!("{name}.json"))) {
         read_bundle(dir, overrides, name).map(Some)
     } else {
         Ok(None)
@@ -237,8 +237,9 @@ impl GeneratorData {
         ov: &WorldgenOverrides,
     ) -> Result<Arc<Self>, GeneratorError> {
         let mut warnings = Vec::new();
-        let flags: Vec<(bool, bool)> =
-            serde_json::from_str(&fs::read_to_string(dir.join("block_flags.json"))?)?;
+        let flags: Vec<(bool, bool)> = serde_json::from_str(&horizon_files::read_to_string(
+            dir.join("block_flags.json"),
+        )?)?;
         if flags.len() != registry.len() {
             return Err(resource("block_flags.json does not match the registry"));
         }
@@ -259,6 +260,7 @@ impl GeneratorData {
         // and the block behaviours) need only the tags: they run on threads of
         // their own while this one reads the rest. A new world's first chunks
         // wait for all of it, with the chunk workers idle.
+        let load_started = web_time::Instant::now();
         // The block tables ask which templates ask their own ground, which is the class
         // chain in the behaviours: those load first and hand the answer over, still on
         // threads of their own.
@@ -266,10 +268,27 @@ impl GeneratorData {
         let behaviours = loading({
             let root = dir.parent().map(Path::to_owned);
             move || {
+                let started = web_time::Instant::now();
                 let behaviours = root
-                    .filter(|root| root.join("block-behaviours.json").exists())
-                    .and_then(|root| crate::level::Behaviours::load(registry, &root).ok())
+                    .filter(|root| horizon_files::exists(root.join("block-behaviours.json")))
+                    .and_then(|root| {
+                        // The browser's client has already decoded the 35,723 gameplay
+                        // states (horizon-items' typed projection, read at startup);
+                        // building from those skips parsing gameplay-facts.json again
+                        // in this same thread, which measured 2.9 s.
+                        #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+                        if let Ok(Some(reused)) =
+                            crate::level::Behaviours::load_reusing_client(registry, &root)
+                        {
+                            return Some(reused);
+                        }
+                        crate::level::Behaviours::load(registry, &root).ok()
+                    })
                     .map(Arc::new);
+                log::info!(
+                    "Horizon: worldgen Behaviours::load took {:.1} ms",
+                    started.elapsed().as_secs_f64() * 1000.0
+                );
                 let askers = behaviours
                     .as_deref()
                     .map(crate::level::Behaviours::states_asking_their_ground)
@@ -289,27 +308,44 @@ impl GeneratorData {
             );
             move || {
                 let askers = ground_askers_rx.recv().unwrap_or_default();
-                super::super::generator_blocks::BlockBehavior::load(
+                let started = web_time::Instant::now();
+                let done = super::super::generator_blocks::BlockBehavior::load(
                     &dir, registry, &tags, &fluids, askers,
-                )
+                );
+                log::info!(
+                    "Horizon: worldgen BlockBehavior::load took {:.1} ms",
+                    started.elapsed().as_secs_f64() * 1000.0
+                );
+                done
             }
         })?;
         let structures = loading({
             let (dir, tags, ov) = (dir.to_owned(), Arc::clone(&shared_block_tags), ov.clone());
             move || -> Result<_, GeneratorError> {
-                let Ok(json) = fs::read_to_string(dir.join("blocks/structure-blocks.json")) else {
+                let started = web_time::Instant::now();
+                let Ok(json) =
+                    horizon_files::read_to_string(dir.join("blocks/structure-blocks.json"))
+                else {
                     return Ok(None);
                 };
-                Ok(Some(Arc::new(
-                    super::super::structure::StructureResources::new(
-                        registry,
-                        super::super::structure::StateTransforms::from_json(&json, registry.len())?,
-                        &dir.join("structure"),
-                        read_optional_bundle(&dir, &ov, "processor_lists")?.unwrap_or_default(),
-                        &tags,
-                    )
-                    .with_templates(ov.templates().clone()),
-                )))
+                let transforms =
+                    super::super::structure::StateTransforms::from_json(&json, registry.len())?;
+                let transforms_done = web_time::Instant::now();
+                let resources = super::super::structure::StructureResources::new(
+                    registry,
+                    transforms,
+                    &dir.join("structure"),
+                    read_optional_bundle(&dir, &ov, "processor_lists")?.unwrap_or_default(),
+                    &tags,
+                )
+                .with_templates(ov.templates().clone());
+                log::info!(
+                    "Horizon: worldgen StateTransforms::from_json took {:.1} ms, StructureResources::new {:.1} ms, structure job {:.1} ms",
+                    (transforms_done - started).as_secs_f64() * 1000.0,
+                    transforms_done.elapsed().as_secs_f64() * 1000.0,
+                    started.elapsed().as_secs_f64() * 1000.0
+                );
+                Ok(Some(Arc::new(resources)))
             }
         })?;
         let tag_set = |name: &str| -> Result<BTreeSet<&str>, GeneratorError> {
@@ -363,8 +399,8 @@ impl GeneratorData {
         )?;
         let mut presets = read_optional_bundle(dir, ov, "presets")?.unwrap_or_default();
         let reports = dir.join("biome_parameters");
-        if reports.is_dir() {
-            for entry in fs::read_dir(&reports)? {
+        if horizon_files::is_dir(&reports) {
+            for entry in horizon_files::read_dir(&reports)? {
                 let path = entry?.path();
                 let Some(stem) = path
                     .file_stem()
@@ -375,7 +411,9 @@ impl GeneratorData {
                 };
                 presets
                     .entry(format!("minecraft:{stem}"))
-                    .or_insert(quantize_parameter_report(&fs::read_to_string(&path)?)?);
+                    .or_insert(quantize_parameter_report(&horizon_files::read_to_string(
+                        &path,
+                    )?)?);
             }
         }
         apply_multi_noise_parameter_lists(&mut presets, ov)?;
@@ -383,7 +421,7 @@ impl GeneratorData {
             BiomeSourceCatalog::new(&biome_set, &biome_tags, &presets.keys().cloned().collect())?;
         let carvers = CarverCatalog::from_json(&read_bundle(dir, ov, "carvers")?)?;
         let left_out: BTreeSet<String> =
-            match fs::read_to_string(dir.join(crate::worldgen::carver::LEFT_OUT)) {
+            match horizon_files::read_to_string(dir.join(crate::worldgen::carver::LEFT_OUT)) {
                 Ok(text) => serde_json::from_str(&text)?,
                 Err(_) => BTreeSet::new(),
             };
@@ -392,6 +430,8 @@ impl GeneratorData {
         let mut biome_json = Vec::new();
         let mut temperatures = Vec::new();
         let mut biome_carvers = Vec::new();
+        let biomes_started = web_time::Instant::now();
+        let biome_count = biomes.len();
         for (name, json) in biomes {
             biome_ids.insert(name.clone(), BiomeId(biome_names.len() as u32));
             biome_names.push(Arc::<str>::from(name.as_str()));
@@ -403,6 +443,11 @@ impl GeneratorData {
             biome_carvers.push(set);
             biome_json.push(json);
         }
+        log::info!(
+            "Horizon: {} biomes parsed (temperature, carvers, JSON) in {:.1} ms",
+            biome_count,
+            biomes_started.elapsed().as_secs_f64() * 1000.0
+        );
         let carving_blocks = CarvingBlocks::from_registry(
             registry,
             &tag_set("minecraft:uncarvable")?
@@ -443,6 +488,10 @@ impl GeneratorData {
         let noises = read_bundle(dir, ov, "noises")?;
         let mut densities = read_bundle(dir, ov, "densities")?;
         drop_broken_mod_densities(ov, &noises, &mut densities, &mut warnings);
+        log::info!(
+            "Horizon: GeneratorData::load_with body took {:.1} ms",
+            load_started.elapsed().as_secs_f64() * 1000.0
+        );
         Ok(Arc::new(Self {
             behaviours,
             structure_resources,

@@ -77,6 +77,11 @@ impl ScreenshotSave {
     fn spawn(original: PathBuf, write: impl FnOnce() -> SaveOutcome + Send + 'static) -> Self {
         let (sender, receiver) = std::sync::mpsc::channel();
         let completed = sender.clone();
+        // The browser page has no threads: write on this one.
+        if cfg!(all(target_arch = "wasm32", target_os = "unknown")) {
+            let _ = completed.send(write());
+            return Self { original, receiver };
+        }
         let spawned = std::thread::Builder::new()
             .name("Screenshot writer".into())
             .spawn(move || {
@@ -180,7 +185,7 @@ impl PendingScreenshot {
                 // metadata failure skips only the HDR copy (as a failed HDR write
                 // always has): the SDR sibling's name can fit a filesystem limit
                 // the longer HDR name cannot, and that must not lose the capture.
-                if std::fs::symlink_metadata(&hdr_path)
+                if horizon_files::symlink_metadata(&hdr_path)
                     .is_ok_and(|meta| meta.file_type().is_symlink())
                 {
                     return Err(e);
@@ -232,12 +237,12 @@ impl PendingScreenshot {
         // A mod's capture creates at most one new folder, so a hook that renames every
         // capture into a fresh nested path makes no more folders than captures.
         if self.no_replace
-            && !parent.is_dir()
-            && !parent.parent().is_some_and(|grand| grand.is_dir())
+            && !horizon_files::is_dir(parent)
+            && !parent.parent().is_some_and(|grand| horizon_files::is_dir(grand))
         {
             return Err("a mod's screenshot may create at most one new folder".into());
         }
-        std::fs::create_dir_all(parent)?;
+        horizon_files::create_dir_all(parent)?;
         self.path = path;
         self.save_with_details()
     }
@@ -246,7 +251,7 @@ impl PendingScreenshot {
 /// Refuse a destination that is a symbolic link, so a capture never writes through
 /// one to whatever it points at. A missing destination is fine.
 fn refuse_symlink(path: &Path) -> Result<()> {
-    match std::fs::symlink_metadata(path) {
+    match horizon_files::symlink_metadata(path) {
         Ok(meta) if meta.file_type().is_symlink() => {
             Err(format!("{} is a symbolic link", path.display()).into())
         }
@@ -260,7 +265,7 @@ fn refuse_symlink(path: &Path) -> Result<()> {
 fn write_png(image: &mod_api::ScreenshotImage, path: &Path) -> Result<()> {
     refuse_symlink(path)?;
     let mut encoder = png::Encoder::new(
-        std::io::BufWriter::new(std::fs::File::create(path)?),
+        std::io::BufWriter::new(horizon_files::File::create(path)?),
         image.width,
         image.height,
     );
@@ -304,7 +309,7 @@ pub(super) fn publish_new(path: &Path, write: impl FnOnce(&Path) -> Result<()>) 
         }
         Err(e) => Err(e.into()),
     });
-    if let Err(e) = std::fs::remove_file(&temp) {
+    if let Err(e) = horizon_files::remove_file(&temp) {
         log::warn!(
             "Horizon renderer: couldn't remove the temporary screenshot {}: {e}",
             temp.display()
@@ -358,7 +363,7 @@ pub(super) fn screenshot_destination(root: &Path, file_name: &str) -> Result<Pat
     let mut path = root.to_path_buf();
     for part in file_name.split('/') {
         path.push(part);
-        match std::fs::symlink_metadata(&path) {
+        match horizon_files::symlink_metadata(&path) {
             Ok(meta) if meta.file_type().is_symlink() => {
                 return Err("screenshot destination must not traverse a symbolic link".into());
             }
@@ -378,8 +383,10 @@ impl HdrScreenshot {
         info.color_type = png::ColorType::Rgb;
         info.bit_depth = png::BitDepth::Sixteen;
         info.icc_profile = Some(hdr_icc::profile().into());
-        let encoder =
-            png::Encoder::with_info(std::io::BufWriter::new(std::fs::File::create(path)?), info)?;
+        let encoder = png::Encoder::with_info(
+            std::io::BufWriter::new(horizon_files::File::create(path)?),
+            info,
+        )?;
         let mut writer = encoder.write_header()?;
         writer.write_chunk(png::chunk::cICP, &[9, 16, 0, 1])?;
         writer.write_chunk(

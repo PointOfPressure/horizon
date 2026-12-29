@@ -4,9 +4,9 @@
 //! or format is cleared on first use.
 use super::{Column, Span, Surface};
 use crate::fast_hash::FxHashMap;
+use horizon_files::{File, OpenOptions};
 use horizon_world::registry::BlockStateId;
 use std::{
-    fs::{File, OpenOptions},
     io::{BufReader, Read, Seek, SeekFrom, Write},
     path::PathBuf,
     sync::{Arc, Mutex},
@@ -132,11 +132,11 @@ impl DiskCache {
 
     fn open(&self, (rx, rz): (i32, i32), create: bool) -> Option<Region> {
         let path = self.dir.join(format!("r.{rx}.{rz}.hlod"));
-        if !create && !path.exists() {
+        if !create && !horizon_files::exists(&path) {
             return None;
         }
         if create {
-            std::fs::create_dir_all(&self.dir).ok()?;
+            horizon_files::create_dir_all(&self.dir).ok()?;
         }
         let mut file = OpenOptions::new()
             .read(true)
@@ -212,7 +212,7 @@ fn key_of(commit: Option<&str>, named: Option<&str>, states: usize, biomes: usiz
         (Some(commit), _) => commit.hash(&mut hasher),
         (None, Some(named)) => named.hash(&mut hasher),
         (None, None) => std::env::current_exe()
-            .and_then(|exe| exe.metadata()?.modified())
+            .and_then(|exe| horizon_files::metadata(&exe)?.modified())
             .ok()
             .hash(&mut hasher),
     }
@@ -335,18 +335,19 @@ mod tests {
 
     #[test]
     fn chunks_survive_reopening_and_a_torn_last_record() {
-        let dir = std::env::temp_dir().join(format!("horizon-lod-cache-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir =
+            horizon_files::temp_dir().join(format!("horizon-lod-cache-{}", std::process::id()));
+        let _ = horizon_files::remove_dir_all(&dir);
         let cache = DiskCache::new(dir.clone(), 7);
         assert!(cache.get(3, -40).is_none(), "nothing cached yet");
         cache.put(3, -40, &columns(0));
         cache.put(4, -40, &columns(1));
         let path = dir.join("r.0.-2.hlod");
-        let size = std::fs::metadata(&path).unwrap().len();
+        let size = horizon_files::metadata(&path).unwrap().len();
         // A chunk cached already is not appended again.
         cache.put(3, -40, &columns(2));
         assert_eq!(*cache.get(3, -40).unwrap(), columns(0));
-        assert_eq!(std::fs::metadata(&path).unwrap().len(), size);
+        assert_eq!(horizon_files::metadata(&path).unwrap().len(), size);
         drop(cache);
 
         let file = OpenOptions::new().write(true).open(&path).unwrap();
@@ -356,7 +357,7 @@ mod tests {
         assert_eq!(*cache.get(3, -40).unwrap(), columns(0));
         assert_eq!(*cache.get(4, -40).unwrap(), columns(1));
         assert_eq!(
-            std::fs::metadata(&path).unwrap().len(),
+            horizon_files::metadata(&path).unwrap().len(),
             size,
             "torn tail cut"
         );
@@ -368,7 +369,7 @@ mod tests {
         cache.put(5, -40, &columns(3));
         assert!(cache.get(4, -40).is_none());
         assert_eq!(*cache.get(5, -40).unwrap(), columns(3));
-        let _ = std::fs::remove_dir_all(&dir);
+        let _ = horizon_files::remove_dir_all(&dir);
     }
 
     #[test]

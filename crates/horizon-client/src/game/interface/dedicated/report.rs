@@ -24,8 +24,9 @@ use horizon_world::level::BlockId;
 use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},
-    time::{Duration, Instant},
+    time::Duration,
 };
+use web_time::Instant;
 
 /// What a capture is asked to record, and how it was asked.
 pub(super) struct Plan {

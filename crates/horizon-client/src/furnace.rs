@@ -311,8 +311,9 @@ fn total_time(time: u32, speed: f32) -> i32 {
 mod tests {
     use super::*;
     use crate::{containers::FurnaceKind, items::Items};
+    use horizon_files as fs;
     use horizon_world::loot::PackOverlay;
-    use std::{collections::HashMap, fs};
+    use std::collections::HashMap;
 
     #[test]
     fn a_furnace_is_idle_only_while_its_tick_changes_nothing() {

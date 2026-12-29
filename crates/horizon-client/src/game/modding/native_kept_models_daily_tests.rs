@@ -111,7 +111,7 @@ fn a_kept_model_draws_as_its_tree_before_and_after_a_reload() {
             assert!(before_reload.is_some(), "the sprite is in the atlas");
             game.spawn_pack_reload(crate::game::packs::ReloadKind::Selection)
                 .unwrap();
-            let started = std::time::Instant::now();
+            let started = web_time::Instant::now();
             while game.pack_reload.is_some() {
                 assert!(
                     started.elapsed().as_secs() < 300,

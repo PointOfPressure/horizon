@@ -38,8 +38,8 @@ use mod_api::DimensionKey;
 use std::{
     collections::{HashMap, HashSet},
     sync::Arc,
-    time::{Duration, Instant},
-};
+    time::Duration};
+use web_time::Instant;
 
 /// A borrowed counting view: no resident-table scans and no allocation for gauges.
 pub(super) struct EntityCountView<'a> {
@@ -2110,13 +2110,19 @@ impl Game<'_> {
             return None;
         }
         *next += self.clock.tick_duration();
+        // The page's frame runs its server's ticks (`integrated::Inline`): no
+        // waiting for the next one here.
+        #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+        if *next > now {
+            return None;
+        }
         if *next > now {
             // The chunks loading (the players', force-loaded ones, a
             // `/pregen` task) keep the workers fed until the next tick.
             self.pump_chunks(*next, paused);
             let now = Instant::now();
             if *next > now {
-                std::thread::sleep(*next - now);
+                horizon_threads::sleep(*next - now);
             }
         } else if now - *next > Duration::from_secs(2) {
             let behind = now - *next;
@@ -3504,11 +3510,11 @@ mod tests {
         game.enter_level(Dim::Nether).unwrap();
         game.streaming = Streaming::new(std::sync::Arc::new(Fails), game.worker_context(), 1);
         game.tickets.add_player_spawn((100, 100));
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+        let deadline = web_time::Instant::now() + std::time::Duration::from_secs(30);
         let mut passes = 0;
         while game.needs_view_pass(Dim::Nether) {
             assert!(
-                std::time::Instant::now() < deadline,
+                web_time::Instant::now() < deadline,
                 "the ticket never ended"
             );
             game.run_view_passes(&[Dim::Overworld], true).unwrap();

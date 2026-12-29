@@ -8,10 +8,12 @@ description = "HDR metadata for the swapchain, and the other Vulkan and Metal ca
 
 [dependencies]
 log = "0.4"
-wgpu = { version = "31.0.1", default-features = false, features = ["vulkan"] }
+# Shared signatures only. Backends are selected by the renderer on each target.
+wgpu = { version = "31.0.1", default-features = false, features = ["std"] }
 
-[target.'cfg(not(target_os = "macos"))'.dependencies]
+[target.'cfg(all(not(target_os = "macos"), not(all(target_arch = "wasm32", target_os = "unknown"))))'.dependencies]
 # The version wgpu-hal already uses.
+wgpu = { version = "31.0.1", default-features = false, features = ["vulkan"] }
 ash = { version = "0.38", default-features = false }
 
 [target.'cfg(target_os = "macos")'.dependencies]

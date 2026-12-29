@@ -2,7 +2,7 @@
 //! output" and "Xbox One and DualShock 4 output"). Gilrs keeps reading the pads; this crate only
 //! writes to them. [`device`] is the DualSense's: the compatible-vibration motors, the adaptive
 //! triggers, the lightbar and the player LEDs. [`xbox`] is an Xbox One pad's: its two handles and
-//! the two impulse triggers. [`dualshock`] is a DualShock 4's: its two handles. On iOS the crate
+//! the two impulse triggers. [`dualshock`] is a DualShock 4's: its two handles. On iOS and the web the crate
 //! builds without hidapi, which has no backend there: the links never open.
 //!
 //! The DualSense's byte layout is the one documented by the Linux kernel's `hid-playstation.c`
@@ -17,15 +17,15 @@ pub mod dualshock;
 /// "Rumble").
 #[cfg(target_os = "linux")]
 pub mod evdev;
-#[cfg(not(target_os = "ios"))]
+#[cfg(not(any(target_os = "ios", target_arch = "wasm32")))]
 pub mod haptics;
-#[cfg(target_os = "ios")]
+#[cfg(any(target_os = "ios", target_arch = "wasm32"))]
 #[path = "haptics_stub.rs"]
 pub mod haptics;
-#[cfg(not(target_os = "ios"))]
+#[cfg(not(any(target_os = "ios", target_arch = "wasm32")))]
 mod retry;
 pub mod trigger;
-#[cfg(not(target_os = "ios"))]
+#[cfg(not(any(target_os = "ios", target_arch = "wasm32")))]
 mod workers;
 /// An Xbox One pad's output: its two handle motors and its two impulse triggers
 /// (docs/controllers.md "Xbox One and DualShock 4 output").
@@ -35,7 +35,7 @@ pub use device::{Link, Transport};
 use std::ffi::OsStr;
 use std::time::Duration;
 #[cfg(not(target_os = "ios"))]
-use std::time::Instant;
+use web_time::Instant;
 
 /// Sony's vendor ID and the DualSense's product IDs (the plain pad and the Edge).
 pub const SONY: u16 = 0x054c;
@@ -62,14 +62,14 @@ pub fn output_allowed() -> bool {
 /// The game is quitting and has dropped its links: give their threads up to `limit` in all to stop
 /// the motors and free the triggers, which the process's end would leave as they are.
 pub fn finish(limit: Duration) {
-    #[cfg(not(target_os = "ios"))]
+    #[cfg(not(any(target_os = "ios", target_arch = "wasm32")))]
     {
         let end = Instant::now() + limit;
         device::WORKERS.finish(end);
         xbox::device::WORKERS.finish(end);
         haptics::WORKERS.finish(end);
     }
-    #[cfg(target_os = "ios")]
+    #[cfg(any(target_os = "ios", target_arch = "wasm32"))]
     let _ = limit;
 }
 

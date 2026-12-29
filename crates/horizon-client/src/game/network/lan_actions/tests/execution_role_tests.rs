@@ -10,7 +10,8 @@ use horizon_protocol::{
     packets::play::{self, Serverbound as S},
 };
 use std::sync::{Arc, mpsc};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 /// Gives guest `conn` a new sender and returns what it is sent from now on.
 fn listen(game: &mut crate::game::Game<'_>, conn: u32) -> mpsc::Receiver<Out> {

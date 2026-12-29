@@ -8,9 +8,8 @@ use std::{
         Arc, Mutex,
         atomic::{AtomicBool, AtomicU64, Ordering},
         mpsc::Sender,
-    },
-    time::Instant,
-};
+    }};
+use web_time::Instant;
 
 #[derive(Default)]
 pub(super) struct Slot(Mutex<Option<Arc<Ticks>>>, AtomicBool);

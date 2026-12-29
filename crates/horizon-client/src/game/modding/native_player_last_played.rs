@@ -2,9 +2,8 @@
 use super::Game;
 use horizon_client::lan::playerdata;
 use std::{
-    path::Path,
-    time::{SystemTime, UNIX_EPOCH},
-};
+    path::Path};
+use web_time::{SystemTime, UNIX_EPOCH};
 
 /// Milliseconds since the Unix epoch at `time`; None for a time before it or past an `i64`.
 fn epoch_millis(time: SystemTime) -> Option<i64> {
@@ -14,7 +13,7 @@ fn epoch_millis(time: SystemTime) -> Option<i64> {
 /// When the player's file under `world` was last saved, None without one.
 fn saved_millis(world: &Path, uuid: u128) -> Option<i64> {
     epoch_millis(
-        std::fs::metadata(playerdata::path(world, uuid))
+        horizon_files::metadata(playerdata::path(world, uuid))
             .ok()?
             .modified()
             .ok()?,
